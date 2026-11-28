@@ -206,6 +206,14 @@
 #'   the simulated 0/1 outcome in \code{DV_SIM} (coded as the input CSV codes DV),
 #'   with \code{IPRED} and \code{OBSERVED} both \code{NA}; select it by its CMT.
 #'
+#'   Rows are grouped by subject, in the order of \code{data}. Within a subject
+#'   the continuous rows come first, in time order, then the time-to-event,
+#'   binary and count rows, so on a model with more than one kind of endpoint the
+#'   frame is \strong{not} in the row order of \code{data}. To put simulated
+#'   values back into \code{data}, match on \code{ID}, \code{TIME} and
+#'   \code{CMT} (\code{ID} is text: compare with \code{as.character(data$ID)});
+#'   never assign by position.
+#'
 #'   The returned frame carries a \code{simulation_warnings} attribute (a
 #'   character vector, empty for a clean run) listing any per-subject simulation
 #'   diagnostics from ferx-core (e.g. a degenerate or pathological hazard that
