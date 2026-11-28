@@ -206,13 +206,18 @@
 #'   the simulated 0/1 outcome in \code{DV_SIM} (coded as the input CSV codes DV),
 #'   with \code{IPRED} and \code{OBSERVED} both \code{NA}; select it by its CMT.
 #'
-#'   Rows are grouped by subject, in the order of \code{data}. Within a subject
-#'   the continuous rows come first, in time order, then the time-to-event,
-#'   binary and count rows, so on a model with more than one kind of endpoint the
-#'   frame is \strong{not} in the row order of \code{data}. To put simulated
-#'   values back into \code{data}, match on \code{ID}, \code{TIME} and
-#'   \code{CMT} (\code{ID} is text: compare with \code{as.character(data$ID)});
-#'   never assign by position.
+#'   Within each replicate (\code{SIM}), rows are grouped by subject, in the
+#'   order of \code{data}. Within a subject the continuous rows come first, in
+#'   the order of \code{data}, then the time-to-event, binary and count rows, so
+#'   on a model with more than one kind of endpoint the frame is \strong{not} in
+#'   the row order of \code{data}. To put simulated values back into
+#'   \code{data}, take one \code{SIM} at a time and match on \code{ID},
+#'   \code{CMT}, \code{TIME} and, for repeated times, the order within them -
+#'   never by position. \code{ID} is the data file's text, so read the data's
+#'   ID column as text too (for example
+#'   \code{read.csv(path, colClasses = c(ID = "character"))}). A time-to-event
+#'   row's \code{TIME} is sampled, so it has no partner in \code{data}: match it
+#'   on \code{ID} and \code{CMT} only.
 #'
 #'   The returned frame carries a \code{simulation_warnings} attribute (a
 #'   character vector, empty for a clean run) listing any per-subject simulation
