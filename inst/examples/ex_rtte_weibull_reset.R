@@ -18,23 +18,22 @@ head(d)
 summary(as.vector(tapply(d$DV, d$ID, sum)))
 
 # The model file uses method = focei, as ferx-core's example does. ferx warns
-# that a Laplace-based fit can underestimate the frailty variance at low event
-# rates and suggests method = saem or imp; at ~6.6 events per subject the rate
-# is not low.
+# on any RTTE model with a frailty fit by a Laplace-based method, since with
+# few events per subject it can underestimate the frailty variance, and
+# suggests method = saem or imp.
 fit <- ferx_fit(ex$model, ex$data)
 print(fit)
 fit$warnings
 
-truth <- c(TVSCALE = 5, TVSHAPE = 1.5)
-est <- fit$theta[names(truth)]
-se <- fit$se_theta[names(truth)]
+# NONMEM 7.5.1 LAPLACE on the same likelihood and data (ferx-core
+# tests/reference/rtte_weibull_reset/nonmem.ext): the maximum-likelihood
+# estimates for this dataset. The truth column is what generated it.
 data.frame(
-  truth = truth,
-  estimate = round(est, 3),
-  lower95 = round(est - 1.96 * se, 3),
-  upper95 = round(est + 1.96 * se, 3)
+  truth = c(TVSCALE = 5, TVSHAPE = 1.5, omega_ETA_SCALE = 0.09, OFV = NA),
+  nonmem_laplace = c(5.15939, 1.52987, 0.132247, 3175.86294),
+  ferx = round(c(fit$theta[c("TVSCALE", "TVSHAPE")], fit$omega[1, 1],
+                 fit$ofv), 5)
 )
-fit$omega
 
 # The VPC's gap-time curves are the ones a clock-reset model is about: the
 # time from event k - 1 to event k.

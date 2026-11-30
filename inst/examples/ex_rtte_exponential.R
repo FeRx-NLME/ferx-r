@@ -17,20 +17,41 @@ head(d)
 # Events per subject.
 summary(as.vector(tapply(d$DV, d$ID, sum)))
 
-# The model file sets method = saem: a Laplace / FOCEI fit can underestimate
-# the frailty variance at low event rates (Karlsson et al. 2009), and ferx
-# warns when an RTTE model with a frailty is fit that way.
+# The model file sets method = saem, as ferx-core's example does: with few
+# events per subject a Laplace / FOCEI fit can underestimate the frailty
+# variance (Karlsson et al. 2009), and ferx warns whenever an RTTE model with
+# a frailty is fit that way.
 fit <- ferx_fit(ex$model, ex$data)
 print(fit)
 
 # SAEM's warnings include one that TVLAMBDA is not mu-referenced, so it is
-# updated by the slower numerical M-step; the fit converges regardless.
+# updated by the slower numerical M-step.
 fit$warnings
 
+# This dataset is not a low-event-rate case: every subject is followed to
+# t = 20 and the mean is about 3 events. Here FOCEI reaches the maximum-
+# likelihood estimates. NONMEM 7.5.1 LAPLACE on the same data reaches
+# TVLAMBDA 0.140618, omega 0.164496, OFV 1748.493 (ferx-core
+# tests/reference/rtte_exponential/), which is also the exact Poisson-
+# lognormal GLMM fit. The FOCEI run still prints the RTTE warning, and notes
+# that the model file's SAEM options do not apply to it.
+fit_focei <- ferx_fit(ex$model, ex$data, method = "focei")
 data.frame(
-  truth = c(TVLAMBDA = 0.15, omega_ETA_LAMBDA = 0.09),
-  estimate = round(c(fit$theta[["TVLAMBDA"]], fit$omega[1, 1]), 4)
+  truth = c(TVLAMBDA = 0.15, omega_ETA_LAMBDA = 0.09, OFV = NA),
+  nonmem_laplace = c(0.140618, 0.164496, 1748.493),
+  ferx_focei = round(c(fit_focei$theta[["TVLAMBDA"]], fit_focei$omega[1, 1],
+                       fit_focei$ofv), 5),
+  ferx_saem = round(c(fit$theta[["TVLAMBDA"]], fit$omega[1, 1], NA), 5)
 )
+
+# SAEM is stochastic, and with 100 subjects and a weakly identified frailty
+# its omega moves with the seed: compare a few seeds with the MLE above. The
+# truth column is what generated the data, not what this one draw supports.
+saem_omega <- vapply(1:5, function(s) {
+  ferx_fit(ex$model, ex$data, settings = list(saem_seed = s),
+           verbose = FALSE)$omega[1, 1]
+}, numeric(1))
+round(saem_omega, 3)
 
 # Visual predictive check for recurrent events: the observed mean cumulative
 # function (expected number of events per subject by time) against a band
