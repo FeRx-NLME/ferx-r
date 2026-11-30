@@ -7,8 +7,9 @@
 # Same design as count_poisson; data simulated with BASE = 4, BETA = 0.8,
 # GAM = -0.5, omega(ETA_C) = 0.25, r = 3 by count/simulate_dataset.R (seeded,
 # base R). The same data are ferx-core's NONMEM anchor nonmem_anchor/count_nb.csv
-# (MIT); lme4::glmer.nb(DV ~ W + TRT + (1 | ID)), W = WT / 70 - 1, reaches
-# intercept 1.4492 (BASE = 4.260), W 0.3025, TRT -0.6246, omega 0.2124, r 2.539.
+# (MIT). NONMEM 7.5.1 LAPLACE on this likelihood (ferx-core
+# nonmem_anchor/results/count_nb_laplace.ext) reaches BASE 4.36300, BETA 0.30348,
+# GAM -0.63003, R 2.53401, omega 0.21236, OFV 1697.35555.
 #
 # Mirrored from ferx-core nonmem_anchor/count_nb.ferx.
 # In R: ex <- ferx_example("count_negbin"); ferx_fit(ex$model, ex$data)

@@ -26,13 +26,14 @@ fit_p <- ferx_fit(ex$model, ex$data)
 # "per-CMT ()" for an endpoint-only model (ferx-r #790).
 print(fit_p)
 
-# lme4::glmer(DV ~ W + TRT + (1 | ID), family = poisson), W = WT / 70 - 1, on
-# the same data: intercept 1.3764 (BASE = exp(1.3764) = 3.961), W 0.6789,
-# TRT -0.4184, omega 0.2694 (ferx-core nonmem_anchor/count_r_reference.out).
+# NONMEM 7.5.1 LAPLACE on the same likelihood and data (ferx-core
+# nonmem_anchor/results/count_pois_laplace.ext). These are the maximum-likelihood
+# estimates for this one dataset; the simulation values are what generated it.
 data.frame(
-  truth = c(BASE = 4, BETA = 0.8, GAM = -0.5, omega = 0.25),
-  glmer = c(exp(1.3764), 0.6789, -0.4184, 0.2694),
-  ferx = round(c(fit_p$theta[c("BASE", "BETA", "GAM")], fit_p$omega[1, 1]), 4)
+  truth = c(BASE = 4, BETA = 0.8, GAM = -0.5, omega = 0.25, OFV = NA),
+  nonmem = c(3.96025, 0.67908, -0.41835, 0.26943, 1514.51364),
+  ferx = round(c(fit_p$theta[c("BASE", "BETA", "GAM")], fit_p$omega[1, 1],
+                 fit_p$ofv), 5)
 )
 # exp(GAM): the rate ratio of treated to untreated records.
 exp(fit_p$theta[["GAM"]])
@@ -42,15 +43,16 @@ ex_nb <- ferx_example("count_negbin")
 fit_nb <- ferx_fit(ex_nb$model, ex_nb$data)
 print(fit_nb)
 
-# lme4::glmer.nb(DV ~ W + TRT + (1 | ID)) on the same data: intercept 1.4492
-# (BASE = 4.260), W 0.3025, TRT -0.6246, omega 0.2124, r 2.539. The data
-# inform BETA poorly here (ferx flags its RSE), so its estimate sits far from
-# the simulated 0.8 in both programs.
+# NONMEM 7.5.1 LAPLACE on the same data (ferx-core
+# nonmem_anchor/results/count_nb_laplace.ext). The data inform BETA poorly
+# (ferx flags its RSE), so its estimate sits far from the simulated 0.8 in
+# both programs. lme4::glmer.nb is not used as a reference: its logLik is not
+# this Laplace objective (ferx-core tests/count_nonmem_anchor.rs).
 data.frame(
-  truth = c(BASE = 4, BETA = 0.8, GAM = -0.5, R = 3, omega = 0.25),
-  glmer_nb = c(exp(1.4492), 0.3025, -0.6246, 2.539, 0.2124),
+  truth = c(BASE = 4, BETA = 0.8, GAM = -0.5, R = 3, omega = 0.25, OFV = NA),
+  nonmem = c(4.36300, 0.30348, -0.63003, 2.53401, 0.21236, 1697.35555),
   ferx = round(c(fit_nb$theta[c("BASE", "BETA", "GAM", "R")],
-                 fit_nb$omega[1, 1]), 4)
+                 fit_nb$omega[1, 1], fit_nb$ofv), 5)
 )
 
 # Overdispersed counts: a Poisson model fit to the negative-binomial data has

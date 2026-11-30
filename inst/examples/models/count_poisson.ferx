@@ -6,8 +6,9 @@
 # the last three. Data: 60 subjects x 6 weekly records, simulated with BASE = 4,
 # BETA = 0.8, GAM = -0.5, omega(ETA_C) = 0.25 by count/simulate_dataset.R (seeded,
 # base R). The same data are ferx-core's NONMEM anchor nonmem_anchor/count_pois.csv
-# (MIT); lme4::glmer(DV ~ W + TRT + (1 | ID), family = poisson), W = WT / 70 - 1,
-# reaches intercept 1.3764 (BASE = 3.961), W 0.6789, TRT -0.4184, omega 0.2694.
+# (MIT). NONMEM 7.5.1 LAPLACE on this likelihood (ferx-core
+# nonmem_anchor/results/count_pois_laplace.ext) reaches BASE 3.96025, BETA 0.67908,
+# GAM -0.41835, omega 0.26943, OFV 1514.51364.
 #
 # Mirrored from ferx-core nonmem_anchor/count_pois.ferx.
 # In R: ex <- ferx_example("count_poisson"); ferx_fit(ex$model, ex$data)
