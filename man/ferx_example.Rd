@@ -291,6 +291,46 @@ ferx-core #760). A fixed-effects (\code{n_eta = 0}) logistic regression: the
 base-R \code{glm(DV ~ X + TIME, family = binomial)} (reference intercept
 -0.775, X 0.870, TIME 0.827). \code{ferx_simulate()} draws a fresh 0/1
 outcome per record and returns it in \code{DV_SIM} on CMT 3 (ferx-r #271).}
+\item{ctmm_2state}{Continuous-time Markov model (\code{[markov_model]},
+\code{type = ctmm}): two states (awake = 0, asleep = 1) observed as the
+integer DV on CMT 5 at irregular times. The two log transition intensities
+are fixed effects (no random effects); each pair of consecutive
+observations is scored with \code{P(dt) = expm(Q dt)}. Mirrors ferx-core
+\code{examples/ctmm_2state.ferx}: 60 subjects simulated with
+\code{q01 = 0.5}, \code{q10 = 0.3}; ferx-core reports
+OFV 606.98, matching NONMEM 7.5.1.}
+\item{dtmm_2state}{Discrete-time Markov model (\code{[markov_model]},
+\code{type = dtmm}): each record's state (awake = 0, asleep = 1, CMT 5)
+depends on the subject's previous observed state; the transition
+probabilities are inverse logits, each with its own random effect, and
+DOSE shifts the awake-to-asleep one. A step is a record, whatever its
+spacing. Mirrors ferx-core
+\code{examples/dtmm_2state.ferx} with its NONMEM-anchor data (60
+subjects x 16 records; NONMEM 7.5.1 LAPLACE reaches OFV 1049.403). The
+PDV column is for NONMEM; ferx ignores it.}
+\item{rtte_exponential}{Repeated time-to-event (\code{[event_model]},
+\code{type = rtte}): several events per subject on CMT 2 with a constant
+hazard \code{TVLAMBDA * exp(ETA_LAMBDA)} (a shared frailty), clock
+forward; censoring at t = 20. Simulated with \code{TVLAMBDA = 0.15},
+omega 0.09. The model file estimates with SAEM; on this dataset (about
+3 events per subject) FOCEI reaches NONMEM's LAPLACE estimates.
+Mirrors ferx-core \code{examples/rtte_exponential.ferx}.}
+\item{rtte_weibull_reset}{Repeated time-to-event with a Weibull gap
+distribution and \code{clock = reset} (gap time / renewal): the hazard
+clock restarts at each event. Simulated with \code{TVSCALE = 5},
+\code{TVSHAPE = 1.5}, omega 0.09, censoring at t = 30. Mirrors ferx-core
+\code{examples/rtte_weibull_reset.ferx}.}
+\item{count_poisson}{Poisson count endpoint (\code{[count_model]},
+\code{type = poisson}, ferx-core #2877) with a random intercept: log mean
+\code{log(BASE) + BETA * (WT / 70 - 1) + GAM * TRT + ETA_C}, estimated by
+Laplace. 60 subjects x 6 records, simulated with \code{BASE = 4},
+\code{BETA = 0.8}, \code{GAM = -0.5}, omega 0.25 by the seeded base-R
+generator \code{count/simulate_dataset.R} (the data of ferx-core's NONMEM
+anchor \code{count_pois}).}
+\item{count_negbin}{Negative-binomial count endpoint
+(\code{type = negbin}): the \code{count_poisson} model plus a dispersion
+\code{r} (variance \code{lambda + lambda^2 / r}), on data simulated with
+\code{r = 3} by the same generator (ferx-core anchor \code{count_nb}).}
 \item{two_cpt_oral_cov_ode_template}{Two-compartment oral PK with covariates
 written with \code{ode_template two_cpt_oral(...)} in
 \code{[structural_model]}: ferx generates the standard disposition ODE

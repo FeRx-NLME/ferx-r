@@ -1,0 +1,36 @@
+# Negative-binomial count endpoint ([count_model], ferx-core #2877) with a random
+# intercept.
+#
+# DV on CMT 1 is a count, negative binomial with mean lambda and dispersion r
+# (variance lambda + lambda^2 / r), where
+#   log(lambda) = log(BASE) + BETA * (WT / 70 - 1) + GAM * TRT + ETA_C.
+# Same design as count_poisson; data simulated with BASE = 4, BETA = 0.8,
+# GAM = -0.5, omega(ETA_C) = 0.25, r = 3 by count/simulate_dataset.R (seeded,
+# base R). The same data are ferx-core's NONMEM anchor nonmem_anchor/count_nb.csv
+# (MIT). NONMEM 7.5.1 LAPLACE on this likelihood (ferx-core
+# nonmem_anchor/results/count_nb_laplace.ext) reaches BASE 4.36300, BETA 0.30348,
+# GAM -0.63003, R 2.53401, omega 0.21236, OFV 1697.35555.
+#
+# Mirrored from ferx-core nonmem_anchor/count_nb.ferx.
+# In R: ex <- ferx_example("count_negbin"); ferx_fit(ex$model, ex$data)
+# (see ex_count_models.R).
+[parameters]
+  theta BASE(3.0, 0.01, 100.0)
+  theta BETA(0.0, -10.0, 10.0)
+  theta GAM(0.0, -10.0, 10.0)
+  theta R(5.0, 0.01, 1000.0)
+  omega ETA_C ~ 0.1
+
+[covariates]
+  WT continuous
+  TRT continuous
+
+[count_model]
+  cmt        = 1
+  type       = negbin
+  log_lambda = log(BASE) + BETA * (WT / 70 - 1) + GAM * TRT + ETA_C
+  r          = R
+
+[fit_options]
+  method  = laplace
+  maxiter = 300
