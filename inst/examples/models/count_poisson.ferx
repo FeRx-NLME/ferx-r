@@ -1,0 +1,32 @@
+# Poisson count endpoint ([count_model], ferx-core #2877) with a random intercept.
+#
+# DV on CMT 1 is a count, Poisson with log mean
+#   log(lambda) = log(BASE) + BETA * (WT / 70 - 1) + GAM * TRT + ETA_C.
+# WT varies between subjects; TRT is 0 on a subject's first three records and 1 on
+# the last three. Data: 60 subjects x 6 weekly records, simulated with BASE = 4,
+# BETA = 0.8, GAM = -0.5, omega(ETA_C) = 0.25 by count/simulate_dataset.R (seeded,
+# base R). The same data are ferx-core's NONMEM anchor nonmem_anchor/count_pois.csv
+# (MIT); lme4::glmer(DV ~ W + TRT + (1 | ID), family = poisson), W = WT / 70 - 1,
+# reaches intercept 1.3764 (BASE = 3.961), W 0.6789, TRT -0.4184, omega 0.2694.
+#
+# Mirrored from ferx-core nonmem_anchor/count_pois.ferx.
+# In R: ex <- ferx_example("count_poisson"); ferx_fit(ex$model, ex$data)
+# (see ex_count_models.R).
+[parameters]
+  theta BASE(3.0, 0.01, 100.0)
+  theta BETA(0.0, -10.0, 10.0)
+  theta GAM(0.0, -10.0, 10.0)
+  omega ETA_C ~ 0.1
+
+[covariates]
+  WT continuous
+  TRT continuous
+
+[count_model]
+  cmt        = 1
+  type       = poisson
+  log_lambda = log(BASE) + BETA * (WT / 70 - 1) + GAM * TRT + ETA_C
+
+[fit_options]
+  method  = laplace
+  maxiter = 300
