@@ -2,7 +2,11 @@
 # data/count_negbin.csv) for ferx_example("count_poisson") / ("count_negbin").
 # Mirrored from ferx-core nonmem_anchor/simulate_count.R (ferx-core #2877), which
 # writes the same rows as count_pois.csv / count_nb.csv.
-# Run from this folder:  Rscript simulate_dataset.R   (writes into ../data/)
+# Run:  Rscript simulate_dataset.R <out_dir>   writes count_poisson.csv and
+# count_negbin.csv into <out_dir> (default ../data, i.e. a source checkout's
+# inst/examples/data; in an installed package that is the package's own folder,
+# so pass a directory of your own). Sourced with `count_out_dir` set, it writes
+# there.
 # Design: 60 subjects x 6 records; WT varies between subjects, TRT within a subject
 # (0 on the first three records, 1 on the last three) so the mean reads a covariate that
 # changes across records as well as across subjects.
@@ -23,5 +27,9 @@ mk <- function(draw) {
 }
 pois <- mk(function(l) rpois(length(l), l))
 nb <- mk(function(l) rnbinom(length(l), size = 3, mu = l))
-write.csv(pois, "../data/count_poisson.csv", row.names = FALSE, quote = FALSE)
-write.csv(nb, "../data/count_negbin.csv", row.names = FALSE, quote = FALSE)
+if (!exists("count_out_dir", inherits = FALSE)) {
+  args <- commandArgs(trailingOnly = TRUE)
+  count_out_dir <- if (length(args)) args[1] else file.path("..", "data")
+}
+write.csv(pois, file.path(count_out_dir, "count_poisson.csv"), row.names = FALSE, quote = FALSE)
+write.csv(nb, file.path(count_out_dir, "count_negbin.csv"), row.names = FALSE, quote = FALSE)
