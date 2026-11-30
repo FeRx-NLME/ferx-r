@@ -38,7 +38,7 @@ test_that("dtmm_2state reaches its optimum below NONMEM's stopping point", {
   # own inits ferx reaches 1046.8937896 (omega 0.186 / 0.093). The objective
   # itself is anchored at NONMEM's estimates in test-markov.R. Two-sided, so a
   # likelihood change in either direction fails: dropping the DOSE term gives
-  # 1075.70, reversing the record order 1054.51.
+  # 1075.674, reversing the record order 1054.51.
   fit <- fit_example("dtmm_2state")
   expect_true(isTRUE(fit$converged))
   expect_lt(abs(fit$ofv - 1046.8937896), 1e-3)
