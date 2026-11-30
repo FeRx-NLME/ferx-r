@@ -285,8 +285,9 @@
 #'   \item{dtmm_2state}{Discrete-time Markov model (\code{[markov_model]},
 #'     \code{type = dtmm}): each record's state (awake = 0, asleep = 1, CMT 5)
 #'     depends on the subject's previous observed state; the transition
-#'     probabilities are inverse logits with a DOSE effect and a random effect
-#'     on each. A step is a record, whatever its spacing. Mirrors ferx-core
+#'     probabilities are inverse logits, each with its own random effect, and
+#'     DOSE shifts the awake-to-asleep one. A step is a record, whatever its
+#'     spacing. Mirrors ferx-core
 #'     \code{examples/dtmm_2state.ferx} with its NONMEM-anchor data (60
 #'     subjects x 16 records; NONMEM 7.5.1 LAPLACE reaches OFV 1049.403). The
 #'     PDV column is for NONMEM; ferx ignores it.}
@@ -294,9 +295,9 @@
 #'     \code{type = rtte}): several events per subject on CMT 2 with a constant
 #'     hazard \code{TVLAMBDA * exp(ETA_LAMBDA)} (a shared frailty), clock
 #'     forward; censoring at t = 20. Simulated with \code{TVLAMBDA = 0.15},
-#'     omega 0.09. Estimated with SAEM, since FOCEI can underestimate a frailty
-#'     variance at low event rates. Mirrors ferx-core
-#'     \code{examples/rtte_exponential.ferx}.}
+#'     omega 0.09. The model file estimates with SAEM; on this dataset (about
+#'     3 events per subject) FOCEI reaches NONMEM's LAPLACE estimates.
+#'     Mirrors ferx-core \code{examples/rtte_exponential.ferx}.}
 #'   \item{rtte_weibull_reset}{Repeated time-to-event with a Weibull gap
 #'     distribution and \code{clock = reset} (gap time / renewal): the hazard
 #'     clock restarts at each event. Simulated with \code{TVSCALE = 5},
