@@ -1357,6 +1357,15 @@ by \code{sigma_names}, as \code{theta} is by its names.}
 \code{sigma}: \code{"proportional"} or \code{"additive"}. Combined
 error models report \code{c("proportional", "additive")} in that order.
 Named like \code{sigma}.}
+\item{sigma_log_scale}{Logical, parallel to \code{sigma}: \code{TRUE} for
+an SD on the log scale under log-transform-both-sides (an additive
+sigma, or the proportional sigma of \code{log_combined}), whose \code{CV\%} is
+\code{sqrt(exp(sigma^2) - 1) * 100}. Empty when unknown (an older fit),
+read as the natural scale.}
+\item{theta_lower}{Each theta's declared lower bound, parallel to
+\code{theta}; \code{-Inf} when unbounded, empty when unknown. An
+additive ETA's OMEGA row prints a \code{CV\%} at its linked theta only when
+that theta's lower bound is non-negative.}
 \item{se_theta}{Standard errors for theta (NULL if covariance step failed)}
 \item{se_omega}{Standard errors for omega elements. For diagonal omega,
 a vector of length n_eta (one per variance). For block omega, a vector

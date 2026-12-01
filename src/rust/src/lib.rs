@@ -9665,6 +9665,12 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
         kappa_param_types = kappa_param_types,
         eta_names = result.eta_names.clone(),
         theta_transforms = theta_transforms,
+        // Each theta's declared lower bound (-Inf when unbounded), and whether
+        // each sigma is an SD on the log scale under log-transform-both-sides
+        // (ferx-core #3236); empty when the result predates them. They decide
+        // an additive ETA's and a sigma's CV% in print.ferx_fit().
+        theta_lower = result.theta_lower.clone(),
+        sigma_log_scale = result.sigma_log_scale.clone(),
         // Resolved gradient methods reported by the engine. `gradient_method_inner`
         // tracks the per-subject EBE gradient (what the user's `gradient` argument
         // controls — Auto resolves to AD or FD at fit time based on build and model
@@ -10937,6 +10943,9 @@ fn r_print_omega_rows_options() -> ferx_core::io::output::OmegaRowsOptions {
 ///   for none.
 /// @param linked_theta_transforms Character, that theta's transform
 ///   (`identity`, `log`, `logit`, `logit_probability`), `NA` when unknown.
+/// @param linked_theta_lowers Numeric, that theta's declared lower bound
+///   (`-Inf` when unbounded), `NA` when unknown; or `NULL`. Decides whether an
+///   additive ETA's CV% at the theta applies (ferx-core #3236).
 /// @param covariance_status As for `ferx_rust_kappa_rows`.
 /// @return One string, one row per `\n`; empty when `n_eta` is 0.
 /// @export
@@ -10953,6 +10962,7 @@ fn ferx_rust_omega_rows(
     linked_theta_names: Robj,
     linked_theta_values: Robj,
     linked_theta_transforms: Robj,
+    linked_theta_lowers: Robj,
     covariance_status: &str,
 ) -> String {
     entry(move || {
@@ -10988,6 +10998,13 @@ fn ferx_rust_omega_rows(
                 .into_iter()
                 .map(|t| t.map(|t| theta_transform_from_str(&t)).transpose())
                 .collect::<std::result::Result<Vec<_>, _>>()?;
+        let theta_lowers: Vec<f64> = if linked_theta_lowers.is_null() {
+            Vec::new()
+        } else {
+            linked_theta_lowers
+                .as_real_vector()
+                .ok_or("linked_theta_lowers must be numeric")?
+        };
         let eta_linked_thetas: Vec<Option<EtaLinkedTheta>> = theta_names
             .into_iter()
             .enumerate()
@@ -10997,9 +11014,8 @@ fn ferx_rust_omega_rows(
                     name: name?,
                     value,
                     transform: theta_transforms.get(i).copied().flatten(),
-                    // ferx-core #3236: the bound is unknown here, which keeps
-                    // the additive ETA's CV% at the theta as before.
-                    lower: None,
+                    // NA (a NaN) is an unknown bound; -Inf is a known "unbounded".
+                    lower: theta_lowers.get(i).copied().filter(|v| !v.is_nan()),
                 })
             })
             .collect();
@@ -11014,6 +11030,71 @@ fn ferx_rust_omega_rows(
             covariance_status: covariance_status_from_str(covariance_status)?,
         };
         Ok(format_omega_rows_from(&input, r_print_omega_rows_options()))
+    })
+}
+
+/// One SIGMA row of `print.ferx_fit()`, newline included: ferx-core's own
+/// `format_sigma_row` (#3236), so the CV% - `sigma * 100` for a proportional
+/// sigma, the exact log-normal one for an SD on the log scale under
+/// log-transform-both-sides - is the engine's, not an R copy. The options are
+/// the ones that reproduce R's former `.ferx_sigma_row()` layout byte for byte
+/// (core's `sigma_row_reproduces_ferx_r_layout`).
+///
+/// @param name The label; ` [FIX]` is appended when `fixed`.
+/// @param value Sigma, on the SD scale.
+/// @param sigma_type `"proportional"`, `"additive"`, or `NA` / any other
+///   string for unknown (no CV%, no type tag).
+/// @param log_scale `TRUE` for an SD on the log scale (`fit$sigma_log_scale`).
+/// @param fixed Fixed by the model: `SE = ---`.
+/// @param se The SE; `NA` or `NULL` prints `N/A`.
+/// @param init_as_sd Declared `(sd)`: `[initial specified as SD]`.
+/// @param name_width The name's pad: 16 for a base sigma, 20 for an override.
+/// @return One string.
+/// @export
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn ferx_rust_sigma_row(
+    name: &str,
+    value: f64,
+    sigma_type: Robj,
+    log_scale: bool,
+    fixed: bool,
+    se: Robj,
+    init_as_sd: bool,
+    name_width: i32,
+) -> String {
+    entry(move || {
+        use ferx_core::io::output::{format_sigma_row, SigmaRow, SigmaRowsOptions};
+        let sigma_type = match opt_strings_from_robj(sigma_type, "sigma_type")?
+            .first()
+            .cloned()
+            .flatten()
+            .as_deref()
+        {
+            Some("proportional") => Some(SigmaType::Proportional),
+            Some("additive") => Some(SigmaType::Additive),
+            _ => None,
+        };
+        let row = SigmaRow {
+            name,
+            value,
+            sigma_type,
+            log_scale,
+            fixed,
+            se: if se.is_null() { None } else { se.as_real().filter(|v| !v.is_nan()) },
+            init_as_sd,
+        };
+        Ok(format_sigma_row(
+            &row,
+            SigmaRowsOptions {
+                type_tag: true,
+                variance: true,
+                additive_sd: true,
+                init_as_sd: true,
+                name_width: name_width.max(0) as usize,
+                ..Default::default()
+            },
+        ))
     })
 }
 
@@ -11277,14 +11358,12 @@ fn ferx_rust_eta_info_by_name(
 
 /// Classify flat warning messages with the engine's own classifier.
 ///
-/// `ferx_load_fit()` does not restore `warnings_structured`: a fit read back
-/// from disk carries only the flat `warnings` strings, so every row of it used
-/// to reach `ferx_get_warnings()` under `general` - and every guidance arm keyed
-/// on a category went dead for it (ferx-r #308). This runs each message
-/// through `ferx_core::classify_warning`, the same function that assigned the
-/// severity and category on the fresh fit, so the R side recovers them without
-/// keeping a second copy of the engine's message patterns. A leading
-/// `[METHOD]` chain prefix is split off into `source_method`, as on a fresh fit.
+/// No fit reads this: a fresh fit and a loaded one both carry the engine's
+/// `warnings_structured` (ferx-r #760). The tests use it to pin each guidance
+/// arm in `.ferx_warning_guidance()` to the category
+/// `ferx_core::classify_warning` gives its message, without keeping a second
+/// copy of the engine's message patterns. A leading `[METHOD]` chain prefix is
+/// split off into `source_method`, as on a fresh fit.
 ///
 /// @param messages Character vector of warning messages.
 /// @return A list of four parallel character vectors: `severity` (lowercase),
@@ -17713,6 +17792,7 @@ extendr_module! {
     fn ferx_rust_omega_rows;
     fn ferx_rust_structural_theta_labels;
     fn ferx_rust_fitrx_omega_rows;
+    fn ferx_rust_sigma_row;
     fn ferx_rust_offdiag_corrs;
     fn ferx_rust_block_summary;
     fn ferx_rust_warning_details_canonical;

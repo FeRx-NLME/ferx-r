@@ -1309,6 +1309,15 @@
 #'     \code{sigma}: \code{"proportional"} or \code{"additive"}. Combined
 #'     error models report \code{c("proportional", "additive")} in that order.
 #'     Named like \code{sigma}.}
+#'   \item{sigma_log_scale}{Logical, parallel to \code{sigma}: \code{TRUE} for
+#'     an SD on the log scale under log-transform-both-sides (an additive
+#'     sigma, or the proportional sigma of \code{log_combined}), whose \code{CV\%} is
+#'     \code{sqrt(exp(sigma^2) - 1) * 100}. Empty when unknown (an older fit),
+#'     read as the natural scale.}
+#'   \item{theta_lower}{Each theta's declared lower bound, parallel to
+#'     \code{theta}; \code{-Inf} when unbounded, empty when unknown. An
+#'     additive ETA's OMEGA row prints a \code{CV\%} at its linked theta only when
+#'     that theta's lower bound is non-negative.}
 #'   \item{se_theta}{Standard errors for theta (NULL if covariance step failed)}
 #'   \item{se_omega}{Standard errors for omega elements. For diagonal omega,
 #'     a vector of length n_eta (one per variance). For block omega, a vector
@@ -3397,33 +3406,17 @@ ferx_fit <- function(model, data = NULL,
 }
 
 # One SIGMA row of print.ferx_fit(), newline included: a base sigma, or a
-# [mixture] per-class sigma override, which reads on its base's scale. Sigma is
-# on the SD scale: CV% = sigma * 100 for a proportional component, the value
-# itself in observation units for an additive one, variance = sigma^2 for both
-# (ferx-core #57). FIX is `NAME [FIX]` with `SE = ---`, as ferx-core's console
-# and the OMEGA / KAPPA rows spell it (#563); an NA `se` (none computed, or the
-# parameter is held at a bound) is `N/A`. `width` pads the name: 16 for a base
-# sigma, 20 for an override, the pad of the engine's OMEGA rows it sits under.
-.ferx_sigma_row <- function(nm, s, typ, fixed, se, init_as_sd = FALSE, width = 16L) {
-  if (fixed) nm <- paste(nm, "[FIX]")
-  se_str <- if (fixed) "---" else if (is.na(se)) "N/A" else sprintf("%.6f", se)
-  var_str  <- sprintf("var = %.6f", s * s)
-  type_tag <- switch(as.character(typ),
-    proportional = "[proportional]",
-    additive     = "[additive]",
-    ""
-  )
-  sd_note <- if (init_as_sd) "  [initial specified as SD]" else ""
-  if (identical(typ, "proportional")) {
-    sprintf("  %-*s %-14s = %.6f  (%s, CV%% = %.1f)  SE = %s%s\n",
-            width, nm, type_tag, s, var_str, s * 100, se_str, sd_note)
-  } else if (identical(typ, "additive")) {
-    sprintf("  %-*s %-14s = %.6f  (SD = %.4f, %s)  SE = %s%s\n",
-            width, nm, type_tag, s, s, var_str, se_str, sd_note)
-  } else {
-    sprintf("  %-*s = %.6f  (%s)  SE = %s%s\n",
-            width, nm, s, var_str, se_str, sd_note)
-  }
+# [mixture] per-class sigma override, which reads on its base's scale. The row,
+# and its CV%, is ferx-core's own format_sigma_row (ferx-core #3236): sigma * 100
+# for a proportional sigma, sqrt(exp(sigma^2) - 1) * 100 for an SD on the log
+# scale under log-transform-both-sides (`log_scale`), none for an additive
+# sigma in observation units. FIX is `NAME [FIX]` with `SE = ---` (#563); an NA
+# `se` (none computed, or held at a bound) is `N/A`. `width` pads the name: 16
+# for a base sigma, 20 for an override, the pad of the OMEGA rows above it.
+.ferx_sigma_row <- function(nm, s, typ, fixed, se, init_as_sd = FALSE, width = 16L,
+                            log_scale = FALSE) {
+  ferx_rust_sigma_row(nm, as.numeric(s), as.character(typ), isTRUE(log_scale),
+                      isTRUE(fixed), as.numeric(se), isTRUE(init_as_sd), as.integer(width))
 }
 
 # -- The objective a SAEM fit reports (ferx-core #2973) ----------------------
@@ -3841,10 +3834,8 @@ print.ferx_fit <- function(x, ...) {
     }
   }
 
-  # SIGMA - sigma is on the SD scale (see ferx-core `docs/src/model-file/error-model.md`).
-  # For proportional components CV% = sigma * 100; for additive components the
-  # value is in observation units and no CV% applies. Variance = sigma^2 in
-  # both cases, mirroring the YAML output (ferx-core#57).
+  # SIGMA - sigma is on the SD scale (see ferx-core `docs/src/model-file/error-model.md`);
+  # each row, CV% included, is ferx-core's (.ferx_sigma_row()).
   cat("\n", .ferx_style("SIGMA  (residual error)", "bold"), "\n", sep = "")
   cat(strrep("-", 60), "\n", sep = "")
   for (i in seq_along(x$sigma)) {
@@ -3861,7 +3852,8 @@ print.ferx_fit <- function(x, ...) {
       typ = if (length(x$sigma_types) >= i) x$sigma_types[[i]] else NA_character_,
       fixed = .ferx_is_fixed(x$sigma_fixed, i), se = se,
       init_as_sd = !is.null(x$sigma_init_as_sd) && length(x$sigma_init_as_sd) >= i &&
-        isTRUE(x$sigma_init_as_sd[i])
+        isTRUE(x$sigma_init_as_sd[i]),
+      log_scale = isTRUE(x$sigma_log_scale[i])
     ))
   }
 
@@ -3879,7 +3871,8 @@ print.ferx_fit <- function(x, ...) {
       cat(.ferx_sigma_row(
         override_rows$parameter[k], override_rows$estimate[k],
         typ = if (length(x$sigma_types) >= i) x$sigma_types[[i]] else NA_character_,
-        fixed = override_rows$fixed[k], se = override_rows$se[k], width = 20L
+        fixed = override_rows$fixed[k], se = override_rows$se[k], width = 20L,
+        log_scale = isTRUE(x$sigma_log_scale[i])
       ))
     }
   }
@@ -4079,9 +4072,8 @@ print.ferx_fit <- function(x, ...) {
   }
 
   # Warning summary - a compact tally and a call-to-action rather than a wall
-  # of message strings. Severity comes from the structured table plus any flat
-  # message it lacks, classified by the engine (.ferx_fit_warnings(), #308);
-  # the bare count below is a fallback for a table that cannot be built.
+  # of message strings. Severity comes from the structured table
+  # (.ferx_fit_warnings()); the bare count below is a fallback for an empty one.
   ws <- .ferx_fit_warnings(x)
   if (!is.null(ws) && is.data.frame(ws) && nrow(ws) > 0L) {
     n_crit <- sum(ws$severity == "critical")

@@ -18,37 +18,6 @@ test_that("ferx_get_warnings() prints a grouped summary", {
 test_that("ferx_get_warnings() rejects non-fit input", {
   expect_error(ferx_get_warnings(list()), "ferx_fit")
 })
-test_that("ferx_get_warnings() falls back to flat warnings when structured is absent", {
-  fake <- structure(
-    list(
-      model_name = "legacy",
-      warnings = c("Outer optimization did not converge", "something else"),
-      warnings_structured = NULL
-    ),
-    class = "ferx_fit"
-  )
-  df <- ferx_get_warnings(fake, as_df = TRUE)
-  expect_equal(nrow(df), 2L)
-  # The flat strings are re-classified by the engine's own classifier (#308),
-  # so a recognised message gets the severity and category a fresh fit would
-  # have carried, and an unrecognised one stays `general`.
-  expect_identical(df$severity, c("critical", "warning"))
-  expect_identical(df$category, c("convergence", "general"))
-  expect_identical(df$source_method, c("", ""))
-})
-
-test_that("the flat-warning fallback splits a [METHOD] prefix like a fresh fit", {
-  fake <- structure(
-    list(model_name = "legacy",
-         warnings = "[FOCEI] Outer optimization did not converge",
-         warnings_structured = NULL),
-    class = "ferx_fit"
-  )
-  df <- ferx_get_warnings(fake, as_df = TRUE)
-  expect_identical(df$source_method, "FOCEI")
-  expect_identical(df$message, "Outer optimization did not converge")
-  expect_identical(df$category, "convergence")
-})
 test_that(".ferx_warning_guidance dispatches the covariance family by message content", {
   # Each message is paired with the category ferx-core's `classify_warning`
   # actually assigns it, not with a hand-picked one. Every message below carries
@@ -395,12 +364,10 @@ test_that("the legacy `covariance` category still reaches the guidance", {
   expect_match(g, "Hessian diagonal", fixed = TRUE)
 })
 
-test_that("a legacy fit's `general` covariance message still gets guidance", {
-  # `ferx_get_warnings()` stamps `general` on every message of a fit saved
-  # before structured warnings existed. Every branch is keyed on the message,
-  # so such a message can be answered exactly as well as one arriving under its
-  # own code -- routing it around the block re-created, for those fits, the
-  # silence this whole change removes.
+test_that("a `general` covariance message still gets guidance", {
+  # The engine files some "Covariance step ..." messages under `general` (the
+  # cancelled step). Every branch is keyed on the message, so such a message is
+  # answered exactly as well as one arriving under its own code.
   msg <- paste0(
     "Covariance step failed: Omega matrix is not positive definite at ",
     "convergence."
@@ -1068,7 +1035,7 @@ test_that("every covariance message ferx-core emits gets non-contradictory guida
   )
   for (case in cases) {
     # `cat` is the category the engine assigns, not one chosen by hand.
-    expect_identical(ferx:::.ferx_classify_flat_warnings(case$msg)$category,
+    expect_identical(ferx:::ferx_rust_classify_warnings(case$msg)$category,
                      case$cat, info = case$msg)
     g <- ferx:::.ferx_warning_guidance(case$cat, message = case$msg)
     expect_true(is.character(g) && length(g) == 1L && nzchar(g), info = case$msg)
@@ -1107,26 +1074,19 @@ test_that("a pre-#2158 profile-solve row filed under convergence still gets the 
 })
 
 
-test_that("a flat THETA is not answered as an unused parameter, by either door", {
+test_that("a flat THETA is not answered as an unused parameter", {
   # ferx-core's flat-theta message contains the literal phrase "computed but
-  # never used", so the unused-parameter reroute captured it. Gating the reroute
-  # on `general` did NOT fix that: `ferx_load_fit()` does not restore
-  # `warnings_structured`, so on a loaded fit every row arrives under `general`
-  # and the gate becomes the admission criterion rather than an exclusion. The
-  # message must be answered the same way through both doors.
+  # never used"; the engine files it under `flat_parameter`, which the
+  # unused-parameter reroute (gated on `general`) never sees.
   msg <- paste0("[parameters] `TVCL` has no effect on the objective (gradient ",
                 "\u2248 0 at the initial estimate) \u2014 it is likely computed but ",
                 "never used (unmapped, or dropped from the structural / scaling ",
                 "model). Freezing it at its initial value (1.5) so the remaining ",
                 "parameters can be estimated; map or remove `TVCL` to silence this.")
-  # Through the `general` door the engine's classifier recovers
-  # `flat_parameter`, so both doors now give the flat-THETA answer - and
-  # neither gives the unused-parameter one.
-  loaded <- ferx:::.ferx_warning_guidance("general", message = msg)
-  fresh  <- ferx:::.ferx_warning_guidance("flat_parameter", message = msg)
-  expect_identical(loaded, fresh)
-  expect_match(loaded, "not estimated", fixed = TRUE)
-  expect_false(identical(loaded, ferx:::.ferx_warning_guidance("unused_parameter")))
+  expect_identical(ferx:::ferx_rust_classify_warnings(msg)$category, "flat_parameter")
+  g <- ferx:::.ferx_warning_guidance("flat_parameter", message = msg)
+  expect_match(g, "not estimated", fixed = TRUE)
+  expect_false(identical(g, ferx:::.ferx_warning_guidance("unused_parameter")))
 
   # The genuine unused-declaration messages still resolve, and a live fit's own
   # typed code still wins over anything the text might suggest.
@@ -1140,11 +1100,10 @@ test_that("a flat THETA is not answered as an unused parameter, by either door",
 })
 
 test_that("`general` does not claim messages that only mention the covariance step", {
-  # `ferx_load_fit()` does not restore `warnings_structured`, so EVERY row of a
-  # fit read back from disk arrives under `general`. Admitting any message that
-  # merely contains "covariance step" therefore handed SIR's own diagnostics the
-  # covariance fallback -- which tells the user to pass covariance = FALSE, the
-  # one setting that removes the matrix SIR needs.
+  # The `general` admission is anchored at the start of the message: admitting
+  # any `general` message that merely contains "covariance step" would hand
+  # SIR's diagnostics the covariance fallback -- which tells the user to pass
+  # covariance = FALSE, the one setting that removes the matrix SIR needs.
   # Verbatim from sir.rs and postfit.rs -- both clauses these previously dropped
   # ("so draws mostly stay inside the parameter bounds", "see the covariance
   # warning above for the cause") are the parts that mention the covariance
@@ -1157,13 +1116,8 @@ test_that("`general` does not claim messages that only mention the covariance st
   requested <- paste0("SIR requested but the covariance step did not succeed and no ",
                       "usable SIR proposal could be built from it, so SIR could not ",
                       "run \u2014 see the covariance warning above for the cause.")
-  # Since #308 a `general` row is first recovered to the engine's own category,
-  # so these now get SIR's guidance - which is the point: never the covariance
-  # fallback and its covariance = FALSE advice.
   for (msg in c(shrunk, requested)) {
-    g <- ferx:::.ferx_warning_guidance("general", message = msg)
-    expect_identical(g, ferx:::.ferx_warning_guidance("sir", message = msg), info = msg)
-    expect_false(grepl("covariance = FALSE", g, fixed = TRUE), info = msg)
+    expect_false(ferx:::.ferx_is_covariance_warning("general", message = msg), info = msg)
   }
   # ... while a real covariance message under `general` is still answered, with
   # or without a [METHOD] chain prefix.
@@ -1941,7 +1895,7 @@ test_that("the ode_solver phrases the guidance keys on are still in the engine",
 
 test_that("the engine routes each #308 message to the category its guidance keys on", {
   cases <- .engine_routed_cases()
-  cl <- ferx:::.ferx_classify_flat_warnings(vapply(cases, `[[`, "", "msg"))
+  cl <- ferx:::ferx_rust_classify_warnings(vapply(cases, `[[`, "", "msg"))
   for (i in seq_along(cases)) {
     case <- cases[[i]]
     expect_identical(cl$category[i], case$cat, info = case$msg)
@@ -1957,9 +1911,6 @@ test_that("each #308 message gets its own guidance, through either door", {
     if (!is.null(case$never)) {
       expect_false(grepl(case$never, g, fixed = TRUE), info = case$msg)
     }
-    # A loaded fit hands every row in as `general`; the answer must not change.
-    expect_identical(ferx:::.ferx_warning_guidance("general", message = case$msg),
-                     g, info = case$msg)
   }
 })
 
@@ -2000,74 +1951,25 @@ test_that("the #308 message texts are still what the engine emits", {
   }
 })
 
-test_that("a loaded fit's warnings get the same categories and guidance as the fresh fit", {
-  # Before #308 every row of a reloaded fit arrived as `general` and all but
-  # three guidance arms were dead for it. This drives the real round trip.
+test_that("a loaded fit carries the fresh fit's structured warnings (#760)", {
+  # The bundle holds the structured warnings, `details` payloads included, and
+  # ferx_load_fit() hands them over as they are: nothing is re-derived from the
+  # flat strings in R.
   fit <- warning_anchor_fit()
   path <- tempfile(fileext = ".fitrx")
   on.exit(unlink(path))
   ferx_save_fit(fit, path)
   loaded <- ferx_load_fit(path)
-  expect_true(is.data.frame(loaded$warnings_structured))
 
-  fresh_ws  <- ferx_get_warnings(fit, as_df = TRUE)
-  loaded_ws <- ferx_get_warnings(loaded, as_df = TRUE)
-  expect_gt(nrow(loaded_ws), 0L)
-  # Something other than `general` came back - the recovery actually ran.
-  expect_true(any(loaded_ws$category != "general"))
-  for (i in seq_len(nrow(loaded_ws))) {
-    j <- match(loaded_ws$message[i], fresh_ws$message)
-    if (is.na(j)) next   # an R-side row the flat vector does not carry
-    expect_identical(loaded_ws$category[i], fresh_ws$category[j],
-                     info = loaded_ws$message[i])
-    expect_identical(loaded_ws$severity[i], fresh_ws$severity[j],
-                     info = loaded_ws$message[i])
-    expect_identical(
-      ferx:::.ferx_warning_guidance(loaded_ws$category[i], loaded_ws$message[i]),
-      ferx:::.ferx_warning_guidance(fresh_ws$category[j], fresh_ws$message[j]),
-      info = loaded_ws$message[i]
-    )
-  }
-})
+  # Several categories, and at least one row with a payload, so the identity
+  # below covers what the round trip could lose.
+  expect_gte(length(unique(fit$warnings_structured$category)), 3L)
+  fresh_df <- ferx_get_warnings(fit, as_df = TRUE)
+  expect_true(any(!vapply(fresh_df$details, is.null, logical(1))))
 
-test_that("a dropped-[output] row keeps its guidance on a loaded fit", {
-  # The one R-side message that rides in the flat vector; the engine files it
-  # under `general`, so it is recovered by its text.
-  msg <- "`FOO` named in [output] was not written to sdtab."
-  expect_identical(ferx:::.ferx_classify_flat_warnings(msg)$category, "output")
-  expect_identical(ferx:::.ferx_warning_guidance("general", message = msg),
-                   ferx:::.ferx_warning_guidance("output"))
-})
-
-# ---------------------------------------------------------------------------
-# #308 review: a partial structured table must not hide the flat warnings
-# ---------------------------------------------------------------------------
-test_that("flat warnings missing from a partial structured table are merged in", {
-  # The shape a loaded fit has after ferx_sir() / ferx_covariance(): two older
-  # flat warnings, and a structured table holding only the post-hoc row.
-  fake <- structure(
-    list(
-      model_name = "loaded",
-      warnings = c("Outer optimization did not converge", "something else",
-                   "SIR failed: no usable proposal"),
-      warnings_structured = data.frame(
-        severity = "warning", category = "sir",
-        message = "SIR failed: no usable proposal", source_method = "",
-        stringsAsFactors = FALSE
-      )
-    ),
-    class = "ferx_fit"
-  )
-  df <- ferx_get_warnings(fake, as_df = TRUE)
-  expect_equal(nrow(df), 3L)
-  expect_setequal(df$message, fake$warnings)
-  # The table's own row keeps the category it was given ...
-  expect_identical(df$category[df$message == "SIR failed: no usable proposal"], "sir")
-  # ... and the recovered ones get the engine's.
-  expect_identical(df$category[df$message == "Outer optimization did not converge"],
-                   "convergence")
-  # The fit is read, never written: strictness still sees the stored table.
-  expect_equal(nrow(fake$warnings_structured), 1L)
+  expect_identical(loaded$warnings_structured, fit$warnings_structured)
+  expect_identical(loaded$warning_details, fit$warning_details)
+  expect_identical(ferx_get_warnings(loaded, as_df = TRUE), fresh_df)
 })
 
 test_that("a fresh fit's warnings come back exactly as its structured table", {

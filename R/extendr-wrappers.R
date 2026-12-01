@@ -303,14 +303,20 @@ ferx_rust_fitrx_kappa_rows <- function(path) {
 
 #' @title Internal Rust backend binding
 #' @keywords internal
-ferx_rust_omega_rows <- function(omega, n_eta, eta_names, omega_fixed, se_omega, eta_param_types, omega_init_as_sd, linked_theta_names, linked_theta_values, linked_theta_transforms, covariance_status) {
-  .Call("wrap__ferx_rust_omega_rows", omega, n_eta, eta_names, omega_fixed, se_omega, eta_param_types, omega_init_as_sd, linked_theta_names, linked_theta_values, linked_theta_transforms, covariance_status)
+ferx_rust_omega_rows <- function(omega, n_eta, eta_names, omega_fixed, se_omega, eta_param_types, omega_init_as_sd, linked_theta_names, linked_theta_values, linked_theta_transforms, linked_theta_lowers, covariance_status) {
+  .Call("wrap__ferx_rust_omega_rows", omega, n_eta, eta_names, omega_fixed, se_omega, eta_param_types, omega_init_as_sd, linked_theta_names, linked_theta_values, linked_theta_transforms, linked_theta_lowers, covariance_status)
 }
 
 #' @title Internal Rust backend binding
 #' @keywords internal
 ferx_rust_fitrx_omega_rows <- function(path) {
   .Call("wrap__ferx_rust_fitrx_omega_rows", path)
+}
+
+#' @title Internal Rust backend binding
+#' @keywords internal
+ferx_rust_sigma_row <- function(name, value, sigma_type, log_scale, fixed, se, init_as_sd, name_width) {
+  .Call("wrap__ferx_rust_sigma_row", name, value, sigma_type, log_scale, fixed, se, init_as_sd, name_width)
 }
 
 #' @title Internal Rust backend binding
