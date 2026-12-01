@@ -28,6 +28,22 @@ test_that("the label follows the engine's rule on the stage labels", {
   expect_false(rule("IMP", c("SAEM", "IMP"), saem_objective = list(kind = "imp")))
 })
 
+test_that("the explanatory line withholds the NONMEM advice for a partial marginal", {
+  imp_laplace_line <- getFromNamespace(".ferx_imp_laplace_line", "ferx")
+  fit <- function(is) list(method = "IMP", method_chain = c("FOCEI", "IMP"),
+                           importance_sampling = is)
+  full <- imp_laplace_line(fit(list(kappa_treatment = "not_applicable")))
+  expect_match(full, "compare NONMEM METHOD=IMP objectives with the IS marginal",
+               fixed = TRUE)
+  # IOV with kappa fixed at its EBE: the IS value is a partial marginal.
+  partial <- imp_laplace_line(fit(list(kappa_treatment = "fixed_at_mode")))
+  expect_match(partial, "final Laplace pass", fixed = TRUE)
+  expect_match(partial, "partial", fixed = TRUE)
+  expect_false(grepl("compare NONMEM", partial, fixed = TRUE))
+  expect_match(imp_laplace_line(fit(NULL)), "carries no IS marginal", fixed = TRUE)
+  expect_null(imp_laplace_line(list(method = "FOCEI", method_chain = "FOCEI")))
+})
+
 imp_label_fit <- function(...) {
   skip_on_cran()
   ex <- ferx_example("warfarin")

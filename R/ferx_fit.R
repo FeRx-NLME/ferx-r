@@ -3485,13 +3485,18 @@ ferx_fit <- function(model, data = NULL,
 }
 
 # The line under such an OFV row saying where the objective comes from; NULL on
-# every other fit.
+# every other fit. Under IOV with kappa fixed at its EBE the IS value is a
+# partial marginal, which NONMEM IMP does not report either (the engine's
+# objective_notes() withholds its comparison advice then).
 .ferx_imp_laplace_line <- function(fit) {
   if (!.ferx_ofv_is_imp_laplace(fit)) return(NULL)
+  is_r <- fit$importance_sampling
   paste0(
     "OFV, AIC and BIC come from a final Laplace pass, not the IS marginal; ",
-    if (is.null(fit$importance_sampling)) {
+    if (is.null(is_r)) {
       "this fit carries no IS marginal."
+    } else if (identical(is_r$kappa_treatment, "fixed_at_mode")) {
+      "the IS marginal fixes kappa at its EBE (partial), so neither is comparable to NONMEM IMP."
     } else {
       "compare NONMEM METHOD=IMP objectives with the IS marginal (-2 log L (IS))."
     }
