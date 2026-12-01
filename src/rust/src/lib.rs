@@ -7259,7 +7259,12 @@ fn default_fit_result(
         // logit scale (ferx-core #1548). Left empty, the engine falls back to
         // log-normal draws that leave (0, 1) - the bug in ferx-r #373.
         theta_transform: model.theta_transform.clone(),
+        theta_lower: template.theta_lower.clone(),
         sigma_types: Vec::new(),
+        // ferx-core #3236: no print path reads this scaffold, and the engine's
+        // per-sigma rule is pub(crate); empty reads as natural scale, as the
+        // empty `sigma_types` beside it reads as unknown.
+        sigma_log_scale: Vec::new(),
         cov_eigenvalues: None,
         cov_condition_number: None,
         eta_log_transformed: Vec::new(),
@@ -9660,6 +9665,12 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
         kappa_param_types = kappa_param_types,
         eta_names = result.eta_names.clone(),
         theta_transforms = theta_transforms,
+        // Each theta's declared lower bound (-Inf when unbounded), and whether
+        // each sigma is an SD on the log scale under log-transform-both-sides
+        // (ferx-core #3236); empty when the result predates them. They decide
+        // an additive ETA's and a sigma's CV% in print.ferx_fit().
+        theta_lower = result.theta_lower.clone(),
+        sigma_log_scale = result.sigma_log_scale.clone(),
         // Resolved gradient methods reported by the engine. `gradient_method_inner`
         // tracks the per-subject EBE gradient (what the user's `gradient` argument
         // controls — Auto resolves to AD or FD at fit time based on build and model
@@ -10932,6 +10943,9 @@ fn r_print_omega_rows_options() -> ferx_core::io::output::OmegaRowsOptions {
 ///   for none.
 /// @param linked_theta_transforms Character, that theta's transform
 ///   (`identity`, `log`, `logit`, `logit_probability`), `NA` when unknown.
+/// @param linked_theta_lowers Numeric, that theta's declared lower bound
+///   (`-Inf` when unbounded), `NA` when unknown; or `NULL`. Decides whether an
+///   additive ETA's CV% at the theta applies (ferx-core #3236).
 /// @param covariance_status As for `ferx_rust_kappa_rows`.
 /// @return One string, one row per `\n`; empty when `n_eta` is 0.
 /// @export
@@ -10948,6 +10962,7 @@ fn ferx_rust_omega_rows(
     linked_theta_names: Robj,
     linked_theta_values: Robj,
     linked_theta_transforms: Robj,
+    linked_theta_lowers: Robj,
     covariance_status: &str,
 ) -> String {
     entry(move || {
@@ -10983,6 +10998,13 @@ fn ferx_rust_omega_rows(
                 .into_iter()
                 .map(|t| t.map(|t| theta_transform_from_str(&t)).transpose())
                 .collect::<std::result::Result<Vec<_>, _>>()?;
+        let theta_lowers: Vec<f64> = if linked_theta_lowers.is_null() {
+            Vec::new()
+        } else {
+            linked_theta_lowers
+                .as_real_vector()
+                .ok_or("linked_theta_lowers must be numeric")?
+        };
         let eta_linked_thetas: Vec<Option<EtaLinkedTheta>> = theta_names
             .into_iter()
             .enumerate()
@@ -10992,6 +11014,8 @@ fn ferx_rust_omega_rows(
                     name: name?,
                     value,
                     transform: theta_transforms.get(i).copied().flatten(),
+                    // NA (a NaN) is an unknown bound; -Inf is a known "unbounded".
+                    lower: theta_lowers.get(i).copied().filter(|v| !v.is_nan()),
                 })
             })
             .collect();
@@ -11006,6 +11030,71 @@ fn ferx_rust_omega_rows(
             covariance_status: covariance_status_from_str(covariance_status)?,
         };
         Ok(format_omega_rows_from(&input, r_print_omega_rows_options()))
+    })
+}
+
+/// One SIGMA row of `print.ferx_fit()`, newline included: ferx-core's own
+/// `format_sigma_row` (#3236), so the CV% - `sigma * 100` for a proportional
+/// sigma, the exact log-normal one for an SD on the log scale under
+/// log-transform-both-sides - is the engine's, not an R copy. The options are
+/// the ones that reproduce R's former `.ferx_sigma_row()` layout byte for byte
+/// (core's `sigma_row_reproduces_ferx_r_layout`).
+///
+/// @param name The label; ` [FIX]` is appended when `fixed`.
+/// @param value Sigma, on the SD scale.
+/// @param sigma_type `"proportional"`, `"additive"`, or `NA` / any other
+///   string for unknown (no CV%, no type tag).
+/// @param log_scale `TRUE` for an SD on the log scale (`fit$sigma_log_scale`).
+/// @param fixed Fixed by the model: `SE = ---`.
+/// @param se The SE; `NA` or `NULL` prints `N/A`.
+/// @param init_as_sd Declared `(sd)`: `[initial specified as SD]`.
+/// @param name_width The name's pad: 16 for a base sigma, 20 for an override.
+/// @return One string.
+/// @export
+#[extendr]
+#[allow(clippy::too_many_arguments)]
+fn ferx_rust_sigma_row(
+    name: &str,
+    value: f64,
+    sigma_type: Robj,
+    log_scale: bool,
+    fixed: bool,
+    se: Robj,
+    init_as_sd: bool,
+    name_width: i32,
+) -> String {
+    entry(move || {
+        use ferx_core::io::output::{format_sigma_row, SigmaRow, SigmaRowsOptions};
+        let sigma_type = match opt_strings_from_robj(sigma_type, "sigma_type")?
+            .first()
+            .cloned()
+            .flatten()
+            .as_deref()
+        {
+            Some("proportional") => Some(SigmaType::Proportional),
+            Some("additive") => Some(SigmaType::Additive),
+            _ => None,
+        };
+        let row = SigmaRow {
+            name,
+            value,
+            sigma_type,
+            log_scale,
+            fixed,
+            se: if se.is_null() { None } else { se.as_real().filter(|v| !v.is_nan()) },
+            init_as_sd,
+        };
+        Ok(format_sigma_row(
+            &row,
+            SigmaRowsOptions {
+                type_tag: true,
+                variance: true,
+                additive_sd: true,
+                init_as_sd: true,
+                name_width: name_width.max(0) as usize,
+                ..Default::default()
+            },
+        ))
     })
 }
 
@@ -17703,6 +17792,7 @@ extendr_module! {
     fn ferx_rust_omega_rows;
     fn ferx_rust_structural_theta_labels;
     fn ferx_rust_fitrx_omega_rows;
+    fn ferx_rust_sigma_row;
     fn ferx_rust_offdiag_corrs;
     fn ferx_rust_block_summary;
     fn ferx_rust_warning_details_canonical;

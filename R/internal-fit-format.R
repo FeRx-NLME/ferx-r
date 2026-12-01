@@ -164,6 +164,10 @@
   idx <- match(linked, names(fit$theta))
   idx[is.na(linked) | !nzchar(linked)] <- NA_integer_
   tf <- as.character(fit$theta_transforms %||% character())
+  # Each linked theta's declared lower bound (ferx-core #3236): an additive
+  # ETA prints a CV% only at a non-negative theta. NA (unknown) when the fit
+  # carries no bounds.
+  lo <- as.numeric(fit$theta_lower %||% numeric())
   rows <- ferx_rust_omega_rows(
     as.numeric(m), n,
     .ferx_eta_labels(fit$eta_names, n),
@@ -176,6 +180,7 @@
     ifelse(is.na(idx), NA_character_, linked),
     as.numeric(unname(fit$theta))[idx],
     if (length(tf) == length(fit$theta)) tf[idx] else rep(NA_character_, n),
+    if (length(lo) == length(fit$theta)) lo[idx] else rep(NA_real_, n),
     as.character(status)
   )
   strsplit(rows, "\n", fixed = TRUE)[[1L]]
@@ -737,6 +742,7 @@
     eta_linked_theta = of_base(fit$eta_linked_theta),
     theta = fit$theta,
     theta_transforms = fit$theta_transforms,
+    theta_lower = fit$theta_lower,
     covariance_status = fit$covariance_status
   ))
 }

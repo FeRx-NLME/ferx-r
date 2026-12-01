@@ -132,6 +132,22 @@ test_that("additive and logit-probability ETAs: SD notes with the linked theta",
                fixed = TRUE)
 })
 
+test_that("an additive ETA on a theta with a negative lower bound prints no CV%", {
+  skip_on_cran()
+  # scales_fit()'s additive ETA_V, with TVV allowed below zero: a location
+  # theta, at which a CV% means nothing (ferx-core #3236).
+  fit <- omega_fit("location", "warfarin_logit_f", function(txt) {
+    txt <- edit_line("  V  = TVV  * exp(ETA_V)", "  V  = TVV + ETA_V")(txt)
+    edit_line("  theta TVV(8.1, 0.1, 500.0)", "  theta TVV(8.1, -50, 500.0)")(txt)
+  })
+  skip_if(!identical(fit$covariance_status, "computed"), "covariance step did not run")
+  expect_identical(fit$theta_lower[[2L]], -50)
+  expect_identical(fit$theta_lower[[1L]], 0.001)
+  core <- expect_core_omega_rows(fit, "location")
+  expect_match(core[2L], sprintf("^  ETA_V +\\[additive\\] += \\S+  \\(SD = %.4f\\)  SE",
+                                 sqrt(fit$omega[2L, 2L])))
+})
+
 test_that("a logit ETA on a logit-scale theta centres its +/-1 SD on the theta", {
   skip_on_cran()
   fit <- omega_fit("logit", "warfarin_logit_f", function(txt) {
@@ -281,7 +297,7 @@ test_that("the glue refuses what it cannot read rather than guessing", {
       omega = 0.04, n_eta = 1L, eta_names = "E", omega_fixed = NULL, se_omega = NULL,
       eta_param_types = "additive", omega_init_as_sd = TRUE, linked_theta_names = "TV",
       linked_theta_values = 2, linked_theta_transforms = "identity",
-      covariance_status = "computed"
+      linked_theta_lowers = NA_real_, covariance_status = "computed"
     ), list(...))
     do.call(glue, args)
   }
@@ -306,4 +322,15 @@ test_that("the glue refuses what it cannot read rather than guessing", {
   # No linked theta: the SD alone.
   expect_match(call(linked_theta_names = NA_character_, linked_theta_values = NA_real_),
                "(SD = 0.2000)  SE", fixed = TRUE)
+  # The theta's lower bound (ferx-core #3236): a CV% at a theta declared
+  # non-negative or of unknown bound (NA, above), the SD alone at a location
+  # theta such as TVE0(0, -50, 50) or an unbounded one.
+  expect_match(call(linked_theta_lowers = 0), "(SD = 0.2000, CV% = 10.0 at TV = 2.0000)",
+               fixed = TRUE)
+  expect_identical(call(linked_theta_names = "TVE0", linked_theta_lowers = -50), paste0(
+    "  E                    [additive]   = 0.040000  (SD = 0.2000)",
+    "  SE = N/A  [initial specified as SD]\n"
+  ))
+  expect_match(call(linked_theta_lowers = -Inf), "(SD = 0.2000)  SE", fixed = TRUE)
+  expect_error(call(linked_theta_lowers = "0"), "linked_theta_lowers must be numeric")
 })
