@@ -5,9 +5,8 @@
 #' category are assigned by the ferx-core engine (for engine warnings) or by
 #' the R diagnostics layer (for condition number and ETA normality); the R
 #' side never re-parses message text to guess severity. A fit read back with
-#' \code{\link{ferx_load_fit}} carries only the flat message strings, so each
-#' one is run through the engine's own classifier to recover the severity and
-#' category the fresh fit had.
+#' \code{\link{ferx_load_fit}} carries the same table as the fit it was saved
+#' from, \code{details} payloads included.
 #'
 #' @param fit A \code{ferx_fit} object returned by \code{\link{ferx_fit}}.
 #' @param as_df Logical. When \code{TRUE}, returns the raw data frame
@@ -109,65 +108,17 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
   out
 }
 
-# Severity and category for flat warning strings, as ferx-core assigns them.
-#
-# Delegates to the engine's `classify_warning` (via ferx_rust_classify_warnings)
-# so the R side keeps no second copy of its message patterns. The one R-side
-# message the engine does not know - the dropped-`[output]` finding, which goes
-# into the flat vector so it survives a `.fitrx` round trip - is recovered here.
-# Returns the same four-column data frame as `fit$warnings_structured`.
-.ferx_classify_flat_warnings <- function(msgs) {
-  msgs <- as.character(msgs)
-  msgs[is.na(msgs)] <- ""
-  if (length(msgs) == 0L) {
-    return(data.frame(severity = character(0), category = character(0),
-                      message = character(0), source_method = character(0),
-                      stringsAsFactors = FALSE))
-  }
-  cl <- ferx_rust_classify_warnings(msgs)
-  df <- data.frame(
-    severity      = as.character(cl$severity),
-    category      = as.character(cl$category),
-    message       = as.character(cl$message),
-    source_method = as.character(cl$source_method),
-    stringsAsFactors = FALSE
-  )
-  is_output <- df$category == "general" &
-    grepl("named in [output]", df$message, fixed = TRUE)
-  df$category[is_output] <- "output"
-  df
-}
-
-# The fit's warnings as one structured table: `fit$warnings_structured` plus
-# every flat message it does not already carry, classified by the engine.
-#
-# `ferx_load_fit()` does not restore `warnings_structured`, so a loaded fit has
-# only the flat strings - and `ferx_sir()` / `ferx_covariance()` run on it then
-# install a table holding just their own rows. Reading the table alone would
-# drop every older warning on that fit; reading it only when absent (as this
-# once did) dropped them the moment either post-hoc step ran (#308 review). On
-# a fresh fit every flat message is already in the table, so it is returned
-# unchanged. The fit itself is never modified, so check_strictness(), which
-# reads `warnings_structured` directly, is unaffected.
+# The fit's warnings as one structured table: `fit$warnings_structured`, in
+# the four columns `ferx_get_warnings()` reports. A fresh fit and a loaded one
+# carry the same table (#760), so nothing is re-derived from the flat strings.
 .ferx_fit_warnings <- function(fit) {
   cols <- c("severity", "category", "message", "source_method")
   ws <- fit$warnings_structured
-  if (is.data.frame(ws) && all(cols[1:3] %in% names(ws))) {
-    if (!"source_method" %in% names(ws)) ws$source_method <- rep("", nrow(ws))
-    ws <- ws[, cols, drop = FALSE]
-  } else {
-    ws <- NULL
+  if (!is.data.frame(ws)) {
+    ws <- as.data.frame(setNames(rep(list(character(0)), 4L), cols),
+                        stringsAsFactors = FALSE)
   }
-  msgs <- unique(as.character(unlist(fit$warnings %||% character(0),
-                                     use.names = FALSE)))
-  msgs <- msgs[!is.na(msgs) & nzchar(msgs)]
-  flat <- .ferx_classify_flat_warnings(msgs)
-  if (is.null(ws)) return(flat)
-  missing <- !(flat$message %in% ws$message)
-  if (!any(missing)) return(ws)
-  out <- rbind(ws, flat[missing, , drop = FALSE])
-  rownames(out) <- NULL
-  out
+  ws[, cols, drop = FALSE]
 }
 
 # Guidance for the `mu_referencing` category. ferx-core's classifier gives this
@@ -501,10 +452,9 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
 #
 # `general` is admitted on the message text alone, anchored at the start of the
 # message (optionally after a `[METHOD]` chain prefix) because every covariance
-# warning ferx-core emits begins with "Covariance step". That matters beyond
-# legacy fits: `ferx_load_fit()` does not restore `warnings_structured`, so
-# every row of a fit read back from disk arrives under `general`. Anchoring
-# keeps SIR's diagnostics -- which mention the covariance step in passing -- out
+# warning ferx-core emits begins with "Covariance step", and the engine files
+# some of them there itself (the cancelled step, for one). Anchoring keeps
+# SIR's diagnostics -- which mention the covariance step in passing -- out
 # of this family, where they would be told to re-run with covariance = FALSE,
 # the one setting that removes the matrix SIR needs.
 #
@@ -543,15 +493,6 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
 # [diffusion] term re-weights the fit rather than following a subject's drift,
 # and is not a remedy for IWRES autocorrelation.
 .ferx_warning_guidance <- function(category, message = "") {
-  # A `general` row is recovered to the category the engine gives its message
-  # first. `ferx_load_fit()` does not restore `warnings_structured`, so a loaded
-  # fit's rows would otherwise all arrive here as `general`, and every arm
-  # below keyed on a category would be dead for them (#308). A message the
-  # engine itself files under `general` is unchanged by this.
-  if (identical(category, "general") && is.character(message) &&
-      length(message) == 1L && !is.na(message) && nzchar(message)) {
-    category <- .ferx_classify_flat_warnings(message)$category
-  }
   if (category == "dw_autocorrelation") {
     if (grepl("egative", message, ignore.case = TRUE)) {
       return("Negative IWRES autocorrelation suggests over-parameterisation or a misspecified error model. Consider removing a parameter or simplifying the residual model.")
@@ -1060,14 +1001,10 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
   }
   # ferx-core has no `unused_parameter` code -- its unused-declaration messages
   # fall through `classify_warning` to `general`, so the arm below was
-  # unreachable in production. Recover it from the message.
-  #
-  # The flat-theta message contains the literal phrase "computed but never
-  # used" too, so it must be excluded explicitly: gating on `general` is NOT
-  # enough, because `ferx_load_fit()` does not restore `warnings_structured`
-  # and every row of a loaded fit arrives under that category.
+  # unreachable in production. Recover it from the message. The flat-theta
+  # message also says "computed but never used", but the engine files it under
+  # `flat_parameter`, so the `general` gate keeps it out.
   if (identical(category, "general") &&
-      !grepl("has no effect on the objective", message, fixed = TRUE) &&
       (grepl("declared in [parameters] but not referenced", message, fixed = TRUE) ||
        grepl("computed but never used", message, fixed = TRUE))) {
     category <- "unused_parameter"

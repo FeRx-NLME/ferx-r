@@ -4067,9 +4067,8 @@ print.ferx_fit <- function(x, ...) {
   }
 
   # Warning summary - a compact tally and a call-to-action rather than a wall
-  # of message strings. Severity comes from the structured table plus any flat
-  # message it lacks, classified by the engine (.ferx_fit_warnings(), #308);
-  # the bare count below is a fallback for a table that cannot be built.
+  # of message strings. Severity comes from the structured table
+  # (.ferx_fit_warnings()); the bare count below is a fallback for an empty one.
   ws <- .ferx_fit_warnings(x)
   if (!is.null(ws) && is.data.frame(ws) && nrow(ws) > 0L) {
     n_crit <- sum(ws$severity == "critical")
