@@ -3450,6 +3450,52 @@ ferx_fit <- function(model, data = NULL,
   c(head, if (is.finite(foce)) sprintf("FOCE/Laplace OFV at these estimates: %.4f", foce))
 }
 
+# -- The objective an IMP/IMPMAP fit reports (ferx-core #2654) ---------------
+#
+# After an estimating "imp" or "impmap" stage `ofv` is a final Laplace pass, not
+# the importance-sampling marginal NONMEM METHOD=IMP reports. The engine labels
+# it `OFV (Laplace)` in its report and `ofv_type: laplace` in its YAML, but the
+# rule (`ofv_is_imp_laplace` in ferx-core src/io/output.rs) is private and the
+# label never reaches the FitResult, so this mirrors it on the stage labels:
+# the fit's method is IMP or IMPMAP and every stage after its last occurrence
+# in the chain is IMP. A trailing `imp_eval_only` leaves `ofv` as it was, so
+# `c("impmap", "imp")` keeps the label while `c("focei", "imp")` with
+# `imp_eval_only = TRUE` (method FOCEI) does not; a trailing AGQ evaluation
+# (method LAPLACE) replaces the objective and drops it.
+.ferx_ofv_is_imp_laplace <- function(fit) {
+  if (!is.null(fit$saem_objective)) return(FALSE)
+  method <- fit$method
+  if (!is.character(method) || length(method) != 1L ||
+      !method %in% c("IMP", "IMPMAP")) return(FALSE)
+  chain <- as.character(fit$method_chain %||% character())
+  last <- if (method %in% chain) max(which(chain == method)) else length(chain)
+  all(chain[seq_len(length(chain) - last) + last] == "IMP")
+}
+
+# The OFV row's name: "OFV (Laplace)" on an IMP/IMPMAP fit, else "OFV".
+.ferx_ofv_label <- function(fit) {
+  if (.ferx_ofv_is_imp_laplace(fit)) "OFV (Laplace)" else "OFV"
+}
+
+# The line under such an OFV row saying where the objective comes from; NULL on
+# every other fit. Under IOV with kappa fixed at its EBE the IS value is a
+# partial marginal, which NONMEM IMP does not report either (the engine's
+# objective_notes() withholds its comparison advice then).
+.ferx_imp_laplace_line <- function(fit) {
+  if (!.ferx_ofv_is_imp_laplace(fit)) return(NULL)
+  is_r <- fit$importance_sampling
+  paste0(
+    "OFV, AIC and BIC come from a final Laplace pass, not the IS marginal; ",
+    if (is.null(is_r)) {
+      "this fit carries no IS marginal."
+    } else if (identical(is_r$kappa_treatment, "fixed_at_mode")) {
+      "the IS marginal fixes kappa at its EBE (partial), so neither is comparable to NONMEM IMP."
+    } else {
+      "compare NONMEM METHOD=IMP objectives with the IS marginal (-2 log L (IS))."
+    }
+  )
+}
+
 #' @export
 print.ferx_fit <- function(x, ...) {
   # Format the OMEGA and OMEGA_IOV rows before the first cat(): their field
@@ -3527,9 +3573,9 @@ print.ferx_fit <- function(x, ...) {
 
   # OFV / AIC / BIC on a single line, with the parameter-prior split under it
   # when the model declares one (the OFV above is then the penalized total).
-  cat(sprintf(" OFV: %.4f    AIC: %s    BIC: %s\n", x$ofv,
+  cat(sprintf(" %s: %.4f    AIC: %s    BIC: %s\n", .ferx_ofv_label(x), x$ofv,
               .ferx_ic_str(x$aic), .ferx_ic_str(x$bic)))
-  saem_lines <- .ferx_saem_objective_lines(x)
+  saem_lines <- c(.ferx_saem_objective_lines(x), .ferx_imp_laplace_line(x))
   if (!is.null(saem_lines)) cat(paste0(" ", saem_lines, "\n"), sep = "")
   prior_line <- .ferx_prior_ofv_line(x)
   if (!is.null(prior_line)) cat(prior_line, "\n", sep = "")
@@ -4276,9 +4322,9 @@ print.ferx_summary <- function(x, ...) {
                 ms$residual))
   }
 
-  cat(sprintf("\nOFV: %.4f  AIC: %s  BIC: %s\n", x$ofv,
+  cat(sprintf("\n%s: %.4f  AIC: %s  BIC: %s\n", .ferx_ofv_label(x), x$ofv,
               .ferx_ic_str(x$aic), .ferx_ic_str(x$bic)))
-  saem_lines <- .ferx_saem_objective_lines(x)
+  saem_lines <- c(.ferx_saem_objective_lines(x), .ferx_imp_laplace_line(x))
   if (!is.null(saem_lines)) cat(paste0(saem_lines, "\n"), sep = "")
   prior_line <- .ferx_prior_ofv_line(x)
   if (!is.null(prior_line)) cat(prior_line, "\n", sep = "")
