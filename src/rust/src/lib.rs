@@ -11092,6 +11092,7 @@ fn ferx_rust_sigma_row(
                 additive_sd: true,
                 init_as_sd: true,
                 name_width: name_width.max(0) as usize,
+                ..Default::default()
             },
         ))
     })
