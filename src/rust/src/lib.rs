@@ -7259,7 +7259,12 @@ fn default_fit_result(
         // logit scale (ferx-core #1548). Left empty, the engine falls back to
         // log-normal draws that leave (0, 1) - the bug in ferx-r #373.
         theta_transform: model.theta_transform.clone(),
+        theta_lower: template.theta_lower.clone(),
         sigma_types: Vec::new(),
+        // ferx-core #3236: no print path reads this scaffold, and the engine's
+        // per-sigma rule is pub(crate); empty reads as natural scale, as the
+        // empty `sigma_types` beside it reads as unknown.
+        sigma_log_scale: Vec::new(),
         cov_eigenvalues: None,
         cov_condition_number: None,
         eta_log_transformed: Vec::new(),
@@ -10992,6 +10997,9 @@ fn ferx_rust_omega_rows(
                     name: name?,
                     value,
                     transform: theta_transforms.get(i).copied().flatten(),
+                    // ferx-core #3236: the bound is unknown here, which keeps
+                    // the additive ETA's CV% at the theta as before.
+                    lower: None,
                 })
             })
             .collect();
