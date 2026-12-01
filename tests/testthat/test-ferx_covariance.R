@@ -57,11 +57,11 @@ test_that("a replay that computes replaces the fit's failed covariance rows (#61
     "Covariance step failed: Hessian is not positive definite. Standard ",
     "errors are unavailable."
   )
-  row <- ferx:::.ferx_classify_flat_warnings(failed)
+  row <- ferx:::ferx_rust_classify_warnings(failed)
   expect_identical(row$category, "covariance_failed")
   # A condition number the replay does not reproduce: its line must go too.
   high <- "High condition number (5000.0) -- parameter space may be ill-conditioned"
-  high_row <- ferx:::.ferx_classify_flat_warnings(high)
+  high_row <- ferx:::ferx_rust_classify_warnings(high)
   expect_identical(high_row$category, "condition_number")
   fit <- fitrx_edit_fit(warfarin_fit(), function(w) {
     w$warnings <- c(w$warnings, failed, high)

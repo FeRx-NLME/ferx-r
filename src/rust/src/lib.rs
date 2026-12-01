@@ -11269,14 +11269,12 @@ fn ferx_rust_eta_info_by_name(
 
 /// Classify flat warning messages with the engine's own classifier.
 ///
-/// `ferx_load_fit()` does not restore `warnings_structured`: a fit read back
-/// from disk carries only the flat `warnings` strings, so every row of it used
-/// to reach `ferx_get_warnings()` under `general` - and every guidance arm keyed
-/// on a category went dead for it (ferx-r #308). This runs each message
-/// through `ferx_core::classify_warning`, the same function that assigned the
-/// severity and category on the fresh fit, so the R side recovers them without
-/// keeping a second copy of the engine's message patterns. A leading
-/// `[METHOD]` chain prefix is split off into `source_method`, as on a fresh fit.
+/// No fit reads this: a fresh fit and a loaded one both carry the engine's
+/// `warnings_structured` (ferx-r #760). The tests use it to pin each guidance
+/// arm in `.ferx_warning_guidance()` to the category
+/// `ferx_core::classify_warning` gives its message, without keeping a second
+/// copy of the engine's message patterns. A leading `[METHOD]` chain prefix is
+/// split off into `source_method`, as on a fresh fit.
 ///
 /// @param messages Character vector of warning messages.
 /// @return A list of four parallel character vectors: `severity` (lowercase),
