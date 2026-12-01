@@ -7083,6 +7083,11 @@ fn default_fit_result(
         restored_from_checkpoint: false,
         // ferx-core #2695: bundle slots no skeleton step reads.
         cov_fixed: Vec::new(),
+        // ferx-core #3236 / #1863: empty / None read as "unknown", which no
+        // skeleton step needs.
+        theta_lower: Vec::new(),
+        sigma_log_scale: Vec::new(),
+        sir_resamples_columns: None,
         interface_extras: None,
         trace_csv: None,
         // ferx-core #1082 PR4: per-level kappa output. Only the console, sdtab
@@ -10992,6 +10997,8 @@ fn ferx_rust_omega_rows(
                     name: name?,
                     value,
                     transform: theta_transforms.get(i).copied().flatten(),
+                    // Unknown: the CV% rule (ferx-core #3236) then reads as before.
+                    lower: None,
                 })
             })
             .collect();

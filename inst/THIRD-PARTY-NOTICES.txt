@@ -13,7 +13,7 @@ licenses/.
 ferx-core, ferx-tools and ferx-search are built from the ferx-core repository
 at the commit src/rust/Cargo.lock pins, which is their complete source:
 
-  https://github.com/FeRx-NLME/ferx-core/tree/c92fa891d25ed7649c7c0c189ea533eb1486cb89
+  https://github.com/FeRx-NLME/ferx-core/tree/373d028a4b1b5767f45772cea2842bbb05e1b0d7
 
 Crates linked into the compiled package (name, version, declared license):
 
@@ -118,7 +118,7 @@ Crates linked into the compiled package (name, version, declared license):
   rawpointer 0.2.1  MIT/Apache-2.0
   rayon 1.12.0  MIT OR Apache-2.0
   rayon-core 1.13.0  MIT OR Apache-2.0
-  regalloc2 0.15.3  Apache-2.0 WITH LLVM-exception
+  regalloc2 0.15.4  Apache-2.0 WITH LLVM-exception
   regex 1.13.2  MIT OR Apache-2.0
   regex-automata 0.4.19  MIT OR Apache-2.0
   regex-syntax 0.8.12  MIT OR Apache-2.0
@@ -132,7 +132,7 @@ Crates linked into the compiled package (name, version, declared license):
   serde_core 1.0.229  MIT OR Apache-2.0
   serde_json 1.0.154  MIT OR Apache-2.0
   serde_spanned 1.1.3  MIT OR Apache-2.0
-  sha2 0.11.2  MIT OR Apache-2.0
+  sha2 0.11.3  MIT OR Apache-2.0
   simba 0.10.2  Apache-2.0
   simd-adler32 0.3.10  MIT
   slab 0.4.12  MIT
@@ -503,7 +503,7 @@ Per-crate notes and license texts
 * rayon-core 1.13.0 (MIT OR Apache-2.0)
   https://github.com/rayon-rs/rayon
   texts: [a60eea817514], [0621878e61f0]
-* regalloc2 0.15.3 (Apache-2.0 WITH LLVM-exception)
+* regalloc2 0.15.4 (Apache-2.0 WITH LLVM-exception)
   https://github.com/bytecodealliance/regalloc2
   texts: [a6c48161a09a]
 * regex 1.13.2 (MIT OR Apache-2.0)
@@ -545,7 +545,7 @@ Per-crate notes and license texts
 * serde_spanned 1.1.3 (MIT OR Apache-2.0)
   https://github.com/toml-rs/toml
   texts: [05c58f1374a0], [6efb0476a1cc]
-* sha2 0.11.2 (MIT OR Apache-2.0)
+* sha2 0.11.3 (MIT OR Apache-2.0)
   https://github.com/RustCrypto/hashes
   texts: [a9040321c371], [831e0f43ad0b]
 * simba 0.10.2 (Apache-2.0)
@@ -1582,7 +1582,7 @@ cpufeatures 0.3.1: LICENSE-APACHE
 crypto-common 0.2.2: LICENSE-APACHE
 digest 0.11.3: LICENSE-APACHE
 hybrid-array 0.4.15: LICENSE-APACHE
-sha2 0.11.2: LICENSE-APACHE
+sha2 0.11.3: LICENSE-APACHE
 ==============================================================================
                               Apache License
                         Version 2.0, January 2004
@@ -2194,7 +2194,7 @@ cranelift-jit 0.137.3: LICENSE
 cranelift-module 0.137.3: LICENSE
 cranelift-native 0.137.3: LICENSE
 linux-raw-sys 0.12.1: LICENSE-Apache-2.0_WITH_LLVM-exception
-regalloc2 0.15.3: LICENSE
+regalloc2 0.15.4: LICENSE
 rustix 1.1.6: LICENSE-Apache-2.0_WITH_LLVM-exception
 target-lexicon 0.13.6: LICENSE
 wasip2 1.0.4+wasi-0.2.12: LICENSE-Apache-2.0_WITH_LLVM-exception
@@ -7518,7 +7518,7 @@ SOFTWARE.
 
 ==============================================================================
 [831e0f43ad0b]
-sha2 0.11.2: LICENSE-MIT
+sha2 0.11.3: LICENSE-MIT
 ==============================================================================
 Copyright (c) 2016-2026 The RustCrypto Project Developers
 Copyright (c) 2016 Artyom Pavlov
