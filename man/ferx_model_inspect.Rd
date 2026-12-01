@@ -14,7 +14,9 @@ ferx_model_inspect(path)
 A named list (invisibly) with fields: \code{theta_names}
 (character vector of population parameter names), \code{model_type}
 (short label such as \code{"1-cpt oral"}, \code{"ODE"}, or
-\code{"compartment-free"}, or \code{NULL} when not
+\code{"compartment-free"}; \code{"none (<endpoints>)"}, e.g.
+\code{"none (markov_model ctmm)"}, for an endpoint-only model with no
+structural model; or \code{NULL} when not
 unambiguously detectable), \code{iiv} (eta names, from both
 \code{omega NAME ~ ...} and \code{block_omega (NAME1, NAME2, ...)}
 declarations, in declaration order), \code{iov} (kappa names, likewise
@@ -31,7 +33,9 @@ models written as \code{log(DV) ~ additive(...)} or
 \code{DV ~ log_additive(...)}, or \code{"combined (log-transformed)"}
 for \code{log(DV) ~ combined(...)} or \code{DV ~ log_combined(...)}). For multi-endpoint (per-CMT) error
 models, \code{residual} is reported as a string of the form
-\code{"per-CMT (CMT2=proportional, CMT3=additive)"}.
+\code{"per-CMT (CMT2=proportional, CMT3=additive)"}. An endpoint-only
+model (binary, count, Markov, TTE with no structural model) has no
+residual error, and no \code{residual} field.
 }
 \description{
 Parses a \code{.ferx} file without fitting and prints a compact summary of

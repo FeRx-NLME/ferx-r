@@ -23,6 +23,15 @@
     "unknown"
 }
 
+# The observation count print and summary show: every record the engine scored,
+# as its BIC tally counts them (`bic_inputs$n_obs`), not `fit$n_obs`, which
+# counts Gaussian observations only and so reads 0 for an endpoint-only (binary,
+# count, Markov, TTE) fit (#790, ferx-core #3232). `fit$n_obs` for a fit
+# without the tally.
+.ferx_n_obs_scored <- function(fit) {
+  .ferx_bic_inputs(fit)$n_obs %||% fit$n_obs
+}
+
 # Normalise the sample-size-weighted IOV vectors (ferx-core #1031) that come
 # off the FFI list or a .fitrx bundle. The engine leaves both empty unless some
 # kappa declares `weight = <expr>`, so an ordinary IOV model keeps NULL here.
@@ -333,7 +342,8 @@
   iov_lbl
 }
 
-# Print the four structural detail lines (Structural / IIV / IOV / Residual).
+# Print the structural detail lines (Structural / IIV / IOV / Residual). An
+# endpoint-only model has no residual error, so no Residual line (#790).
 # The caller is responsible for any preceding header line.
 .ferx_print_structure <- function(ms, profiled_blocks = character()) {
   cat(sprintf("  Structural:  %s\n", .ferx_format_structural(ms, profiled_blocks)))
@@ -342,7 +352,7 @@
   iov_lbl <- .ferx_iov_labels(ms)
   cat(sprintf("  IOV:         %s\n",
     if (length(iov_lbl) > 0L) paste(iov_lbl, collapse = ", ") else "none"))
-  cat(sprintf("  Residual:    %s\n", ms$residual))
+  if (!is.null(ms$residual)) cat(sprintf("  Residual:    %s\n", ms$residual))
   invisible(NULL)
 }
 

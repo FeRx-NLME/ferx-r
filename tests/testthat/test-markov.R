@@ -104,3 +104,27 @@ test_that("a Markov fit survives ferx_save_fit()/ferx_load_fit() (#788)", {
   expect_identical(back$eta_names, fit$eta_names)
   expect_identical(nrow(back$sdtab), nrow(fit$sdtab))
 })
+
+test_that("a Markov fit prints its endpoints, not a placeholder PK model (#790)", {
+  # A Markov model has no [structural_model]: it used to print "1-cpt IV",
+  # "Residual: per-CMT ()", an empty SIGMA section and "Obs: 0".
+  fit <- ferx_fit(markov_fixture("dtmm_2state_at_nonmem.ferx"),
+                  markov_fixture("dtmm_2state.csv"), verbose = FALSE)
+  expect_identical(fit$model_structure$model_type, "none (markov_model dtmm)")
+  out <- capture.output(print(fit))
+  expect_true(any(grepl("Structural:  none (markov_model dtmm)", out, fixed = TRUE)))
+  expect_false(any(grepl("1-cpt", out, fixed = TRUE)))
+  expect_false(any(grepl("Residual", out, fixed = TRUE)))
+  expect_false(any(grepl("SIGMA", out, fixed = TRUE)))
+  # Every record is scored: the header counts the 886 DTMM records.
+  n_rec <- 886L
+  expect_identical(fit$bic_inputs$n_obs, n_rec)
+  expect_true(any(grepl(sprintf("Obs: %d", n_rec), out, fixed = TRUE)))
+  expect_true(any(grepl(sprintf("Obs: %d", n_rec),
+                        capture.output(print(summary(fit))), fixed = TRUE)))
+
+  # NPDE needs per-record rows the engine does not emit for a Markov endpoint
+  # (ferx-core #820, #3230); a refit cannot help, so the error does not ask for one.
+  err <- expect_error(ferx_calc_npde(fit, nsim = 10L), "not available")
+  expect_false(grepl("Refit", conditionMessage(err), fixed = TRUE))
+})

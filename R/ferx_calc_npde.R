@@ -132,6 +132,12 @@ ferx_calc_npde <- function(fit, nsim = 1000L, seed = NULL, model = NULL, data = 
   fit <- .ferx_fit_canonical(fit, "ferx_calc_npde")
   fit_pieces <- validate_fit_for_params(fit)
   if (is.null(fit$sdtab) || !is.data.frame(fit$sdtab) || nrow(fit$sdtab) == 0L) {
+    # The engine scored records but emitted no per-record row for any of them,
+    # as for a Markov endpoint (ferx-core #820, #3230): a refit cannot help (#790).
+    if (isTRUE(.ferx_n_obs_scored(fit) > 0L)) {
+      stop("NPDE/NPD are not available for this model's endpoints: the engine ",
+           "emits no per-record rows (`fit$sdtab`) for them.")
+    }
     stop("`fit$sdtab` is empty; cannot attach NPDE/NPD. Refit so the fit carries an sdtab.")
   }
 
