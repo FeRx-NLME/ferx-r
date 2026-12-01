@@ -2022,20 +2022,32 @@ and say why \code{ofv} is \code{NaN}; \code{ferx_bic()} gives
 \code{ferx_load_fit()} carry it in the bundle's \code{vi} section, the
 layout ferx-core itself uses.}
 \item{omega_param_corr}{Parameter-level correlation matrix for block omega.
-Uses the bivariate lognormal formula for lognormal pairs and falls back
-to the eta-level formula for additive or unknown parameterisations.
+The formula for each pair is chosen from the two ETAs' reported types
+(\code{eta_param_types}, the \code{scale} of the OMEGA rows of
+\code{estimates}): log-normal x log-normal uses
+the bivariate log-normal formula; log-normal (i) x additive (j) uses
+\code{omega_ij / sqrt(omega_jj * (exp(omega_ii) - 1))}; additive x
+additive is the eta-level correlation; any pair with a logit,
+logit_probability, custom or unknown type is the eta-level correlation,
+with a warning. See "Parameter-level correlation in output" in
+ferx-core's \code{docs/model-file/parameters.qmd}.
 \code{NULL} when omega is diagonal (no off-diagonal elements to report).
 Its dimnames are those of \code{omega}.}
 \item{omega_iov_param_corr}{Same as \code{omega_param_corr} but for the
-IOV kappa block, with the dimnames of \code{omega_iov}. \code{NULL}
+IOV kappa block, with the dimnames of \code{omega_iov}, the types
+taken from \code{kappa_param_types}. \code{NULL}
 when kappa is diagonal or absent.}
 \item{eta_names}{Character vector of ETA parameter names as declared in the
 model file (e.g. \code{"ETA_CL"}, \code{"ETA_V"}). Used to label OMEGA
 rows in \code{fit$estimates} and \code{print.ferx_fit()}.}
 \item{eta_log_transformed}{Logical vector of length \code{n_eta}; \code{TRUE}
-when the eta is lognormally parameterised (\code{THETA * exp(ETA)}),
-\code{FALSE} for additive or unknown parameterisations. \code{NULL} when
-the engine does not supply the information.}
+only when the eta is a single-theta log mu-reference
+(\code{THETA * exp(ETA)}). A log-normal eta whose typical value is
+covariate-scaled or a log-theta, sits in a conditional, or shares its
+\code{exp} with another random effect is \code{FALSE}; the eta's type
+is \code{eta_param_types} (the \code{scale} of its OMEGA row in
+\code{estimates}). \code{NULL} when the
+engine does not supply the information.}
 \item{call_settings}{Named list of the effective settings passed to Rust,
 with values typed back to their natural R types (logical, numeric, or
 character). Includes merged defaults such as \code{optimizer_trace} and
