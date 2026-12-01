@@ -20,7 +20,7 @@ Concentration-QTc (C-QTc) modeling is a standard pharmacometric approach
 in cardiac safety assessment. Under the ICH E14/S7B Q&As (R1, 2026),
 C-QTc modeling can serve as an alternative to the by-time-point
 intersection-union test (IUT) for evaluating a drug's potential to prolong
-the QTc interval. The two approaches test different hypotheses: the IUT
+the QTc interval (Darpo 2015). The two approaches test different hypotheses: the IUT
 asks whether ΔΔQTc exceeds 10 ms at any scheduled time point; C-QTc asks
 whether ΔΔQTc exceeds 10 ms at a clinically relevant concentration.
 
@@ -31,7 +31,7 @@ open-source ECG dataset. We demonstrate how to:
 2. Run the **exploratory checks** required by ICH E14 Q&A 5.1
 3. Fit the **prespecified linear** mixed-effects C-QTc model
 4. Compute the **regulatory prediction** (ΔΔQTcF with 90% CI at geometric-mean Cmax)
-5. Fit a **nonlinear Emax** model on a drug where the relationship saturates
+5. Fit a **nonlinear Emax** model as a sensitivity analysis
 6. Summarize **categorical outliers**
 
 The dataset comes from PhysioNet
@@ -60,9 +60,11 @@ prespecified statistical analysis plan (SAP) that defines the model
 (two-sided 90% CI upper bound < 10 ms at the high clinical exposure).
 This tutorial mirrors that structure but is not itself a SAP.
 
-**Regulatory adoption.** The ICH E14/S7B Q&As have been adopted by FDA,
-EMA, PMDA, and Health Canada. No major regulatory agency currently
-requires anything beyond the ICH framework for C-QTc analysis.
+**Regulatory adoption.** The ICH E14/S7B Q&As (2022 version) have been
+adopted by FDA, EMA, PMDA, and Health Canada. The R1 revision reached
+ICH Step 4 in August 2026; regional adoption status should be verified
+at the time of submission. No major regulatory agency currently requires
+anything beyond the ICH framework for C-QTc analysis.
 
 ### Study design considerations
 
@@ -234,7 +236,7 @@ for (drug in unique(ddhr_means$EXTRT)) {
 #> Dofetilide max mean ddHR: 2.2 bpm
 #> Quinidine Sulph max mean ddHR: 9.7 bpm
 #> Verapamil HCL max mean ddHR: 9.4 bpm
-#> Ranolazine max mean ddHR: 7.6 bpm
+#> Ranolazine max mean ddHR: 4.2 bpm
 ```
 
 For dofetilide, the heart-rate effect is small (2.2 bpm), so QTcF is
@@ -264,8 +266,8 @@ se_rr    <- summary(fit_rr)$coefficients["RRc", "Std. Error"]
 
 cat("Within-subject QTcF vs RR slope:", round(slope_rr, 1), "ms/s",
     "(SE", round(se_rr, 1), ")\n")
-#> Within-subject QTcF vs RR slope: 23.0 ms/s (SE 4.0)
-# A perfect correction would give slope ~ 0.  The +23 ms/s residual
+#> Within-subject QTcF vs RR slope: 23.8 ms/s (SE 4.0)
+# A perfect correction would give slope ~ 0.  The +24 ms/s residual
 # means the population QT-RR exponent is about 0.36, slightly above
 # Fridericia's 1/3.  For dofetilide (small HR effect) this is
 # acceptable; for quinidine and verapamil (HR ~10 bpm) a sensitivity
@@ -296,8 +298,8 @@ legend("topleft", pch = 18, col = "darkred", legend = "Decile means")
 
 For dofetilide, the decile means rise approximately linearly from about
 4 ms to 74 ms across the concentration range. This supports a linear
-model. For quinidine, the decile means flatten at higher concentrations,
-motivating an Emax model (see below).
+model. For quinidine, the decile means continue to rise at the top of
+the range (see the Emax sensitivity analysis below).
 
 ### Hysteresis
 
@@ -317,13 +319,23 @@ text(time_means$CONC, time_means$DV, labels = paste0(time_means$TIME, "h"),
      pos = 3, cex = 0.7)
 ```
 
+Dofetilide shows a counter-clockwise hysteresis loop: at similar
+concentrations (~1.4 ng/mL), the effect at 7 h (37.8 ms) exceeds the
+effect at 1 h (24.4 ms), indicating a delayed response. A direct
+concentration-response model is an approximation here; an effect-
+compartment model would be the natural next step (ferx can fit it;
+see [issue #767](https://github.com/FeRx-NLME/ferx-r/issues/767)).
+For dofetilide, the QTc effect is so large that this delay does not
+affect the regulatory conclusion.
+
 ---
 
 ## Linear C-QTc model
 
 ### Model specification
 
-The model follows the structure recommended by Garnett 2018, adapted for
+The model follows the structure recommended by Garnett 2018 (see also
+Parkinson 2025, who apply the same model to this dataset), adapted for
 a placebo-corrected crossover analysis. Because ΔΔQTcF already accounts
 for treatment and time effects through placebo subtraction, the model
 does not require explicit TRT or categorical TIME terms:
@@ -482,20 +494,29 @@ abline(h = 10, lty = 3, col = "grey50")
 ```
 
 The by-time-point plot serves as a visual check: systematic deviations
-between observed means and model predictions may indicate hysteresis or
+between observed means and model predictions indicate hysteresis or
 time-dependent effects not captured by the concentration-response model.
+Here the model over-predicts at 0.5 h (predicted 14.5 ms vs observed
+6.1 ms) and under-predicts at 2.5 h (predicted 71.4 ms vs observed
+79.1 ms, 90% CI 71.2-87.0), consistent with the counter-clockwise
+hysteresis loop shown above. The direct-effect linear model is an
+approximation; for dofetilide the conclusion is unaffected because the
+effect far exceeds 10 ms at all post-Tmax time points.
 
 ---
 
-## Nonlinear Emax model (quinidine)
+## Nonlinear Emax model (quinidine): sensitivity analysis
 
-Nonlinear models should be considered when the exploratory linearity
-(decile) plot shows saturation. For dofetilide over 0.04-3.3 ng/mL, the
+Nonlinear models are prespecified as sensitivity analyses alongside
+the linear primary model (Garnett 2018). For dofetilide over 0.04–3.3 ng/mL, the
 relationship is approximately linear and an Emax model is not
-identifiable (TVEMAX hits its upper bound).
+identifiable (TVEMAX hits its upper bound, EC50 above the observed
+range, corr(Emax, EC50) = 0.97).
 
-Quinidine is a better candidate: its decile means flatten at higher
-concentrations. We fit an Emax model with an E0 intercept term:
+Quinidine is used here as a sensitivity analysis. Although the decile
+means rise steeply at the top of the concentration range rather than
+flattening, fitting an Emax model illustrates the diagnostic signs of
+non-identifiability that arise when the data do not support saturation:
 
     ΔΔQTcF_ij = (E0 + η_E0,i) + Emax_i * CONC_ij / (EC50 + CONC_ij) + ε_ij
 
@@ -551,9 +572,22 @@ fit_emax <- ferx_fit(model = "qtc_emax.ferx", data = "quinidine_ddqtcf.csv")
 fit_emax
 ```
 
-An Emax model that estimates well on these data indicates saturation at
-higher quinidine concentrations. For nonlinear models, the delta-method
-CI may be replaced by a bootstrap CI for more robust inference.
+On these data the Emax model shows the same non-identifiability
+signature seen with dofetilide: EC50 (≈ 4 µg/mL, RSE 42%) lies above
+the maximum observed concentration (2.55 µg/mL), TVEMAX approaches its
+upper bound, and corr(Emax, EC50) = 0.98. The model reaches only about
+39% of the estimated Emax at the highest observed concentration,
+confirming that saturation cannot be separated from linearity within
+the observed range.
+
+The quinidine linear model gives OFV 2005.0 versus 1993.3 for the
+Emax, but the two models differ in IIV structure. Without matched
+random effects or a formal selection criterion (e.g., BICc, as
+Cellière 2025 recommends), the OFV difference does not support a
+saturation claim. This example illustrates why the Garnett 2018 white
+paper recommends the linear model as the prespecified primary analysis
+and treats Emax as a sensitivity model that is reported alongside, not
+instead of, the linear result.
 
 ---
 
@@ -603,8 +637,11 @@ cat("Upper bound < 10 ms:", ci_hi_v < 10, "\n")
 #> Upper bound < 10 ms: TRUE
 ```
 
-The upper bound of 7.2 ms is below 10 ms at this single 120 mg dose's
-Cmax. As a cross-check, the open-source
+The concentration slope is 0.009 ms per ng/mL with RSE 125%, so it is
+not statistically significant; the 3.6 ms prediction is mostly driven
+by the intercept (2.6 ms, SE 2.0), not by a concentration effect.
+Nonetheless, the upper bound of 7.2 ms is below 10 ms at this single
+120 mg dose's Cmax. As a cross-check, the open-source
 [cqtkit](https://github.com/A2-ai/cqtkit) package reports 4.37 ms
 (90% CI 1.24 to 7.50) for the same dataset, and Johannesen 2014 reports
 5.2 ms (−1.8 to 12.2) — all consistent within the expected range.
@@ -654,9 +691,6 @@ placebo show none or very few.
 After selecting the best model, standard NLME diagnostics apply.
 
 ```{r diagnostics, eval = FALSE}
-# Diagnostic plots
-plot(fit_linear)
-
 # Conditional weighted residuals vs population prediction
 sdtab <- fit_linear$sdtab
 plot(sdtab$PRED, sdtab$CWRES,
@@ -679,7 +713,7 @@ abline(0, 1, lty = 2)
 | Model | Parameters | Use case |
 |---|---|---|
 | Linear | intercept, slope, baseline, omega(2), sigma | Standard ICH E14 analysis; prespecified primary model |
-| Emax | E0, Emax, EC50, omega(2), sigma | Saturating drugs (when decile plot shows nonlinearity) |
+| Emax | E0, Emax, EC50, omega(2), sigma | Sensitivity analysis; identifiable only when concentration range covers the saturation region |
 
 **Cross-checks.** The dofetilide and verapamil results can be compared
 against independent analyses of the same data:
@@ -723,21 +757,21 @@ the data via the `[covariates]` block.
 - Garnett C, Bonate PL, Dang Q, et al. Scientific white paper on
   concentration-QTc modeling. J Pharmacokinet Pharmacodyn.
   2018;45(3):383-397. doi:10.1007/s10928-017-9558-5
-- Darpo B, Garnett C, Benson CT, et al. Cardiac safety research
-  consortium: can the thorough clinical QT/QTc study be replaced by
-  early QT assessment in routine clinical pharmacology studies? Clin
-  Pharmacol Ther. 2015;97(4):326-332. doi:10.1002/cpt.60
+- Darpo B, Benson C, Dota C, Ferber G, et al. Results from the
+  IQ-CSRC prospective study support replacement of the thorough QT
+  study by QT assessment in the early clinical phase. Clin Pharmacol
+  Ther. 2015;97(4):326-335. doi:10.1002/cpt.60
 
 **This dataset**
 
-- Johannesen L, Vicente J, Gray RA, et al. Improving the assessment of
-  heart toxicity for all new drugs through translational regulatory
-  science. Clin Pharmacol Ther. 2014;96(5):549-558.
-  doi:10.1038/clpt.2014.155
+- Johannesen L, Vicente J, Mason JW, Sanabria C, et al. Differentiating
+  drug-induced multichannel block on the electrocardiogram: randomized
+  study of dofetilide, quinidine, ranolazine, and verapamil. Clin
+  Pharmacol Ther. 2014;96(5):549-558. doi:10.1038/clpt.2014.155
 - PhysioNet ECGRDVQ. doi:10.13026/C2HP45
-- Cellière G, Schwab M, Gasser R, et al. Comparison of statistical
-  methods for concentration-QTc analysis. J Pharmacokinet Pharmacodyn.
-  2025;52:31. PMC12065759
+- Cellière G, Krause A, Bonnefois G, Chauvin J. Beyond the linear
+  model in concentration-QT analysis. J Pharmacokinet Pharmacodyn.
+  2025;52(3):31. doi:10.1007/s10928-025-09975-6
 - Parkinson J, Dota C, Rekic D. Practical guide to concentration-QTc
   modeling: a hands-on tutorial. J Pharmacokinet Pharmacodyn.
   2025;52:43. doi:10.1007/s10928-025-09981-8
