@@ -8412,20 +8412,18 @@ fn model_structure_list(model: &CompiledModel) -> Robj {
     } else {
         Vec::new()
     };
-    list!(
-        theta_names = model.theta_names.clone(),
-        model_type = pk_model_type_label(model),
-        iiv = model.eta_names.clone(),
-        iov = model.kappa_names.clone(),
-        iov_weights = iov_weights,
-        // An endpoint-only model has no residual error to label (#790).
-        residual = if model.has_structural_model() {
-            Robj::from(residual_label(model))
-        } else {
-            r_null()
-        }
-    )
-    .into()
+    let mut pairs: Vec<(&str, Robj)> = vec![
+        ("theta_names", model.theta_names.clone().into()),
+        ("model_type", pk_model_type_label(model).into()),
+        ("iiv", model.eta_names.clone().into()),
+        ("iov", model.kappa_names.clone().into()),
+        ("iov_weights", iov_weights.into()),
+    ];
+    // An endpoint-only model has no residual error, so no `residual` field (#790).
+    if model.has_structural_model() {
+        pairs.push(("residual", residual_label(model).into()));
+    }
+    List::from_pairs(pairs).into()
 }
 
 // -- Helper: convert FitResult + Population to R named list --

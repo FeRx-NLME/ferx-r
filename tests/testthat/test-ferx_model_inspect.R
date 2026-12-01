@@ -622,7 +622,7 @@ test_that("an endpoint-only model is labelled by its endpoints, with no residual
   for (nm in names(cases)) {
     s <- structure_of(ferx_example(nm)$model)
     expect_identical(s$model_type, cases[[nm]], label = nm)
-    expect_null(s$residual, label = nm)
+    expect_false("residual" %in% names(s), label = nm)
   }
   markov <- function(f) test_path("fixtures", "markov", f)
   expect_identical(structure_of(markov("ctmm_2state.ferx"))$model_type,
@@ -635,7 +635,8 @@ test_that("an endpoint-only model is labelled by its endpoints, with no residual
   expect_identical(s$model_type, "ODE")
   expect_false(is.null(s$residual))
 
-  out <- capture.output(ferx_model_inspect(ferx_example("binary_logistic")$model))
+  out <- capture.output(res <- ferx_model_inspect(ferx_example("binary_logistic")$model))
+  expect_false("residual" %in% names(res))
   expect_true(any(grepl("Structural:  none (binary_model)", out, fixed = TRUE)))
   expect_false(any(grepl("Residual:", out, fixed = TRUE)))
 })

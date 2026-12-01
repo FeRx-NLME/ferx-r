@@ -311,14 +311,17 @@ ferx_section_headers <- function(lines) {
   s <- tryCatch(ferx_rust_model_structure(normalizePath(path)),
                 error = function(e) NULL)
   if (is.null(s)) return(.ferx_parse_structure_regex(path))
-  list(
+  out <- list(
     theta_names = as.character(s$theta_names),
     model_type  = s$model_type,
     iiv         = as.character(s$iiv),
     iov         = as.character(s$iov),
-    iov_weights = as.character(s$iov_weights),
-    residual    = s$residual
+    iov_weights = as.character(s$iov_weights)
   )
+  # Absent for an endpoint-only model (#790), as on a fit: assigning NULL adds
+  # no element.
+  out$residual <- s$residual
+  out
 }
 
 # Best-effort regex reading of a .ferx file the engine cannot parse; the same
