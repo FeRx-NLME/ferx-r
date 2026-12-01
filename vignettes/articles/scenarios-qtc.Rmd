@@ -185,16 +185,16 @@ cmax_per_subj <- tapply(dof$CONC, dof$RANDID, max)
 gm_cmax <- exp(mean(log(cmax_per_subj)))
 
 head(ferx_data, 6)
-#>   ID TIME      DV MDV   CONC      BLc SEX
-#> 1  1  0.5  4.3706   0 0.1200 -13.3733   1
-#> 2  1  1.0 18.9475   0 1.6100 -13.3733   1
-#> 3  1  1.5 63.4094   0 1.9300 -13.3733   1
-#> 4  1  2.0 68.1426   0 2.4300 -13.3733   1
-#> 5  1  2.5 66.6889   0 2.9000 -13.3733   1
-#> 6  1  3.0 72.4598   0 2.9400 -13.3733   1
+#   ID TIME      DV MDV   CONC      BLc SEX
+# 1  1  0.5  4.3706   0 0.1200 -13.3733   1
+# 2  1  1.0 18.9475   0 1.6100 -13.3733   1
+# 3  1  1.5 63.4094   0 1.9300 -13.3733   1
+# 4  1  2.0 68.1426   0 2.4300 -13.3733   1
+# 5  1  2.5 66.6889   0 2.9000 -13.3733   1
+# 6  1  3.0 72.4598   0 2.9400 -13.3733   1
 
 cat("Geometric mean Cmax:", round(gm_cmax, 2), "ng/mL\n")
-#> Geometric mean Cmax: 2.71 ng/mL
+# Geometric mean Cmax: 2.71 ng/mL
 ```
 
 ---
@@ -233,10 +233,10 @@ for (drug in unique(ddhr_means$EXTRT)) {
   mx <- max(ddhr_means$ddHR[ddhr_means$EXTRT == drug])
   cat(drug, "max mean ddHR:", round(mx, 1), "bpm\n")
 }
-#> Dofetilide max mean ddHR: 2.2 bpm
-#> Quinidine Sulph max mean ddHR: 9.7 bpm
-#> Verapamil HCL max mean ddHR: 9.4 bpm
-#> Ranolazine max mean ddHR: 4.2 bpm
+# Dofetilide max mean ddHR: 2.2 bpm
+# Quinidine Sulph max mean ddHR: 9.7 bpm
+# Verapamil HCL max mean ddHR: 9.4 bpm
+# Ranolazine max mean ddHR: 4.2 bpm
 ```
 
 For dofetilide, the heart-rate effect is small (2.2 bpm), so QTcF is
@@ -266,7 +266,7 @@ se_rr    <- summary(fit_rr)$coefficients["RRc", "Std. Error"]
 
 cat("Within-subject QTcF vs RR slope:", round(slope_rr, 1), "ms/s",
     "(SE", round(se_rr, 1), ")\n")
-#> Within-subject QTcF vs RR slope: 23.8 ms/s (SE 4.0)
+# Within-subject QTcF vs RR slope: 23.8 ms/s (SE 4.0)
 # A perfect correction would give slope ~ 0.  The +24 ms/s residual
 # means the population QT-RR exponent is about 0.36, slightly above
 # Fridericia's 1/3.  For dofetilide (small HR effect) this is
@@ -390,22 +390,22 @@ library(ferx)
 
 fit_linear <- ferx_fit(model = "qtc_linear.ferx", data = "dofetilide_ddqtcf.csv")
 fit_linear
-#> Model: qtc_linear  |  Method: FOCEI  |  Subjects: 22  |  Obs: 328
-#> STATUS: CONVERGED   35 iterations   0.0s
-#> OFV: 2028.7943    AIC: 2040.7943
-#>
-#> THETA
-#> Parameter            Estimate           SE       %RSE
-#> TVINTERCEPT         -3.812723     1.962962       51.5
-#> TVSLOPE             28.588674     1.468448        5.1
-#> TBL                  0.057602     0.111940      194.3
-#>
-#> OMEGA
-#>   ETA_INTERCEPT  [additive]  = 35.46  (SD = 5.96)   SE = 21.56
-#>   ETA_SLOPE      [additive]  = 30.71  (SD = 5.54)   SE = 12.12
-#>
-#> SIGMA
-#>   ADD  [additive]  = 12.07  (SD = 12.07, var = 145.74)  SE = 0.50
+# Model: qtc_linear  |  Method: FOCEI  |  Subjects: 22  |  Obs: 328
+# STATUS: CONVERGED   35 iterations   0.0s
+# OFV: 2028.7943    AIC: 2040.7943
+#
+# THETA
+# Parameter            Estimate           SE       %RSE
+# TVINTERCEPT         -3.812723     1.962962       51.5
+# TVSLOPE             28.588674     1.468448        5.1
+# TBL                  0.057602     0.111940      194.3
+#
+# OMEGA
+#   ETA_INTERCEPT  [additive]  = 35.46  (SD = 5.96)   SE = 21.56
+#   ETA_SLOPE      [additive]  = 30.71  (SD = 5.54)   SE = 12.12
+#
+# SIGMA
+#   ADD  [additive]  = 12.07  (SD = 12.07, var = 145.74)  SE = 0.50
 ```
 
 With placebo correction, the intercept is -3.8 ms (SE 2.0), close to
@@ -449,9 +449,9 @@ ci_hi <- ddqtc_pred + z90 * se_pred
 cat("Geometric mean Cmax:", round(gm_cmax, 2), "ng/mL\n")
 cat("Predicted ddQTcF:", round(ddqtc_pred, 1), "ms\n")
 cat("90% CI:", round(ci_lo, 1), "to", round(ci_hi, 1), "ms\n")
-#> Geometric mean Cmax: 2.71 ng/mL
-#> Predicted ddQTcF: 73.7 ms
-#> 90% CI: 67.6 to 79.7 ms
+# Geometric mean Cmax: 2.71 ng/mL
+# Predicted ddQTcF: 73.7 ms
+# 90% CI: 67.6 to 79.7 ms
 ```
 
 The upper bound of 79.7 ms is far above the 10 ms threshold, as expected
@@ -632,9 +632,9 @@ cat("Verapamil GM Cmax:", round(cmax_v, 1), "ng/mL\n")
 cat("ddQTcF:", round(ddqtc_v, 1), "ms, 90% CI:",
     round(ddqtc_v - qnorm(0.95)*se_v, 1), "to", round(ci_hi_v, 1), "ms\n")
 cat("Upper bound < 10 ms:", ci_hi_v < 10, "\n")
-#> Verapamil GM Cmax: 113.6 ng/mL
-#> ddQTcF: 3.6 ms, 90% CI: 0.0 to 7.2 ms
-#> Upper bound < 10 ms: TRUE
+# Verapamil GM Cmax: 113.6 ng/mL
+# ddQTcF: 3.6 ms, 90% CI: 0.0 to 7.2 ms
+# Upper bound < 10 ms: TRUE
 ```
 
 The concentration slope is 0.009 ms per ng/mL with RSE 125%, so it is
@@ -673,11 +673,11 @@ for (drug in c("Dofetilide", "Quinidine Sulph", "Verapamil HCL",
       sum(sub$dQTcF > 30, na.rm = TRUE),
       sum(sub$dQTcF > 60, na.rm = TRUE)))
 }
-#> Dofetilide         QTcF>450:  78  >480:  26  >500:   8  dQTcF>30: 172  >60:  55
-#> Quinidine Sulph    QTcF>450: 106  >480:  50  >500:  22  dQTcF>30: 202  >60:  85
-#> Verapamil HCL      QTcF>450:   0  >480:   0  >500:   0  dQTcF>30:   0  >60:   0
-#> Ranolazine         QTcF>450:   1  >480:   0  >500:   0  dQTcF>30:   3  >60:   0
-#> Placebo            QTcF>450:   0  >480:   0  >500:   0  dQTcF>30:   0  >60:   0
+# Dofetilide         QTcF>450:  78  >480:  26  >500:   8  dQTcF>30: 172  >60:  55
+# Quinidine Sulph    QTcF>450: 106  >480:  50  >500:  22  dQTcF>30: 202  >60:  85
+# Verapamil HCL      QTcF>450:   0  >480:   0  >500:   0  dQTcF>30:   0  >60:   0
+# Ranolazine         QTcF>450:   1  >480:   0  >500:   0  dQTcF>30:   3  >60:   0
+# Placebo            QTcF>450:   0  >480:   0  >500:   0  dQTcF>30:   0  >60:   0
 ```
 
 Dofetilide and quinidine show numerous observations above all thresholds,
