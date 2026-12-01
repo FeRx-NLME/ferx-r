@@ -47,9 +47,10 @@ in `?ferx_sir`.
 
 ## Running SIR post-hoc
 
-```{r run-sir, eval = FALSE}
+```{r run-sir, message = FALSE, warning = FALSE}
 ex  <- ferx_example("warfarin")
-fit <- ferx_fit(ex$model, ex$data, method = "gn", covariance = TRUE)
+fit <- ferx_fit(ex$model, ex$data, method = "gn", covariance = TRUE,
+                verbose = FALSE)
 
 fit <- ferx_sir(fit,
                 sir_samples   = 1000,
@@ -100,28 +101,14 @@ as the rest of the package output.
 
 ### Worked output
 
-Captured from a real `gn` fit of the bundled warfarin example with
+For the `gn` fit of the bundled warfarin example above, with
 `sir_samples = 1000, sir_resamples = 250, sir_seed = 42`:
 
-```{r sir-output, eval = FALSE}
+```{r sir-output}
 fit$sir_ess
-#> [1] 4.71
-
 fit$sir_ci_theta
-#>           lower     upper
-#> TVCL  0.1201408 0.1476027
-#> TVV   7.3308524 8.1238270
-#> TVKA  0.5709285 0.8822086
-
 fit$sir_ci_omega
-#>              lower      upper
-#> ETA_CL 0.015943626 0.07997176
-#> ETA_V  0.005861108 0.02324717
-#> ETA_KA 0.191731831 0.75244194
-
 fit$sir_ci_sigma
-#>                lower     upper
-#> PROP_ERR 0.009124243 0.0123905
 ```
 
 ### Interpreting ESS
@@ -138,12 +125,12 @@ low one indicates the proposal does not match the target.
   A few high-weight proposals dominate the resample, the SIR CIs are based
   on relatively few effective draws, and the resamples are heavily duplicated.
 
-In the captured output above, `sir_ess = 4.71` against `sir_resamples = 250` is
-extremely low - a sign that the warfarin asymptotic covariance does not
-faithfully represent the true uncertainty (the dataset is small and at least
-one parameter is poorly constrained). For real analyses, increase
+In the output above, `sir_ess` is `r round(fit$sir_ess, 1)` against
+`sir_resamples = 250`. When the ESS is far below `sir_resamples`, the
+asymptotic covariance does not faithfully represent the true uncertainty
+(typically a small dataset, or a poorly constrained parameter). Then increase
 `sir_samples`, refit with better initial values, or treat the SIR CI with
-caution if ESS stays low.
+caution if the ESS stays low.
 
 ---
 
@@ -152,12 +139,13 @@ caution if ESS stays low.
 When SIR is part of the standard workflow, set `sir = TRUE` in `ferx_fit()`
 directly. The SIR tuning knobs flow through `settings`:
 
-```{r inline-sir, eval = FALSE}
+```{r inline-sir, message = FALSE, warning = FALSE}
 fit <- ferx_fit(
   ex$model, ex$data,
   method      = "focei",
   covariance  = TRUE,
   sir         = TRUE,
+  verbose     = FALSE,
   settings    = list(
     sir_samples       = 2000L,
     sir_resamples     = 500L,
@@ -185,7 +173,7 @@ pass a new `sir_seed` for a fresh resampling. Its `SIR:` warnings
 (such as the low-ESS warning below an effective sample size of 100) replace
 the earlier run's too, so `fit$warnings` describes the intervals on the fit:
 
-```{r sir-simulate, eval = FALSE}
+```{r sir-simulate}
 fit <- ferx_sir(fit,
                 sir_samples      = 2000,
                 sir_resamples    = 500,
@@ -198,8 +186,6 @@ sims <- ferx_simulate_with_uncertainty(
   method              = "sir"
 )
 head(sims)
-#>   DRAW SIM ID TIME IPRED DV_SIM
-#> 1    1   1  1  0.5  ...   ...
 ```
 
 Each parameter draw is now a resample from the SIR posterior rather than an

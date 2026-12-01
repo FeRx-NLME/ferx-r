@@ -204,6 +204,8 @@ Without `NOT_CRAN=true`, the `skip_on_cran()` tests are skipped. Only the covera
 
 **Every new feature requires a test**, and a bug fix requires a regression test that fails without the fix.
 
+**Vignette articles run live** (#374). `vignettes/articles/*.Rmd` is `.Rbuildignore`d and the website does not render it, so R-CMD-check knits it with `Rscript tools/knit-articles.R [lib]` (the script also runs locally, against an installed ferx). Show output by running the chunk, never by pasting it into an `eval = FALSE` chunk - pasted output drifts, and the script refuses a `#>` line there. A number quoted in prose comes from inline `` `r ...` ``.
+
 ## Pull Requests
 
 When creating a PR in this repo, always read `.github/PULL_REQUEST_TEMPLATE.md` and fill every section before calling `gh pr create`.

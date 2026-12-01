@@ -45,14 +45,9 @@ ferx_model_inspect(ex$model)
 
 After fitting, `print()` reports omega as `[log-normal]` with a CV%:
 
-```{r logn-fit, eval = FALSE}
-fit <- ferx_fit(ex$model, ex$data, method = "focei", covariance = FALSE)
+```{r logn-fit, message = FALSE, warning = FALSE}
+fit <- ferx_fit(ex$model, ex$data, method = "focei", verbose = FALSE)
 fit
-# --- OMEGA Estimates ---
-#   ETA_CL    [log-normal]  = 0.027888  CV% = 16.8  SE = N/A
-#   ETA_V     [log-normal]  = 0.009489  CV%  = 9.8  SE = N/A
-#   ETA_KA    [log-normal]  = 0.356897  CV% = 65.5  SE = N/A
-# (covariance = FALSE, so SE columns are NA)
 ```
 
 The CV% is derived from the log-scale variance as
@@ -61,18 +56,17 @@ approximately `100 * sqrt(omega_var)`, but the exact formula is always used.
 
 `fit$estimates` returns the omega variance on the log scale in `estimate`,
 with `transform = "variance"` (omega rows always use this label regardless of
-the ETA parameterisation style — the log-normal interpretation is conveyed by
-`print.ferx_fit()`, not by the tidy table). SE and 95 % CI columns are on the
-same log-variance scale:
+the ETA parameterisation style); the parameterisation itself is in the `scale`
+column, `"log_normal"` here. SE and 95 % CI columns are on the same
+log-variance scale, and the `*_natural` columns are `NA` for omega rows (a
+back-transform is not defined for a variance). The rows are labelled by the
+bare ETA name:
 
-```{r logn-estimates, eval = FALSE}
-fit$estimates
-#   param              transform  estimate      se  rse_pct  lower_95  upper_95
-#   OMEGA(ETA_CL)      variance     0.0423  0.0121     28.6    0.0186    0.0660
-#   OMEGA(ETA_V)       variance     0.0198  0.0089     44.9    0.0024    0.0372
-#   OMEGA(ETA_KA)      variance     0.1570  0.0480     30.6    0.0629    0.2511
-# estimate_natural / lower_95_natural / upper_95_natural are NA for omega rows
-# (back-transform is not defined for variance parameters)
+```{r logn-estimates}
+est_logn <- fit$estimates
+est_logn[est_logn$transform == "variance",
+         c("param", "transform", "scale", "estimate", "se", "rse_pct",
+           "lower_95", "upper_95")]
 ```
 
 ### Choosing initial omega values
@@ -133,42 +127,28 @@ After fitting, `print()` shows:
 
 - `THETA_F` with **no scale tag** — the estimate on the row is already the
   typical bioavailability — followed by a `(95% CI)` line.
-- `ETA_F` with `[logit]`, `SD_logit`, and a ±1 SD interval on the (0, 1) scale,
+- `ETA_F` with `[logit]`, its SD on the logit scale, and a ±1 SD interval on the (0, 1) scale,
   centred on `logit(THETA_F)`.
 
-```{r logit-fit, eval = FALSE}
-fit_logit <- ferx_fit(ex_logit$model, ex_logit$data)
+```{r logit-fit}
+fit_logit <- ferx_fit(ex_logit$model, ex_logit$data, verbose = FALSE)
 fit_logit
-# THETA
-# ------------------------------------------------------------
-# Parameter            Estimate           SE       %RSE
-# ----------------------------------------------------
-# TVCL                 5.713144     1.756373       30.7
-# TVV                 56.672404    17.132226       30.2
-# TVKA                 1.500092     0.073531        4.9
-# THETA_F              0.792359     0.248511       31.4
-#   (95% CI)                                       [0.1650, 0.9866]
-#
-# OMEGA  (between-subject variability)
-# ------------------------------------------------------------
-#   ETA_CL                   [log-normal]  = 0.068115  CV% = 26.5  SE = 0.022915
-#   ETA_F                    [logit]       = 0.156633  SD_logit = 0.3958  +/-1SD = [0.720, 0.850]  SE = 0.351608
 ```
 
 In `fit$estimates`, `estimate_natural` equals `estimate` — there is nothing to
 back-transform. The two interval pairs differ, and the difference is the point:
 
-```{r logit-estimates, eval = FALSE}
+```{r logit-estimates}
 est <- fit_logit$estimates
-est["THETA_F", ]
-#   param          transform  estimate      se  rse_pct  lower_95  upper_95  estimate_natural  lower_95_natural  upper_95_natural
-#   THETA_F logit_probability   0.79236 0.24851   31.363   0.30528    1.2794           0.79236           0.16503           0.98661
+ci_cols <- c("param", "transform", "estimate", "se", "lower_95", "upper_95",
+             "estimate_natural", "lower_95_natural", "upper_95_natural")
+est["THETA_F", ci_cols]
 ```
 
 - `lower_95` / `upper_95` are the symmetric Wald interval on the scale the
   estimate is reported on, exactly as for every other transform. On a
-  probability that interval is not constrained to (0, 1), and here it is not:
-  `upper_95` is `1.2794`.
+  probability that interval is not constrained to (0, 1): here `upper_95` is
+  `r signif(est["THETA_F", "upper_95"], 5)`.
 - `lower_95_natural` / `upper_95_natural` are formed where the parameter is
   unbounded. The standard error is carried to the logit scale by the delta
   method, `se / (p (1 - p))`, the interval is taken symmetrically there, and
@@ -182,13 +162,13 @@ The omega for `ETA_F` has `transform = "variance"` (variance on the logit
 scale, symmetric CI - same label as all omega rows; the bare ETA name is the
 parameter label):
 
-```{r logit-omega, eval = FALSE}
-est["ETA_F", ]
-#   param  transform  estimate      se  rse_pct  lower_95  upper_95  init_as_sd
-#   ETA_F   variance   0.15663 0.35161   224.48  -0.53252   0.84578       FALSE
-# lower_95 < 0 can occur with Wald CIs when RSE% is large; variance is
-# non-negative by definition but the symmetric Wald interval is not constrained.
+```{r logit-omega}
+est["ETA_F", c("param", "transform", "scale", "estimate", "se", "rse_pct",
+               "lower_95", "upper_95")]
 ```
+
+A `lower_95` below zero can occur with Wald CIs when the RSE% is large: a variance is non-negative by definition, but the symmetric Wald
+interval is not constrained.
 
 ---
 
@@ -214,8 +194,8 @@ ferx_model_inspect(ex_add$model)
 After fitting, the `ETA_TLAG` row in the omega block is printed with
 `[additive]` and an SD in the original units (hours):
 
-```{r add-fit, eval = FALSE}
-fit_add <- ferx_fit(ex_add$model, ex_add$data)
+```{r add-fit}
+fit_add <- ferx_fit(ex_add$model, ex_add$data, verbose = FALSE)
 fit_add
 ```
 
@@ -223,14 +203,11 @@ fit_add
 (all omega rows use this label). The `estimate` is the variance in the original
 units (hours²), and the CI is symmetric — no back-transform is applied:
 
-```{r add-estimates, eval = FALSE}
-fit_add$estimates
-#     param  transform  estimate  se  rse_pct  lower_95  upper_95  init_as_sd
-#  ETA_TLAG   variance   0.04003  NA       NA        NA        NA       FALSE
-# SD in original units = sqrt(0.04003) ~ 0.2001 h
-# estimate_natural / lower_95_natural / upper_95_natural are NA (not applicable)
-# (values captured from a real warfarin_additive_eta fit with covariance = FALSE,
-# so SE columns are NA; the bare ETA name is the parameter label - no OMEGA() wrap.)
+```{r add-estimates}
+est_add <- fit_add$estimates
+est_add["ETA_TLAG", c("param", "transform", "scale", "estimate", "se",
+                      "lower_95", "upper_95")]
+sqrt(est_add["ETA_TLAG", "estimate"])  # SD in hours
 ```
 
 ---
@@ -261,10 +238,11 @@ Using the bundled two-compartment with covariate example as a proxy for a
 multi-transform model (it uses log-normal ETAs on all parameters), you can
 verify the pattern compiles and fits:
 
-```{r mixed-fit, eval = FALSE}
+```{r mixed-fit, message = FALSE, warning = FALSE}
 ex2 <- ferx_example("two_cpt_oral_cov")
 ferx_model_inspect(ex2$model)
-fit2 <- ferx_fit(ex2$model, ex2$data, method = "gn", covariance = FALSE)
+fit2 <- ferx_fit(ex2$model, ex2$data, method = "gn", covariance = FALSE,
+                 verbose = FALSE)
 fit2$theta
 ```
 
@@ -278,6 +256,6 @@ expressions and applies the correct transform automatically.
 
 | Transform | Omega interpretation | Print label | `fit$estimates` columns |
 |---|---|---|---|
-| Log-normal | variance on log scale | `[log-normal]` + CV% | `transform = "variance"`, symmetric CI on log-var scale |
-| Logit-normal | variance on logit scale | `[logit]` + SD_logit + ±1 SD interval | `transform = "variance"`; the paired theta gets `estimate_natural` etc. |
-| Additive | variance in original units | `[additive]` + SD | `transform = "variance"`, symmetric CI in original units² |
+| Log-normal | variance on log scale | `[log-normal]` + CV% | `transform = "variance"`, `scale = "log_normal"`, symmetric CI on log-var scale |
+| Logit-normal | variance on logit scale | `[logit]` + SD + ±1 SD interval | `transform = "variance"`, `scale = "logit_probability"`; the paired theta gets `estimate_natural` etc. |
+| Additive | variance in original units | `[additive]` + SD | `transform = "variance"`, `scale = "additive"`, symmetric CI in original units² |

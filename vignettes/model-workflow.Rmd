@@ -247,20 +247,9 @@ unnamed elements fall back to `OMEGA(i,i)` / `SIGMA(i)` / `KAPPA{i}`.
 
 ```{r estimates, eval = FALSE}
 fit$estimates
-#     param    transform   estimate         se  rse_pct  lower_95  upper_95  init_as_sd
-#      TVCL     identity 0.13273892 0.01446172  10.8949  0.104394  0.161084       FALSE
-#       TVV     identity 7.69480857 0.29200479   3.7948  7.122479  8.267138       FALSE
-#      TVKA     identity 0.75856259 0.03505402   4.6211  0.689857  0.827268       FALSE
-#    ETA_CL     variance 0.02854340 0.00637992  22.3516  0.016039  0.041048       FALSE
-#     ETA_V     variance 0.00961159 0.00216463  22.5210  0.005369  0.013854       FALSE
-#    ETA_KA     variance 0.34236514 0.07687305  22.4535  0.191694  0.493036       FALSE
-#  PROP_ERR proportional 0.01063348 0.00078565   7.3884  0.009094  0.012173        TRUE
-# estimate_natural / lower_95_natural / upper_95_natural columns are present
-# but only populated for log- or logit-transformed thetas.
 ```
 
-The output above is captured from a real `gn` fit of the bundled warfarin
-example with `covariance = TRUE`.
+`?ferx_fit` documents every column of the table.
 
 `fit$cor_matrix` converts the parameter covariance matrix to correlations.
 A value near ±1 between two parameters signals a structural identifiability
@@ -318,15 +307,6 @@ treated as a covariate:
 ex_cov  <- ferx_example("two_cpt_oral_cov")
 fit_cov <- ferx_fit(ex_cov$model, ex_cov$data, method = "gn", covariance = FALSE)
 fit_cov$eta_cov
-#       eta covariate      r  p_val flag
-#    ETA_KA        WT  0.144 0.4472
-#    ETA_CL      CRCL -0.117 0.5386
-#     ETA_Q        WT  0.105 0.5802
-#    ETA_V1        WT -0.093 0.6251
-#    ETA_V2      CRCL  0.081 0.6699
-#    ...
-# None reach |r| >= 0.3 in this dataset, so no rows are flagged. A real
-# covariate signal would show up at the top of the table with [!] in `flag`.
 ```
 
 ---
@@ -352,17 +332,17 @@ See `vignette("parameter-transforms")` for worked examples with bundled models.
 ## Saving and reloading fits
 
 Long estimation runs can be saved to disk and reloaded in a later session with
-`ferx_save_fit()` / `ferx_load_fit()`. The saved file is a compressed RDS and
+`ferx_save_fit()` / `ferx_load_fit()`. The saved file is a `.fitrx` bundle and
 preserves the full `ferx_fit` object including `sdtab`, `ebe_etas`, trace path,
 and all metadata.
 
 ```{r save-load, eval = FALSE}
 # Save after a long run
 fit <- ferx_fit(ex$model, ex$data, method = "focei", covariance = TRUE)
-ferx_save_fit(fit, "warfarin_focei.rds")
+ferx_save_fit(fit, "warfarin_focei.fitrx")
 
 # Later — restore and continue working
-fit2 <- ferx_load_fit("warfarin_focei.rds")
+fit2 <- ferx_load_fit("warfarin_focei.fitrx")
 identical(fit$theta, fit2$theta)   # TRUE
 fit2$estimates
 ```
@@ -376,7 +356,7 @@ lose results. Use a naming convention that records the run number, method, and
 date:
 
 ```{r save-naming, eval = FALSE}
-ferx_save_fit(fit, sprintf("run%02d_focei_%s.rds", run_number, Sys.Date()))
+ferx_save_fit(fit, sprintf("run%02d_focei_%s.fitrx", run_number, Sys.Date()))
 ```
 
 ---
