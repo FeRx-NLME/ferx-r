@@ -508,7 +508,7 @@ dependencies = [
 [[package]]
 name = "ferx-core"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#c92fa891d25ed7649c7c0c189ea533eb1486cb89"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#45e690406f9bbe80b2cb551b0b3192fb555edf13"
 dependencies = [
  "argmin",
  "argmin-math",
@@ -536,7 +536,7 @@ dependencies = [
 [[package]]
 name = "ferx-search"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#c92fa891d25ed7649c7c0c189ea533eb1486cb89"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#45e690406f9bbe80b2cb551b0b3192fb555edf13"
 dependencies = [
  "csv",
  "ferx-core",
@@ -552,7 +552,7 @@ dependencies = [
 [[package]]
 name = "ferx-tools"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#c92fa891d25ed7649c7c0c189ea533eb1486cb89"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#45e690406f9bbe80b2cb551b0b3192fb555edf13"
 dependencies = [
  "csv",
  "ferx-core",
@@ -1104,9 +1104,9 @@ dependencies = [
 
 [[package]]
 name = "regalloc2"
-version = "0.15.3"
+version = "0.15.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34f923657880712029496c2e68bb40bef163806b2011adde559b28bbcedc82ea"
+checksum = "f96f9aafc8017a29aac9910047746450f7379d9e9bb9c7dae1cf6ff925aac4e0"
 dependencies = [
  "allocator-api2",
  "bumpalo",
@@ -1257,9 +1257,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures",
