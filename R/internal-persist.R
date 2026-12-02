@@ -206,6 +206,28 @@
        tte = rep.int(pos, n_obs_tte))
 }
 
+# Whether the sdtab's row markers agree with `blocks`, the count-based split
+# of `.fitrx_sdtab_blocks()` (#709). ferx-core writes N_OBS, the subject's
+# Gaussian count, on every Gaussian row only (its own .fitrx reader checks the
+# value against ebes.csv), and COXSNELL on TTE rows only. A marker present
+# where the counts say it cannot be - N_OBS on a discrete or TTE row, or not
+# equal to its subject's `n_obs`; COXSNELL on a non-TTE row of a table
+# carrying all of `.FITRX_TTE_COLS` - means the rows were re-sorted. A marker
+# missing where the counts expect one (an NA N_OBS or COXSNELL) is only a
+# missing marker, and the counts stand.
+.fitrx_sdtab_markers_agree <- function(sdtab, blocks, n_obs) {
+  if (!is.null(sdtab[["N_OBS"]])) {
+    n <- sdtab[["N_OBS"]]
+    g <- blocks$gaussian
+    wrong_n <- !is.na(n[g]) & n[g] != n_obs[blocks$subject$gaussian]
+    if (any(!is.na(n[c(blocks$discrete, blocks$tte)])) || any(wrong_n)) {
+      return(FALSE)
+    }
+  }
+  !(all(.FITRX_TTE_COLS %in% names(sdtab)) &&
+      any(!is.na(sdtab$COXSNELL[c(blocks$gaussian, blocks$discrete)])))
+}
+
 # The sdtab columns ferx-core creates for time-to-event rows only (#901).
 .FITRX_TTE_COLS <- c("COXSNELL", "MARTINGALE", "DEVIANCE", "PIT")
 
@@ -221,8 +243,11 @@
 # One fallback order:
 # 1. The `fit$subject_summary` counts (`.fitrx_sdtab_subject()`), a missing
 #    `n_obs_discrete` / `n_obs_tte` column counting as 0, when they add up
-#    to the sdtab's rows. `subject` is set.
-# 2. Otherwise the columns, and `subject` is NULL: the TTE rows are those
+#    to the sdtab's rows and the row markers do not contradict them
+#    (`.fitrx_sdtab_markers_agree()`). `subject` is set.
+# 2. Otherwise the columns, and `subject` is NULL, with a
+#    `ferx_sdtab_order_warning` when the markers ruled the counts out (a
+#    re-sorted table, #709): the TTE rows are those
 #    with a COXSNELL value, in a table carrying all of `.FITRX_TTE_COLS`; the
 #    discrete rows the others without an N_OBS value (ferx-core writes N_OBS,
 #    the subject's Gaussian count, on every Gaussian row only); the rest are
@@ -241,11 +266,19 @@
   if (!is.null(pos)) {
     n_gauss <- length(pos$gaussian)
     n_disc <- length(pos$discrete)
-    return(list(
+    blocks <- list(
       gaussian = seq_len(n_gauss),
       discrete = n_gauss + seq_len(n_disc),
       tte = n_gauss + n_disc + seq_along(pos$tte),
       subject = structure(pos, n_subjects = nrow(summ))
+    )
+    if (.fitrx_sdtab_markers_agree(sdtab, blocks, summ$n_obs)) return(blocks)
+    warning(warningCondition(
+      paste0("The sdtab rows are not in the fit's order (Gaussian, then ",
+             "discrete, then time-to-event rows, each by subject), so they are ",
+             "split by their N_OBS and COXSNELL columns and not matched to ",
+             "subjects. Was the table re-sorted?"),
+      class = "ferx_sdtab_order_warning"
     ))
   }
   tte <- if (n_rows > 0L && all(.FITRX_TTE_COLS %in% names(sdtab))) {

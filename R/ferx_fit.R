@@ -1309,6 +1309,15 @@
 #'     \code{sigma}: \code{"proportional"} or \code{"additive"}. Combined
 #'     error models report \code{c("proportional", "additive")} in that order.
 #'     Named like \code{sigma}.}
+#'   \item{sigma_log_scale}{Logical, parallel to \code{sigma}: \code{TRUE} for
+#'     an SD on the log scale under log-transform-both-sides (an additive
+#'     sigma, or the proportional sigma of \code{log_combined}), whose \code{CV\%} is
+#'     \code{sqrt(exp(sigma^2) - 1) * 100}. Empty when unknown (an older fit),
+#'     read as the natural scale.}
+#'   \item{theta_lower}{Each theta's declared lower bound, parallel to
+#'     \code{theta}; \code{-Inf} when unbounded, empty when unknown. An
+#'     additive ETA's OMEGA row prints a \code{CV\%} at its linked theta only when
+#'     that theta's lower bound is non-negative.}
 #'   \item{se_theta}{Standard errors for theta (NULL if covariance step failed)}
 #'   \item{se_omega}{Standard errors for omega elements. For diagonal omega,
 #'     a vector of length n_eta (one per variance). For block omega, a vector
@@ -1968,20 +1977,32 @@
 #'     \code{ferx_load_fit()} carry it in the bundle's \code{vi} section, the
 #'     layout ferx-core itself uses.}
 #'   \item{omega_param_corr}{Parameter-level correlation matrix for block omega.
-#'     Uses the bivariate lognormal formula for lognormal pairs and falls back
-#'     to the eta-level formula for additive or unknown parameterisations.
+#'     The formula for each pair is chosen from the two ETAs' reported types
+#'     (\code{eta_param_types}, the \code{scale} of the OMEGA rows of
+#'     \code{estimates}): log-normal x log-normal uses
+#'     the bivariate log-normal formula; log-normal (i) x additive (j) uses
+#'     \code{omega_ij / sqrt(omega_jj * (exp(omega_ii) - 1))}; additive x
+#'     additive is the eta-level correlation; any pair with a logit,
+#'     logit_probability, custom or unknown type is the eta-level correlation,
+#'     with a warning. See "Parameter-level correlation in output" in
+#'     ferx-core's \code{docs/model-file/parameters.qmd}.
 #'     \code{NULL} when omega is diagonal (no off-diagonal elements to report).
 #'     Its dimnames are those of \code{omega}.}
 #'   \item{omega_iov_param_corr}{Same as \code{omega_param_corr} but for the
-#'     IOV kappa block, with the dimnames of \code{omega_iov}. \code{NULL}
+#'     IOV kappa block, with the dimnames of \code{omega_iov}, the types
+#'     taken from \code{kappa_param_types}. \code{NULL}
 #'     when kappa is diagonal or absent.}
 #'   \item{eta_names}{Character vector of ETA parameter names as declared in the
 #'     model file (e.g. \code{"ETA_CL"}, \code{"ETA_V"}). Used to label OMEGA
 #'     rows in \code{fit$estimates} and \code{print.ferx_fit()}.}
 #'   \item{eta_log_transformed}{Logical vector of length \code{n_eta}; \code{TRUE}
-#'     when the eta is lognormally parameterised (\code{THETA * exp(ETA)}),
-#'     \code{FALSE} for additive or unknown parameterisations. \code{NULL} when
-#'     the engine does not supply the information.}
+#'     only when the eta is a single-theta log mu-reference
+#'     (\code{THETA * exp(ETA)}). A log-normal eta whose typical value is
+#'     covariate-scaled or a log-theta, sits in a conditional, or shares its
+#'     \code{exp} with another random effect is \code{FALSE}; the eta's type
+#'     is \code{eta_param_types} (the \code{scale} of its OMEGA row in
+#'     \code{estimates}). \code{NULL} when the
+#'     engine does not supply the information.}
 #'   \item{call_settings}{Named list of the effective settings passed to Rust,
 #'     with values typed back to their natural R types (logical, numeric, or
 #'     character). Includes merged defaults such as \code{optimizer_trace} and
@@ -3388,33 +3409,17 @@ ferx_fit <- function(model, data = NULL,
 }
 
 # One SIGMA row of print.ferx_fit(), newline included: a base sigma, or a
-# [mixture] per-class sigma override, which reads on its base's scale. Sigma is
-# on the SD scale: CV% = sigma * 100 for a proportional component, the value
-# itself in observation units for an additive one, variance = sigma^2 for both
-# (ferx-core #57). FIX is `NAME [FIX]` with `SE = ---`, as ferx-core's console
-# and the OMEGA / KAPPA rows spell it (#563); an NA `se` (none computed, or the
-# parameter is held at a bound) is `N/A`. `width` pads the name: 16 for a base
-# sigma, 20 for an override, the pad of the engine's OMEGA rows it sits under.
-.ferx_sigma_row <- function(nm, s, typ, fixed, se, init_as_sd = FALSE, width = 16L) {
-  if (fixed) nm <- paste(nm, "[FIX]")
-  se_str <- if (fixed) "---" else if (is.na(se)) "N/A" else sprintf("%.6f", se)
-  var_str  <- sprintf("var = %.6f", s * s)
-  type_tag <- switch(as.character(typ),
-    proportional = "[proportional]",
-    additive     = "[additive]",
-    ""
-  )
-  sd_note <- if (init_as_sd) "  [initial specified as SD]" else ""
-  if (identical(typ, "proportional")) {
-    sprintf("  %-*s %-14s = %.6f  (%s, CV%% = %.1f)  SE = %s%s\n",
-            width, nm, type_tag, s, var_str, s * 100, se_str, sd_note)
-  } else if (identical(typ, "additive")) {
-    sprintf("  %-*s %-14s = %.6f  (SD = %.4f, %s)  SE = %s%s\n",
-            width, nm, type_tag, s, s, var_str, se_str, sd_note)
-  } else {
-    sprintf("  %-*s = %.6f  (%s)  SE = %s%s\n",
-            width, nm, s, var_str, se_str, sd_note)
-  }
+# [mixture] per-class sigma override, which reads on its base's scale. The row,
+# and its CV%, is ferx-core's own format_sigma_row (ferx-core #3236): sigma * 100
+# for a proportional sigma, sqrt(exp(sigma^2) - 1) * 100 for an SD on the log
+# scale under log-transform-both-sides (`log_scale`), none for an additive
+# sigma in observation units. FIX is `NAME [FIX]` with `SE = ---` (#563); an NA
+# `se` (none computed, or held at a bound) is `N/A`. `width` pads the name: 16
+# for a base sigma, 20 for an override, the pad of the OMEGA rows above it.
+.ferx_sigma_row <- function(nm, s, typ, fixed, se, init_as_sd = FALSE, width = 16L,
+                            log_scale = FALSE) {
+  ferx_rust_sigma_row(nm, as.numeric(s), as.character(typ), isTRUE(log_scale),
+                      isTRUE(fixed), as.numeric(se), isTRUE(init_as_sd), as.integer(width))
 }
 
 # -- The objective a SAEM fit reports (ferx-core #2973) ----------------------
@@ -3458,6 +3463,52 @@ ferx_fit <- function(model, data = NULL,
   )
   foce <- num(so$foce_ofv)
   c(head, if (is.finite(foce)) sprintf("FOCE/Laplace OFV at these estimates: %.4f", foce))
+}
+
+# -- The objective an IMP/IMPMAP fit reports (ferx-core #2654) ---------------
+#
+# After an estimating "imp" or "impmap" stage `ofv` is a final Laplace pass, not
+# the importance-sampling marginal NONMEM METHOD=IMP reports. The engine labels
+# it `OFV (Laplace)` in its report and `ofv_type: laplace` in its YAML, but the
+# rule (`ofv_is_imp_laplace` in ferx-core src/io/output.rs) is private and the
+# label never reaches the FitResult, so this mirrors it on the stage labels:
+# the fit's method is IMP or IMPMAP and every stage after its last occurrence
+# in the chain is IMP. A trailing `imp_eval_only` leaves `ofv` as it was, so
+# `c("impmap", "imp")` keeps the label while `c("focei", "imp")` with
+# `imp_eval_only = TRUE` (method FOCEI) does not; a trailing AGQ evaluation
+# (method LAPLACE) replaces the objective and drops it.
+.ferx_ofv_is_imp_laplace <- function(fit) {
+  if (!is.null(fit$saem_objective)) return(FALSE)
+  method <- fit$method
+  if (!is.character(method) || length(method) != 1L ||
+      !method %in% c("IMP", "IMPMAP")) return(FALSE)
+  chain <- as.character(fit$method_chain %||% character())
+  last <- if (method %in% chain) max(which(chain == method)) else length(chain)
+  all(chain[seq_len(length(chain) - last) + last] == "IMP")
+}
+
+# The OFV row's name: "OFV (Laplace)" on an IMP/IMPMAP fit, else "OFV".
+.ferx_ofv_label <- function(fit) {
+  if (.ferx_ofv_is_imp_laplace(fit)) "OFV (Laplace)" else "OFV"
+}
+
+# The line under such an OFV row saying where the objective comes from; NULL on
+# every other fit. Under IOV with kappa fixed at its EBE the IS value is a
+# partial marginal, which NONMEM IMP does not report either (the engine's
+# objective_notes() withholds its comparison advice then).
+.ferx_imp_laplace_line <- function(fit) {
+  if (!.ferx_ofv_is_imp_laplace(fit)) return(NULL)
+  is_r <- fit$importance_sampling
+  paste0(
+    "OFV, AIC and BIC come from a final Laplace pass, not the IS marginal; ",
+    if (is.null(is_r)) {
+      "this fit carries no IS marginal."
+    } else if (identical(is_r$kappa_treatment, "fixed_at_mode")) {
+      "the IS marginal fixes kappa at its EBE (partial), so neither is comparable to NONMEM IMP."
+    } else {
+      "compare NONMEM METHOD=IMP objectives with the IS marginal (-2 log L (IS))."
+    }
+  )
 }
 
 #' @export
@@ -3537,9 +3588,9 @@ print.ferx_fit <- function(x, ...) {
 
   # OFV / AIC / BIC on a single line, with the parameter-prior split under it
   # when the model declares one (the OFV above is then the penalized total).
-  cat(sprintf(" OFV: %.4f    AIC: %s    BIC: %s\n", x$ofv,
+  cat(sprintf(" %s: %.4f    AIC: %s    BIC: %s\n", .ferx_ofv_label(x), x$ofv,
               .ferx_ic_str(x$aic), .ferx_ic_str(x$bic)))
-  saem_lines <- .ferx_saem_objective_lines(x)
+  saem_lines <- c(.ferx_saem_objective_lines(x), .ferx_imp_laplace_line(x))
   if (!is.null(saem_lines)) cat(paste0(" ", saem_lines, "\n"), sep = "")
   prior_line <- .ferx_prior_ofv_line(x)
   if (!is.null(prior_line)) cat(prior_line, "\n", sep = "")
@@ -3832,10 +3883,8 @@ print.ferx_fit <- function(x, ...) {
     }
   }
 
-  # SIGMA - sigma is on the SD scale (see ferx-core `docs/src/model-file/error-model.md`).
-  # For proportional components CV% = sigma * 100; for additive components the
-  # value is in observation units and no CV% applies. Variance = sigma^2 in
-  # both cases, mirroring the YAML output (ferx-core#57).
+  # SIGMA - sigma is on the SD scale (see ferx-core `docs/src/model-file/error-model.md`);
+  # each row, CV% included, is ferx-core's (.ferx_sigma_row()).
   # An endpoint-only model has no residual error, so no section (#790).
   if (length(x$sigma) > 0L) {
     cat("\n", .ferx_style("SIGMA  (residual error)", "bold"), "\n", sep = "")
@@ -3855,7 +3904,8 @@ print.ferx_fit <- function(x, ...) {
       typ = if (length(x$sigma_types) >= i) x$sigma_types[[i]] else NA_character_,
       fixed = .ferx_is_fixed(x$sigma_fixed, i), se = se,
       init_as_sd = !is.null(x$sigma_init_as_sd) && length(x$sigma_init_as_sd) >= i &&
-        isTRUE(x$sigma_init_as_sd[i])
+        isTRUE(x$sigma_init_as_sd[i]),
+      log_scale = isTRUE(x$sigma_log_scale[i])
     ))
   }
 
@@ -3873,7 +3923,8 @@ print.ferx_fit <- function(x, ...) {
       cat(.ferx_sigma_row(
         override_rows$parameter[k], override_rows$estimate[k],
         typ = if (length(x$sigma_types) >= i) x$sigma_types[[i]] else NA_character_,
-        fixed = override_rows$fixed[k], se = override_rows$se[k], width = 20L
+        fixed = override_rows$fixed[k], se = override_rows$se[k], width = 20L,
+        log_scale = isTRUE(x$sigma_log_scale[i])
       ))
     }
   }
@@ -4073,9 +4124,8 @@ print.ferx_fit <- function(x, ...) {
   }
 
   # Warning summary - a compact tally and a call-to-action rather than a wall
-  # of message strings. Severity comes from the structured table plus any flat
-  # message it lacks, classified by the engine (.ferx_fit_warnings(), #308);
-  # the bare count below is a fallback for a table that cannot be built.
+  # of message strings. Severity comes from the structured table
+  # (.ferx_fit_warnings()); the bare count below is a fallback for an empty one.
   ws <- .ferx_fit_warnings(x)
   if (!is.null(ws) && is.data.frame(ws) && nrow(ws) > 0L) {
     n_crit <- sum(ws$severity == "critical")
@@ -4293,9 +4343,9 @@ print.ferx_summary <- function(x, ...) {
                 res_str))
   }
 
-  cat(sprintf("\nOFV: %.4f  AIC: %s  BIC: %s\n", x$ofv,
+  cat(sprintf("\n%s: %.4f  AIC: %s  BIC: %s\n", .ferx_ofv_label(x), x$ofv,
               .ferx_ic_str(x$aic), .ferx_ic_str(x$bic)))
-  saem_lines <- .ferx_saem_objective_lines(x)
+  saem_lines <- c(.ferx_saem_objective_lines(x), .ferx_imp_laplace_line(x))
   if (!is.null(saem_lines)) cat(paste0(saem_lines, "\n"), sep = "")
   prior_line <- .ferx_prior_ofv_line(x)
   if (!is.null(prior_line)) cat(prior_line, "\n", sep = "")

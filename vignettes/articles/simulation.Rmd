@@ -197,12 +197,19 @@ plot(cv)
 
 The study-level random effect (`ETA_E0`) and the study-by-visit placebo
 levels are shared by every arm of a study, so they cancel out of the
-contrast. Inflating the between-study variance a hundredfold widens the
-arm-level band about ninefold, and leaves the contrast band where it was:
+contrast. Refitting with the between-study variance fixed a hundredfold
+larger widens the arm-level band, and leaves the contrast band where it was:
 
-```{r contrast-vpc-cancel}
-wide <- mb_fit
-wide$omega <- mb_fit$omega * 100
+```{r contrast-vpc-cancel, message = FALSE, warning = FALSE}
+wide_model <- tempfile(fileext = ".ferx")
+stopifnot(file.copy(mb$model, wide_model))
+pars  <- ferx_model_get_section(wide_model, "parameters")
+sd_e0 <- sqrt(mb_fit$omega["ETA_E0", "ETA_E0"])
+pars  <- sub("omega ETA_E0 ~ [0-9.]+ \\(sd\\)",
+             sprintf("omega ETA_E0 ~ %.4f (sd) FIX", 10 * sd_e0), pars)
+ferx_model_set_section(wide_model, "parameters", pars)
+wide <- ferx_fit(wide_model, mb$data, verbose = FALSE)
+
 cv_wide <- ferx_contrast_vpc(wide, within = "ID", by = "DOSE", ref = 0,
                              n_sim = 500, seed = 1)
 summary((cv_wide$pairs$SIM_HI - cv_wide$pairs$SIM_LO) /

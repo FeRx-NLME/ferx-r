@@ -257,6 +257,14 @@ jobs:
           # once those are cleaned up.
           error-on: '"error"'
 
+      # vignettes/articles is .Rbuildignore'd, so the check above never runs it,
+      # and the website does not render it either. Its chunks run live fits so
+      # their output cannot drift (#374); knit every article against the copy
+      # the check just installed, failing on the first chunk error or on `#>`
+      # output pasted into an `eval = FALSE` chunk.
+      - name: Knit the vignette articles
+        run: Rscript tools/knit-articles.R check/ferx.Rcheck
+
   # A release source tarball must build with no network and a read-only
   # CARGO_HOME (#666): GxP validation rebuilds every package that way. Vendor
   # the crates exactly as a release does (tools/vendor-rust.sh), build the

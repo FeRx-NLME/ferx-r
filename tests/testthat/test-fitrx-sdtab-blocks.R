@@ -58,9 +58,10 @@ test_that("counts that do not add up fall back to the columns", {
   expect_blocks(blocks_fn(fit), 1:3, 4:6, 7:8)
 })
 
-test_that("the counts win when they and the columns disagree", {
+test_that("the counts win over a missing marker", {
   # A TTE row without a COXSNELL value: by the columns it would be a discrete
-  # row (no N_OBS), and a Gaussian row with no N_OBS a discrete one too.
+  # row (no N_OBS), and a Gaussian row with no N_OBS a discrete one too. A
+  # marker that is absent does not say the rows were re-sorted (#709).
   fit <- mixed_fit()
   fit$sdtab$COXSNELL[8] <- NA
   fit$sdtab$N_OBS[3] <- NA
@@ -69,6 +70,50 @@ test_that("the counts win when they and the columns disagree", {
   expect_identical(b$subject$tte, c(1L, 2L))
   fit$subject_summary <- NULL
   expect_blocks(blocks_fn(fit), 1:2, c(3:6, 8L), 7L)
+})
+
+test_that("a re-sorted sdtab falls back to the columns with a warning", {
+  # Sorted by subject: the row count still matches the counts, but N_OBS and
+  # COXSNELL now sit where the counts say they cannot (#709).
+  fit <- mixed_fit()
+  fit$sdtab <- fit$sdtab[order(fit$sdtab$ID), ]
+  rownames(fit$sdtab) <- NULL
+  # Subject 11: G G D T; subject 12: G D D T.
+  expect_warning(b <- blocks_fn(fit), class = "ferx_sdtab_order_warning")
+  expect_blocks(b, c(1, 2, 5), c(3, 6, 7), c(4, 8))
+  expect_null(b$subject)
+})
+
+test_that("each marker alone can rule the counts out", {
+  # N_OBS on a row the counts call discrete.
+  fit <- mixed_fit()
+  fit$sdtab$N_OBS[4] <- 2
+  expect_warning(b <- blocks_fn(fit), class = "ferx_sdtab_order_warning")
+  expect_null(b$subject)
+  # COXSNELL on a row the counts call Gaussian.
+  fit <- mixed_fit()
+  fit$sdtab$COXSNELL[1] <- 0.5
+  expect_warning(blocks_fn(fit), class = "ferx_sdtab_order_warning")
+  # ... but not when the table lacks the other TTE columns: then COXSNELL is
+  # not ferx-core's TTE marker.
+  fit$sdtab$PIT <- NULL
+  fit$subject_summary$n_obs_tte <- c(0L, 0L)
+  fit$sdtab <- fit$sdtab[1:6, ]
+  fit$sdtab$COXSNELL[2:6] <- NA
+  expect_no_warning(b <- blocks_fn(fit))
+  expect_blocks(b, 1:3, 4:6, integer())
+})
+
+test_that("a Gaussian-only sdtab re-sorted by TIME is caught by N_OBS", {
+  # No discrete or TTE rows to misplace, but each Gaussian row's N_OBS is its
+  # subject's count, so rows moved to another subject's place disagree.
+  fit <- mixed_fit(n_obs = c(3L, 1L), n_disc = c(0L, 0L), n_tte = c(0L, 0L))
+  expect_no_warning(b <- blocks_fn(fit))
+  expect_identical(b$subject$gaussian, c(1L, 1L, 1L, 2L))
+  fit$sdtab <- fit$sdtab[c(1, 4, 2, 3), ]
+  expect_warning(b <- blocks_fn(fit), class = "ferx_sdtab_order_warning")
+  expect_blocks(b, 1:4, integer(), integer())
+  expect_null(b$subject)
 })
 
 test_that("an old fit without n_obs_discrete / n_obs_tte uses n_obs alone", {
