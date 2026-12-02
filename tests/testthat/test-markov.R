@@ -118,6 +118,7 @@ test_that("a Markov fit prints its endpoints, not a placeholder PK model (#790)"
   expect_false(any(grepl("SIGMA", out, fixed = TRUE)))
   # Every record is scored: the header counts the 886 DTMM records.
   n_rec <- 886L
+  expect_identical(fit$n_obs, n_rec)
   expect_identical(fit$bic_inputs$n_obs, n_rec)
   expect_true(any(grepl(sprintf("Obs: %d", n_rec), out, fixed = TRUE)))
   expect_true(any(grepl(sprintf("Obs: %d", n_rec),
@@ -127,4 +128,29 @@ test_that("a Markov fit prints its endpoints, not a placeholder PK model (#790)"
   # (ferx-core #820, #3230); a refit cannot help, so the error does not ask for one.
   err <- expect_error(ferx_calc_npde(fit, nsim = 10L), "not available")
   expect_false(grepl("Refit", conditionMessage(err), fixed = TRUE))
+})
+
+test_that("the estimation log counts an endpoint-only model's records (#790)", {
+  # The engine writes its log to the process's stderr, out of reach of
+  # capture.output(), so the fit runs in a child whose stderr is a file. The
+  # child loads the build under test, as in test-glue-percent.R. The log said
+  # "0 observations" until ferx-core #3360 counted every scored record.
+  dev <- requireNamespace("pkgload", quietly = TRUE) &&
+    pkgload::is_dev_package("ferx")
+  log <- tempfile(fileext = ".log")
+  on.exit(unlink(log), add = TRUE)
+  callr::r(
+    function(dev, path, model, data) {
+      if (dev) pkgload::load_all(path, compile = FALSE, quiet = TRUE) else library(ferx)
+      invisible(ferx::ferx_fit(model, data, verbose = TRUE))
+    },
+    args = list(dev = dev, path = if (dev) pkgload::pkg_path() else NULL,
+                model = normalizePath(markov_fixture("dtmm_2state_at_nonmem.ferx")),
+                data = normalizePath(markov_fixture("dtmm_2state.csv"))),
+    stdout = log, stderr = "2>&1"
+  )
+  out <- readLines(log)
+  expect_true(any(grepl("886 observations", out, fixed = TRUE)),
+              info = paste(out, collapse = "\n"))
+  expect_false(any(grepl(" 0 observations", out, fixed = TRUE)))
 })

@@ -3507,7 +3507,7 @@ print.ferx_fit <- function(x, ...) {
   cat(sprintf(" Method: %s | Gradient: %s | Subjects: %s | Obs: %s\n",
               method_str, grad_str,
               format(x$n_subjects %||% NA),
-              format(.ferx_n_obs_scored(x) %||% NA)))
+              format(x$n_obs %||% NA)))
   # An `[odes]` model solved exactly rather than integrated (ferx-core #2021);
   # the same wording as the ferx CLI.
   if (isTRUE(x$ode_linear_exact)) {
@@ -4114,7 +4114,7 @@ print.ferx_fit <- function(x, ...) {
 #'   \code{gradient_used},
 #'   \code{converged}, \code{ofv}, \code{aic}, \code{bic}, \code{n_subjects},
 #'   \code{n_obs} (every observation record the engine scored, the count BIC
-#'   uses; unlike \code{fit$n_obs}, it includes non-Gaussian records),
+#'   uses, non-Gaussian records included),
 #'   \code{n_parameters}, \code{n_iterations}, \code{theta},
 #'   \code{se_theta}, \code{omega}, \code{se_omega}, \code{sigma},
 #'   \code{se_sigma}, \code{mixture_overrides}, \code{se_mixture_overrides},
@@ -4165,7 +4165,7 @@ summary.ferx_fit <- function(object, ...) {
     aic = x$aic,
     bic = x$bic,
     n_subjects = x$n_subjects,
-    n_obs = .ferx_n_obs_scored(x),
+    n_obs = x$n_obs,
     n_parameters = x$n_parameters,
     n_iterations = x$n_iterations,
     theta = x$theta,

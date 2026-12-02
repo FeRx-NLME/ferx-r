@@ -17,7 +17,7 @@ A \code{ferx_summary} list (invisibly). Fields include: \code{model_name},
 \code{gradient_used},
 \code{converged}, \code{ofv}, \code{aic}, \code{bic}, \code{n_subjects},
 \code{n_obs} (every observation record the engine scored, the count BIC
-uses; unlike \code{fit$n_obs}, it includes non-Gaussian records),
+uses, non-Gaussian records included),
 \code{n_parameters}, \code{n_iterations}, \code{theta},
 \code{se_theta}, \code{omega}, \code{se_omega}, \code{sigma},
 \code{se_sigma}, \code{mixture_overrides}, \code{se_mixture_overrides},
