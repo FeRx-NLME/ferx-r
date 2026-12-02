@@ -13,7 +13,7 @@ licenses/.
 ferx-core, ferx-tools and ferx-search are built from the ferx-core repository
 at the commit src/rust/Cargo.lock pins, which is their complete source:
 
-  https://github.com/FeRx-NLME/ferx-core/tree/8579f5757e63119597920a24db8c82015cee6ed9
+  https://github.com/FeRx-NLME/ferx-core/tree/805fae4b5287cee0f7eef3a55f358760a569182a
 
 Crates linked into the compiled package (name, version, declared license):
 
@@ -104,7 +104,7 @@ Crates linked into the compiled package (name, version, declared license):
   num-rational 0.4.2  MIT OR Apache-2.0
   num-traits 0.2.19  MIT OR Apache-2.0
   once_cell 1.21.4  MIT OR Apache-2.0
-  pin-project-lite 0.2.18  Apache-2.0 OR MIT
+  pin-project-lite 0.2.19  Apache-2.0 OR MIT
   ppv-lite86 0.2.21  MIT OR Apache-2.0
   r-efi 5.3.0  MIT OR Apache-2.0 OR LGPL-2.1-or-later
   r-efi 6.0.0  MIT OR Apache-2.0 OR LGPL-2.1-or-later
@@ -457,7 +457,7 @@ Per-crate notes and license texts
 * once_cell 1.21.4 (MIT OR Apache-2.0)
   https://github.com/matklad/once_cell
   texts: [a60eea817514], [23f18e03dc49]
-* pin-project-lite 0.2.18 (Apache-2.0 OR MIT)
+* pin-project-lite 0.2.19 (Apache-2.0 OR MIT)
   https://github.com/taiki-e/pin-project-lite
   texts: [0d542e0c8804], [23f18e03dc49]
 * ppv-lite86 0.2.21 (MIT OR Apache-2.0)
@@ -1009,7 +1009,7 @@ glam 0.33.12: LICENSE-MIT
 itoa 1.0.19: LICENSE-MIT
 linux-raw-sys 0.12.1: LICENSE-MIT
 once_cell 1.21.4: LICENSE-MIT
-pin-project-lite 0.2.18: LICENSE-MIT
+pin-project-lite 0.2.19: LICENSE-MIT
 rustc-hash 2.1.3: LICENSE-MIT
 rustix 1.1.6: LICENSE-MIT
 serde 1.0.229: LICENSE-MIT
@@ -6130,7 +6130,7 @@ Steven G. Johnson
 
 ==============================================================================
 [0d542e0c8804]
-pin-project-lite 0.2.18: LICENSE-APACHE
+pin-project-lite 0.2.19: LICENSE-APACHE
 ==============================================================================
 
                                  Apache License
