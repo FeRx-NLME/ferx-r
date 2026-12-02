@@ -606,3 +606,37 @@ test_that("ferx_model_inspect() does not warn on models it does parse", {
   on.exit(unlink(path2), add = TRUE)
   expect_silent(ferx:::.ferx_parse_structure(path2))
 })
+
+test_that("an endpoint-only model is labelled by its endpoints, with no residual (#790)", {
+  # These models have no [structural_model]; the engine stores a placeholder
+  # `one_cpt_iv` there, which used to print as "1-cpt IV" with a residual of
+  # "per-CMT ()". ferx-core's has_structural_model() (#3342) tells them apart.
+  structure_of <- function(path) ferx:::ferx_rust_model_structure(normalizePath(path))
+  cases <- c(
+    binary_logistic = "none (binary_model)",
+    count_poisson = "none (count_model poisson)",
+    count_negbin = "none (count_model negbin)",
+    tte_weibull = "none (event_model tte)",
+    rtte_exponential = "none (event_model rtte)"
+  )
+  for (nm in names(cases)) {
+    s <- structure_of(ferx_example(nm)$model)
+    expect_identical(s$model_type, cases[[nm]], label = nm)
+    expect_false("residual" %in% names(s), label = nm)
+  }
+  markov <- function(f) test_path("fixtures", "markov", f)
+  expect_identical(structure_of(markov("ctmm_2state.ferx"))$model_type,
+                   "none (markov_model ctmm)")
+  expect_identical(structure_of(markov("dtmm_2state_at_nonmem.ferx"))$model_type,
+                   "none (markov_model dtmm)")
+
+  # A TTE whose hazard reads a declared PK model keeps its structural label.
+  s <- structure_of(ferx_example("pktte_joint")$model)
+  expect_identical(s$model_type, "ODE")
+  expect_false(is.null(s$residual))
+
+  out <- capture.output(res <- ferx_model_inspect(ferx_example("binary_logistic")$model))
+  expect_false("residual" %in% names(res))
+  expect_true(any(grepl("Structural:  none (binary_model)", out, fixed = TRUE)))
+  expect_false(any(grepl("Residual:", out, fixed = TRUE)))
+})

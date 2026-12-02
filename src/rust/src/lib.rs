@@ -7083,6 +7083,8 @@ fn default_fit_result(
         restored_from_checkpoint: false,
         // ferx-core #2695: bundle slots no skeleton step reads.
         cov_fixed: Vec::new(),
+        // ferx-core #1863: None reads as "unknown", which no skeleton step needs.
+        sir_resamples_columns: None,
         interface_extras: None,
         trace_csv: None,
         // ferx-core #1082 PR4: per-level kappa output. Only the console, sdtab
@@ -8238,20 +8240,24 @@ fn sim_parameters_to_df(table: &ferx_core::SimulatedParameters, model: &Compiled
     df
 }
 
-// -- Helper: short label for the structural model. Compartment-free and ODE
-//    models report their own form regardless of the placeholder `pk_model`
-//    value the parser stores for them, so those predicates are checked first.
+// -- Helper: short label for the structural model. A model with no structural
+//    model (ferx-core #3342), compartment-free and ODE models report their own
+//    form regardless of the placeholder `pk_model` value the parser stores for
+//    them, so those predicates are checked first.
 //    The PK match is
 //    exhaustive over `PkModel`, so this never needs to fall back to NULL on
 //    the R side; the corresponding R doc still allows `NULL` because the
 //    pre-fit regex parser in `.ferx_model_type()` can fail to recognise the
 //    structural form. --
-fn pk_model_type_label(model: &CompiledModel) -> &'static str {
+fn pk_model_type_label(model: &CompiledModel) -> String {
+    if !model.has_structural_model() {
+        return format!("none ({})", endpoint_labels(model).join(", "));
+    }
     if model.is_algebraic() {
-        return "compartment-free";
+        return "compartment-free".to_string();
     }
     if model.is_ode_based() {
-        return "ODE";
+        return "ODE".to_string();
     }
     // ferx-core #176 collapsed the split `*_iv_bolus` / `*_infusion`
     // variants into a single `*_iv` per compartment count — the bolus
@@ -8270,6 +8276,40 @@ fn pk_model_type_label(model: &CompiledModel) -> &'static str {
         PkModel::OneCptIg => "1-cpt IG",
         PkModel::TwoCptIg => "2-cpt IG",
     }
+    .to_string()
+}
+
+/// One label per distinct endpoint kind, in CMT order: the model block that
+/// declares it and, where the block has several kinds, which one (#790). An
+/// endpoint-only model is labelled by these instead of its placeholder `pk_model`.
+#[cfg(feature = "survival")]
+fn endpoint_labels(model: &CompiledModel) -> Vec<&'static str> {
+    use ferx_core::types::{CountFamily, EndpointLikelihood as E, TteRecurrence};
+    let mut out: Vec<&'static str> = Vec::new();
+    for e in model.endpoints.values() {
+        let label = match e {
+            E::Gaussian(_) => "error_model",
+            E::Tte { recurrence: TteRecurrence::Repeated { .. }, .. } => "event_model rtte",
+            E::Tte { .. } => "event_model tte",
+            E::Binary { .. } => "binary_model",
+            E::Count { family: CountFamily::Poisson, .. } => "count_model poisson",
+            E::Count { family: CountFamily::NegBin, .. } => "count_model negbin",
+            #[cfg(feature = "markov")]
+            E::Ctmm { .. } => "markov_model ctmm",
+            #[cfg(feature = "markov")]
+            E::Dtmm { .. } => "markov_model dtmm",
+        };
+        if !out.contains(&label) {
+            out.push(label);
+        }
+    }
+    out
+}
+
+/// Without `survival` no endpoint-only model parses, so there is nothing to name.
+#[cfg(not(feature = "survival"))]
+fn endpoint_labels(_model: &CompiledModel) -> Vec<&'static str> {
+    Vec::new()
 }
 
 /// One endpoint's residual-error label. Under log-transform-both-sides the error
@@ -8374,15 +8414,18 @@ fn model_structure_list(model: &CompiledModel) -> Robj {
     } else {
         Vec::new()
     };
-    list!(
-        theta_names = model.theta_names.clone(),
-        model_type = pk_model_type_label(model).to_string(),
-        iiv = model.eta_names.clone(),
-        iov = model.kappa_names.clone(),
-        iov_weights = iov_weights,
-        residual = residual_label(model)
-    )
-    .into()
+    let mut pairs: Vec<(&str, Robj)> = vec![
+        ("theta_names", model.theta_names.clone().into()),
+        ("model_type", pk_model_type_label(model).into()),
+        ("iiv", model.eta_names.clone().into()),
+        ("iov", model.kappa_names.clone().into()),
+        ("iov_weights", iov_weights.into()),
+    ];
+    // An endpoint-only model has no residual error, so no `residual` field (#790).
+    if model.has_structural_model() {
+        pairs.push(("residual", residual_label(model).into()));
+    }
+    List::from_pairs(pairs).into()
 }
 
 // -- Helper: convert FitResult + Population to R named list --

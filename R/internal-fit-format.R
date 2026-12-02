@@ -338,7 +338,8 @@
   iov_lbl
 }
 
-# Print the four structural detail lines (Structural / IIV / IOV / Residual).
+# Print the structural detail lines (Structural / IIV / IOV / Residual). An
+# endpoint-only model has no residual error, so no Residual line (#790).
 # The caller is responsible for any preceding header line.
 .ferx_print_structure <- function(ms, profiled_blocks = character()) {
   cat(sprintf("  Structural:  %s\n", .ferx_format_structural(ms, profiled_blocks)))
@@ -347,7 +348,7 @@
   iov_lbl <- .ferx_iov_labels(ms)
   cat(sprintf("  IOV:         %s\n",
     if (length(iov_lbl) > 0L) paste(iov_lbl, collapse = ", ") else "none"))
-  cat(sprintf("  Residual:    %s\n", ms$residual))
+  if (!is.null(ms$residual)) cat(sprintf("  Residual:    %s\n", ms$residual))
   invisible(NULL)
 }
 

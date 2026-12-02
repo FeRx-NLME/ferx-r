@@ -508,7 +508,7 @@ dependencies = [
 [[package]]
 name = "ferx-core"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#45e690406f9bbe80b2cb551b0b3192fb555edf13"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#8579f5757e63119597920a24db8c82015cee6ed9"
 dependencies = [
  "argmin",
  "argmin-math",
@@ -536,7 +536,7 @@ dependencies = [
 [[package]]
 name = "ferx-search"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#45e690406f9bbe80b2cb551b0b3192fb555edf13"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#8579f5757e63119597920a24db8c82015cee6ed9"
 dependencies = [
  "csv",
  "ferx-core",
@@ -552,7 +552,7 @@ dependencies = [
 [[package]]
 name = "ferx-tools"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#45e690406f9bbe80b2cb551b0b3192fb555edf13"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#8579f5757e63119597920a24db8c82015cee6ed9"
 dependencies = [
  "csv",
  "ferx-core",

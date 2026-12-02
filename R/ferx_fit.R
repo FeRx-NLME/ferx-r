@@ -1902,14 +1902,17 @@
 #'     from the parsed \code{CompiledModel} so it reflects exactly what
 #'     ferx-core ran. Fields: \code{theta_names} (character vector of
 #'     population parameter names), \code{model_type} (short label such as
-#'     \code{"1-cpt oral"}, \code{"ODE"}, or \code{"compartment-free"}, or
+#'     \code{"1-cpt oral"}, \code{"ODE"}, or \code{"compartment-free"};
+#'     \code{"none (<endpoints>)"}, e.g. \code{"none (binary_model)"}, for an
+#'     endpoint-only model with no structural model; or
 #'     \code{NULL} when the structural form is not one of the known
 #'     analytical PK families), \code{iiv}
 #'     (eta names, from the \code{omega} and \code{block_omega} declarations
 #'     alike), \code{iov} (kappa names, likewise), \code{iov_weights}
 #'     (sample-size weight expressions, one entry per name in \code{iov} and
 #'     present only when some kappa declares
-#'     \code{weight = }), \code{residual} (error type string). Use
+#'     \code{weight = }), \code{residual} (error type string; absent for an
+#'     endpoint-only model, which has no residual error). Use
 #'     \code{\link{ferx_model_inspect}} to view this before or after
 #'     fitting.}
 #'   \item{shrinkage_kappa}{Named numeric vector of pooled shrinkage values for
@@ -3882,8 +3885,11 @@ print.ferx_fit <- function(x, ...) {
 
   # SIGMA - sigma is on the SD scale (see ferx-core `docs/src/model-file/error-model.md`);
   # each row, CV% included, is ferx-core's (.ferx_sigma_row()).
-  cat("\n", .ferx_style("SIGMA  (residual error)", "bold"), "\n", sep = "")
-  cat(strrep("-", 60), "\n", sep = "")
+  # An endpoint-only model has no residual error, so no section (#790).
+  if (length(x$sigma) > 0L) {
+    cat("\n", .ferx_style("SIGMA  (residual error)", "bold"), "\n", sep = "")
+    cat(strrep("-", 60), "\n", sep = "")
+  }
   for (i in seq_along(x$sigma)) {
     nm  <- if (length(x$sigma_names) >= i && nzchar(x$sigma_names[i])) {
       x$sigma_names[i]
@@ -4157,7 +4163,9 @@ print.ferx_fit <- function(x, ...) {
 #'   \code{data_name}, \code{method}, \code{method_chain}, \code{gradient},
 #'   \code{gradient_used},
 #'   \code{converged}, \code{ofv}, \code{aic}, \code{bic}, \code{n_subjects},
-#'   \code{n_obs}, \code{n_parameters}, \code{n_iterations}, \code{theta},
+#'   \code{n_obs} (every observation record the engine scored, the count BIC
+#'   uses, non-Gaussian records included),
+#'   \code{n_parameters}, \code{n_iterations}, \code{theta},
 #'   \code{se_theta}, \code{omega}, \code{se_omega}, \code{sigma},
 #'   \code{se_sigma}, \code{mixture_overrides}, \code{se_mixture_overrides},
 #'   \code{shrinkage_eta}, \code{shrinkage_eps},
@@ -4329,9 +4337,10 @@ print.ferx_summary <- function(x, ...) {
     # is annotated here exactly as print.ferx_fit() annotates it.
     iov_lbl <- .ferx_iov_labels(ms)
     iov_str <- if (length(iov_lbl) > 0L) paste(iov_lbl, collapse = ", ") else "none"
-    cat(sprintf("\nStructure: %s  |  IIV: %s  |  IOV: %s  |  Residual: %s\n",
+    res_str <- if (is.null(ms$residual)) "" else paste0("  |  Residual: ", ms$residual)
+    cat(sprintf("\nStructure: %s  |  IIV: %s  |  IOV: %s%s\n",
                 .ferx_format_structural(ms, x$profiled_blocks), iiv_str, iov_str,
-                ms$residual))
+                res_str))
   }
 
   cat(sprintf("\n%s: %.4f  AIC: %s  BIC: %s\n", .ferx_ofv_label(x), x$ofv,

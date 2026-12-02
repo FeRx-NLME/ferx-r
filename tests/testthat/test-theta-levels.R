@@ -1783,11 +1783,10 @@ test_that("T17j: a bundle whose model this engine rejects loads, warns and refus
 
 # --- T17: each level's se and SIR interval (#528, ferx-core #1890) ------------
 
-# core's `percentile_ci`: the floor(2.5%) and ceil(97.5%) order statistics.
+# core's `percentile_ci`: Hyndman-Fan type 7, R's default (ferx-core #1864;
+# the floor(2.5%) and ceil(97.5%) order statistics before).
 tl_percentile_ci <- function(v) {
-  s <- sort(v)
-  n <- length(s)
-  c(s[min(floor(n * 0.025), n - 1) + 1], s[min(ceiling(n * 0.975), n - 1) + 1])
+  unname(stats::quantile(v, c(0.025, 0.975), type = 7))
 }
 
 # The bundled mbma_placebo fit with its covariance step and kept SIR draws.

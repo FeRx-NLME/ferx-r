@@ -1950,14 +1950,17 @@ named by \code{kappa_names} - the diagonal only, for a
 from the parsed \code{CompiledModel} so it reflects exactly what
 ferx-core ran. Fields: \code{theta_names} (character vector of
 population parameter names), \code{model_type} (short label such as
-\code{"1-cpt oral"}, \code{"ODE"}, or \code{"compartment-free"}, or
+\code{"1-cpt oral"}, \code{"ODE"}, or \code{"compartment-free"};
+\code{"none (<endpoints>)"}, e.g. \code{"none (binary_model)"}, for an
+endpoint-only model with no structural model; or
 \code{NULL} when the structural form is not one of the known
 analytical PK families), \code{iiv}
 (eta names, from the \code{omega} and \code{block_omega} declarations
 alike), \code{iov} (kappa names, likewise), \code{iov_weights}
 (sample-size weight expressions, one entry per name in \code{iov} and
 present only when some kappa declares
-\code{weight = }), \code{residual} (error type string). Use
+\code{weight = }), \code{residual} (error type string; absent for an
+endpoint-only model, which has no residual error). Use
 \code{\link{ferx_model_inspect}} to view this before or after
 fitting.}
 \item{shrinkage_kappa}{Named numeric vector of pooled shrinkage values for

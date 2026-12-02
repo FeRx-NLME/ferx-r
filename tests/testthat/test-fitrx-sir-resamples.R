@@ -112,6 +112,9 @@ sir_res_reshaped <- function(fit, n, d) {
   rows <- matrix(draws, nrow = n, byrow = TRUE)
   fitrx_edit_fit(fit, function(w) {
     w$sir$resamples_packed <- lapply(seq_len(n), function(i) as.list(rows[i, ]))
+    # The column descriptions (ferx-core #1863) fit the real width; the load
+    # refuses rows of another width, so the reshaped pool goes without them.
+    w$sir$resamples_columns <- NULL
     w
   })
 }
