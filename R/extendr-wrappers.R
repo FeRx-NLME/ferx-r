@@ -111,8 +111,8 @@ ferx_rust_vpc_cif_from_fit <- function(model_path, data_path, theta, omega_flat,
 
 #' @title Internal Rust backend binding
 #' @keywords internal
-ferx_rust_npde_from_fit <- function(model_path, data_path, theta, omega_flat, omega_dim, sigma, omega_iov_flat, omega_iov_dim, residual_rho, residual_rho_pairs, mixture_overrides, packed_estimate, fit_bindings, fit_reading, iov_occasion, nsim, seed) {
-  .Call("wrap__ferx_rust_npde_from_fit", model_path, data_path, theta, omega_flat, as.integer(omega_dim), sigma, omega_iov_flat, as.integer(omega_iov_dim), residual_rho, as.integer(residual_rho_pairs), mixture_overrides, packed_estimate, fit_bindings, fit_reading, iov_occasion, as.integer(nsim), as.integer(seed))
+ferx_rust_npde_from_fit <- function(model_path, data_path, theta, omega_flat, omega_dim, sigma, omega_iov_flat, omega_iov_dim, residual_rho, residual_rho_pairs, mixture_overrides, packed_estimate, fit_bindings, fit_reading, iov_occasion, nsim, seed, match_method) {
+  .Call("wrap__ferx_rust_npde_from_fit", model_path, data_path, theta, omega_flat, as.integer(omega_dim), sigma, omega_iov_flat, as.integer(omega_iov_dim), residual_rho, as.integer(residual_rho_pairs), mixture_overrides, packed_estimate, fit_bindings, fit_reading, iov_occasion, as.integer(nsim), as.integer(seed), match_method)
 }
 
 #' @title Internal Rust backend binding

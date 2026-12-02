@@ -4075,6 +4075,10 @@ fn vpc_cif_to_list(vpc: &ferx_core::CifVpc) -> Robj {
 ///   kappa reference draw needs (ferx-core #1980).
 /// @param nsim Number of Monte-Carlo replicates per subject
 /// @param seed RNG seed; pass -1 for the engine default
+/// @param match_method Propensity-score matching of the reference distribution's
+///   etas to the subjects' posthoc etas (ferx-core #3388): "none" (off),
+///   "optimal", "nearest" or "rank", as for `ferx_rust_simulate`. Applies to the
+///   Gaussian NPDE/NPD/EPRED/PWRES, not the time-to-event NPDE.
 /// @return Data frame with ID, TIME, NPDE, NPD, EPRED, EWRES, PWRES columns, and an
 ///   `npde_notes` character attribute (the fingerprint check's notes)
 /// @export
@@ -4098,11 +4102,13 @@ fn ferx_rust_npde_from_fit(
     iov_occasion: &str,
     nsim: i32,
     seed: i32,
+    match_method: &str,
 ) -> Robj {
     entry(move || {
         if nsim <= 0 {
             return Err("npde error: nsim must be a positive integer".to_string());
         }
+        let match_method = parse_match_method(match_method)?;
         let iov_rule = iov_occasion_from_r("ferx_calc_npde", iov_occasion)?;
 
         let mut parsed = match ferx_core::parse_full_model_file(Path::new(model_path)) {
@@ -4169,6 +4175,7 @@ fn ferx_rust_npde_from_fit(
             // `time(...)` rule labels the occasions the kappa draw needs, as
             // `fit()` does on its own copy (ferx-core #1980).
             Some(iov_rule.as_ref().unwrap_or(&parsed.fit_options.iov_occasion)),
+            match_method,
         )
         // A categorical covariate value outside the model's levels is refused
         // (`E_COV_LEVEL_UNKNOWN`'s message, ferx-core #1740) rather than scored as
@@ -7302,6 +7309,7 @@ fn default_fit_result(
         sir_seed: None,
         imp_seed: None,
         npde_seed: None,
+        npde_match: None,
         bloq_method: "drop".to_string(),
         outer_maxiter: 0,
         outer_gtol: 0.0,

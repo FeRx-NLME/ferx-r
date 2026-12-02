@@ -456,6 +456,12 @@ to add them post hoc.}
 \item{\code{npde_seed}}{RNG seed for the NPDE/NPD simulation. Unset, a
 built-in default is used, so the diagnostic is reproducible either way;
 the seed actually used is reported on the fit.}
+\item{\code{npde_match}}{Propensity-score matching of the NPDE/NPD
+reference distribution: \code{"optimal"}, \code{"nearest"} or
+\code{"rank"} (unset: none). As \code{match} in
+\code{\link{ferx_calc_npde}} and \code{\link{ferx_simulate}}: for
+adaptively-dosed (TDM) data, whose design depends on the subjects'
+etas. Needs \code{npde_nsim > 0}.}
 \item{\code{max_unconverged_frac}}{(default \code{0.1}) Fraction of
 subjects whose inner EBE solve may fail to converge before the outer
 optimizer rejects the parameter step it is trying (the objective is
