@@ -515,7 +515,7 @@ test_that("include_data = TRUE bundles the input CSV", {
   expect_true(!is.na(loaded$data_path))
   expect_true(file.exists(loaded$data_path))
 })
-test_that("manifest reports format_version 2", {
+test_that("manifest reports format_version 3", {
   skip_on_cran()
   fit <- warfarin_fit()
   path <- tempfile(fileext = ".fitrx")
@@ -528,7 +528,8 @@ test_that("manifest reports format_version 2", {
   utils::unzip(path, exdir = staging)
   manifest <- jsonlite::read_json(file.path(staging, "manifest.json"),
                                   simplifyVector = TRUE)
-  expect_equal(manifest$format_version, "2")
+  # "3" since ferx-core #3369 (the covtab's USED column).
+  expect_equal(manifest$format_version, "3")
   expect_true("fit.json" %in% manifest$entries)
 })
 test_that("ferx_save_fit rejects non-ferx_fit inputs", {

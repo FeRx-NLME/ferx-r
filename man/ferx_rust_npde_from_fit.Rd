@@ -21,7 +21,8 @@ ferx_rust_npde_from_fit(
   fit_reading,
   iov_occasion,
   nsim,
-  seed
+  seed,
+  match_method
 )
 }
 \description{

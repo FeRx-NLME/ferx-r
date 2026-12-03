@@ -53,7 +53,7 @@
 #' subject leaves nothing to decorrelate, so \code{NPDE} and \code{NPD} hold
 #' the same number. The engine is called as a fit with
 #' \code{settings = list(npde_nsim = nsim, npde_seed = seed)} calls it, so the
-#' scores equal that fit's.
+#' scores equal that fit's. \code{match} does not apply to these records.
 #'
 #' Repeated events, competing risks, left truncation and interval-censored
 #' records are not scored: their rows stay \code{NA}, the Gaussian rows are
@@ -72,6 +72,20 @@
 #'   \code{fit$model_path}.
 #' @param data Path to the NONMEM-format CSV, or a data.frame (see
 #'   \code{\link{ferx_fit}}). Defaults to the fit's own data.
+#' @param match Propensity-score matching of the reference distribution
+#'   (default \code{FALSE}): the same values as \code{\link{ferx_simulate}}'s
+#'   \code{match} (\code{FALSE} / \code{"none"}, \code{TRUE} /
+#'   \code{"optimal"}, \code{"nearest"}, \code{"rank"}). Each replicate's
+#'   drawn etas are reassigned to subjects by matching against the subjects'
+#'   posthoc etas at the fitted parameters, so the reference keeps the
+#'   association between design and eta that adaptive dosing (TDM) puts in
+#'   real-world data; without it, NPDE/NPD on such data show spurious
+#'   misspecification. See the matching notes under \code{\link{ferx_simulate}}'s
+#'   \code{match}. It applies to \code{NPDE}, \code{NPD}, \code{EPRED} and
+#'   \code{PWRES}, not to the time-to-event NPDE. A \code{[mixture]} model, or
+#'   a subject without observations, is refused with code
+#'   \code{E_PROPENSITY_INPUT}. The fit-time equivalent is
+#'   \code{settings = list(npde_match = ...)} in \code{\link{ferx_fit}}.
 #'
 #' @return A new fit with new bytes, the input \code{fit} being left as it was,
 #'   with \code{NPDE}, \code{NPD}, \code{EPRED}, \code{EWRES} and \code{PWRES}
@@ -107,7 +121,8 @@
 #'
 #' @family simulation
 #' @export
-ferx_calc_npde <- function(fit, nsim = 1000L, seed = NULL, model = NULL, data = NULL) {
+ferx_calc_npde <- function(fit, nsim = 1000L, seed = NULL, model = NULL, data = NULL,
+                           match = FALSE) {
   # Reject a non-fit before asking it for bytes.
   validate_fit_for_params(fit)
   .ferx_fit_bundle(fit, "ferx_calc_npde")
@@ -126,6 +141,7 @@ ferx_calc_npde <- function(fit, nsim = 1000L, seed = NULL, model = NULL, data = 
   if (!is.null(seed) && seed_int < 0L) {
     stop("`seed` must be a non-negative integer (or NULL for the engine default).")
   }
+  match_method <- normalize_match_method(match)
 
   # Everything below reads the fit as its bytes say it is, not the caller's list:
   # diagnostics computed at an edited theta would land on a fit that does not have it.
@@ -188,7 +204,8 @@ ferx_calc_npde <- function(fit, nsim = 1000L, seed = NULL, model = NULL, data = 
       # occasion labels the kappa reference draw needs (ferx-core #1980).
       iov_occasion = as.character(fit$iov_occasion %||% ""),
       nsim       = nsim,
-      seed       = seed_int
+      seed       = seed_int,
+      match_method = match_method
     ),
     model, data
   )

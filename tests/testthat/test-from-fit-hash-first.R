@@ -156,7 +156,9 @@ test_that("a fit with no model_hash is not checked: the from-fit prologue still 
       msg <- hf_msg(suppressWarnings(hf_calls[[entry]](fit)))
       expect_match(msg, hf_edits[[edit]]$no_hash, fixed = TRUE, info = info)
       if (edit == "unparsable") {
-        expect_match(msg, paste0("^", entry, ": Unknown block"), info = info)
+        # The parser names the file it read (ferx-core #1807).
+        expect_match(msg, paste0("^", entry, ": error parsing the model file .*: Unknown block"),
+                     info = info)
       }
       expect_no_match(msg, "hash mismatch", fixed = TRUE, info = info)
     }

@@ -169,8 +169,9 @@ test_that("a bundle of the old format fails with a version error (#711)", {
   dir.create(staging)
   utils::unzip(path, exdir = staging)
   manifest <- file.path(staging, "manifest.json")
-  writeLines(sub('"format_version": "2"', '"format_version": "1"', readLines(manifest)),
-             manifest)
+  lines <- readLines(manifest)
+  expect_true(any(grepl('"format_version": "3"', lines, fixed = TRUE)))
+  writeLines(sub('"format_version": "3"', '"format_version": "1"', lines), manifest)
   old <- tempfile(fileext = ".fitrx")
   utils::zip(old, list.files(staging, full.names = TRUE), flags = "-j -q")
   expect_error(ferx_load_fit(old), "format_version")

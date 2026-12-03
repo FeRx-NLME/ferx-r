@@ -535,3 +535,62 @@ test_that("TTE NPDE lands after the binary rows, in the sdtab and in predictions
   expect_equal(tte$NPDE, sd$NPDE[b$tte], tolerance = 1e-12)
   expect_identical(ferx_load_fit(path)$sdtab$NPDE, sd$NPDE)
 })
+
+# --- propensity-score matching of the reference (#820, ferx-core #3388) ------
+
+test_that("ferx_calc_npde validates `match` as ferx_simulate does (#820)", {
+  expect_error(ferx_calc_npde(.stub_fit(), match = "greedy"), "`match` must be")
+  expect_error(ferx_calc_npde(.stub_fit(), match = c(TRUE, FALSE)), "`match` must be")
+  expect_error(ferx_calc_npde(.stub_fit(), match = NA), "`match` must be")
+})
+
+test_that("ferx_calc_npde(match = FALSE) is the unmatched reference (#820)", {
+  ex <- ferx_example("warfarin")
+  base <- ferx_calc_npde(warfarin_fit(), nsim = 200L, seed = 3L,
+                         model = ex$model, data = ex$data)
+  off <- ferx_calc_npde(warfarin_fit(), nsim = 200L, seed = 3L,
+                        model = ex$model, data = ex$data, match = FALSE)
+  none <- ferx_calc_npde(warfarin_fit(), nsim = 200L, seed = 3L,
+                         model = ex$model, data = ex$data, match = "none")
+  for (col in c("NPDE", "NPD", "EPRED", "PWRES")) {
+    expect_identical(off$sdtab[[col]], base$sdtab[[col]])
+    expect_identical(none$sdtab[[col]], base$sdtab[[col]])
+  }
+})
+
+test_that("ferx_calc_npde(match =) reproduces a fit-time npde_match run (#820)", {
+  ex <- ferx_example("warfarin")
+  fit <- suppressWarnings(
+    ferx_fit(ex$model, ex$data, method = "focei", verbose = FALSE,
+             covariance = FALSE,
+             settings = list(maxiter = 30L, npde_nsim = 200L, npde_seed = 7L,
+                             npde_match = "optimal"))
+  )
+  matched <- ferx_calc_npde(fit, nsim = 200L, seed = 7L, match = "optimal")
+  # TRUE is "optimal", as in ferx_simulate().
+  expect_identical(ferx_calc_npde(fit, nsim = 200L, seed = 7L, match = TRUE)$sdtab$NPDE,
+                   matched$sdtab$NPDE)
+  expect_equal(matched$sdtab$NPDE, fit$sdtab$NPDE)
+  expect_equal(matched$sdtab$EPRED, fit$sdtab$EPRED)
+  expect_true(all(is.finite(matched$sdtab$NPD)))
+  # Matching changes which drawn eta each subject gets, so the scores move.
+  unmatched <- ferx_calc_npde(fit, nsim = 200L, seed = 7L)
+  expect_false(isTRUE(all.equal(unmatched$sdtab$NPD, matched$sdtab$NPD)))
+  for (method in c("nearest", "rank")) {
+    out <- ferx_calc_npde(fit, nsim = 200L, seed = 7L, match = method)
+    expect_true(all(is.finite(out$sdtab$NPD)), label = method)
+  }
+})
+
+test_that("ferx_calc_npde(match =) on a [mixture] fit is a classed engine refusal (#820)", {
+  mod <- test_path("fixtures", "mixture_override.ferx")
+  dat <- test_path("fixtures", "mixture_iv.csv")
+  e <- tryCatch(
+    muffle_mixl_lint(ferx_calc_npde(mixture_override_fit(), nsim = 50L, seed = 1L,
+                                    model = mod, data = dat, match = TRUE)),
+    error = function(e) e
+  )
+  expect_s3_class(e, "ferx_engine_error")
+  expect_identical(e$code, "E_PROPENSITY_INPUT")
+  expect_match(conditionMessage(e), "npde error: ", fixed = TRUE)
+})
