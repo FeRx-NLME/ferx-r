@@ -1033,6 +1033,10 @@ test_that("R8c: a fit that lost one block's rows names the missing block", {
 # Load a bundle whose level layout the engine cannot make (#531): exactly one
 # load warning, classed and matching `pattern`, the fit without a layout and
 # carrying why. Returns the loaded fit.
+tl_model_path_free <- function(msg) {
+  gsub("the model file [^ ]+\\.ferx: ", "the model file <model>: ", msg)
+}
+
 tl_load_unavailable <- function(path, pattern) {
   w <- list()
   fit <- withCallingHandlers(ferx_load_fit(path), warning = function(cnd) {
@@ -1768,7 +1772,10 @@ test_that("T17j: a bundle whose model this engine rejects loads, warns and refus
     expect_identical(e$code, "E_UNKNOWN_BLOCK", info = who)
     msg <- conditionMessage(e)
     expect_match(msg, "this fit has no theta level layout", fixed = TRUE, info = who)
-    expect_match(msg, why$message, fixed = TRUE, info = who)
+    # The engine names the model file it parsed (ferx-core #1807): a step that
+    # unpacks the bundle again parses a fresh temporary copy of it.
+    expect_match(tl_model_path_free(msg), tl_model_path_free(why$message),
+                 fixed = TRUE, info = who)
     expect_no_match(msg, "before ferx recorded the bindings", fixed = TRUE, info = who)
   }
 

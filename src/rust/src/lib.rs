@@ -7345,9 +7345,9 @@ fn default_fit_result(
 /// * a `[mixture]` fit's per-class `omega(k)` / `sigma(k)` overrides take
 ///   their fitted values (`seed_mixture_overrides`), which `SeedInits` does
 ///   not read;
-/// * a comment at the end of a declaration `SeedInits` rewrote is put back
-///   (`restore_trailing_comments`): the engine writes such a line afresh from
-///   its comment-stripped code.
+/// * a comment on a continuation line of a declaration `SeedInits` rewrote
+///   is put back (`restore_trailing_comments`): the engine rewrites the
+///   declaration onto its first line, keeping only that line's comment.
 ///
 /// `SeedInits` reads only the estimates and their names, so the `FitResult`
 /// is the uncertainty path's skeleton with the fit's own names laid over the
@@ -7912,7 +7912,8 @@ fn seed_mixture_overrides(model_text: &str, overrides: &[f64], notes: &mut Vec<S
 }
 
 /// Put back the trailing comments `SeedInits` drops. It rewrites a
-/// declaration's first line from its comment-stripped code and deletes the
+/// declaration's first line, keeping that line's own comment (ferx-core
+/// #3229; before it, from the comment-stripped code), and deletes the
 /// declaration's continuation lines, changing nothing else, so `rendered` is
 /// `source` with some lines replaced in place and some removed after them.
 /// Walking the two together, a source line that differs from the rendered one
@@ -7933,6 +7934,7 @@ fn restore_trailing_comments(source: &str, rendered: &str) -> String {
             continue;
         }
         let mut comments: Vec<(&str, &str)> = trailing_comment(src[i]).into_iter().collect();
+        let first_has_comment = !comments.is_empty();
         i += 1;
         // A continuation line is one `rendered` no longer has: neither the
         // next rendered line nor the declaration it was rewritten from.
@@ -7950,11 +7952,12 @@ fn restore_trailing_comments(source: &str, rendered: &str) -> String {
         }
         let (body, term) = split_terminator(out[j]);
         result.push_str(body);
-        if split_comment(body).is_none() {
-            for (n, (gap, comment)) in comments.iter().enumerate() {
-                result.push_str(if n == 0 && !gap.is_empty() { gap } else { "  " });
-                result.push_str(comment);
-            }
+        // Since ferx-core #3229 the rewritten line keeps its own comment, the
+        // first line's: then only the continuation lines' are put back.
+        let kept = usize::from(split_comment(body).is_some() && first_has_comment);
+        for (n, (gap, comment)) in comments.iter().enumerate().skip(kept) {
+            result.push_str(if n == 0 && !gap.is_empty() { gap } else { "  " });
+            result.push_str(comment);
         }
         result.push_str(term);
         j += 1;
