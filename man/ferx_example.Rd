@@ -374,7 +374,9 @@ estimates, among them the naproxen effect on Emax (0.79).
 \strong{The data are licensed CC BY-NC 4.0, not MIT}: ferx ships them
 by the authors' written permission, and no commercial use of the data
 is granted. See \code{system.file("COPYRIGHTS", package = "ferx")} and
-\code{mbma_naproxen/README.md} in the examples folder.}
+\code{mbma_naproxen/README.md} in the examples folder. The Docker
+images leave this example out, since the permission covers the R
+package only; install ferx from GitHub to use it.}
 \item{mbma_placebo}{Compartment-free model-based meta-analysis (MBMA) of
 arm-level summary data: 6 synthetic studies with a placebo arm and 2-3
 dose arms each, observed at 4 visits. A study-by-visit placebo level
