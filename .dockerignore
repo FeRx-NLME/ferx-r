@@ -31,6 +31,16 @@ src/*.so
 src/*.dll
 inst/doc/
 
+# Third-party data the images must not carry (#831): the mbma_naproxen
+# example's dataset is CC BY-NC 4.0, and its authors' permission covers the
+# ferx R package, not container images. The whole example stays out (data,
+# model, script, provenance note), so ferx_example() in an image does not list
+# it rather than pointing at a missing file. docker.yml checks the images.
+inst/examples/data/mbma_naproxen.csv
+inst/examples/models/mbma_naproxen.ferx
+inst/examples/ex_mbma_naproxen.R
+inst/examples/mbma_naproxen/
+
 # Never, anywhere below an allowed directory (belt and braces for files the
 # allowlist above would otherwise let through).
 **/.Renviron
