@@ -316,3 +316,60 @@ test_that("nested_levels with a [covariates] block does not call its level colum
   expect_lt(abs(fit$ofv - nested_ofv_optimum), 1e-4)
   expect_false(any(grepl("not declared in [covariates]", fit$warnings, fixed = TRUE)))
 })
+
+# -- mbma_naproxen (#831) ------------------------------------------------------
+# The published MBMA case study of Boucher & Bennetts, CPT:PSP 2018;7:288-297
+# (doi:10.1002/psp4.12299). The CSV is ferx-core's data/mbma_naproxen.csv byte
+# for byte (sha256 4370af48...41ab4); the md5 below pins that, since tools has
+# no sha256. The data are CC BY-NC 4.0, shipped by the authors' permission, so
+# the licence text and the provenance note must ship beside them.
+
+naproxen_cols <- c("ID", "ARM", "TIME", "DV", "TRT", "FLARE", "WPSE", "NIND", "MDV")
+
+test_that("mbma_naproxen bundles ferx-core's CSV unchanged, with its licence and provenance", {
+  ex <- ferx_example("mbma_naproxen")
+  expect_true(file.exists(system.file("examples", "ex_mbma_naproxen.R", package = "ferx")))
+  readme <- system.file("examples", "mbma_naproxen", "README.md", package = "ferx")
+  expect_true(file.exists(readme))
+  lic <- system.file("licenses", "CC-BY-NC-4.0.txt", package = "ferx")
+  expect_true(file.exists(lic))
+  expect_true(any(grepl("Attribution-NonCommercial 4.0 International", readLines(lic),
+                        fixed = TRUE)))
+
+  expect_identical(unname(tools::md5sum(ex$data)), "4381c2ce2d54fe5864ea6c0a16713260")
+  d <- utils::read.csv(ex$data)
+  expect_identical(names(d), naproxen_cols)
+  expect_equal(nrow(d), 122L)
+  expect_equal(length(unique(d$ID)), 18L)
+  expect_equal(nrow(unique(d[c("ID", "ARM")])), 36L)
+  expect_true(all(d$WPSE > 0))
+
+  # The licence and the permission are named wherever the file is described.
+  for (f in c(readme, system.file("COPYRIGHTS", package = "ferx"))) {
+    text <- paste(readLines(f), collapse = "\n")
+    for (needle in c("mbma_naproxen.csv", "CC BY-NC 4.0", "doi:10.1002/psp4.12299",
+                     "2026-12-04", "PSP4-7-288-s007.csv")) {
+      expect_true(grepl(needle, text, fixed = TRUE), label = paste(basename(f), needle))
+    }
+  }
+})
+
+test_that("the mbma_naproxen fit reproduces the published naproxen effect on Emax", {
+  skip_on_cran()
+  ex <- ferx_example("mbma_naproxen")
+  fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
+  expect_true(fit$converged)
+  expect_identical(fit$covariance_status, "computed")
+
+  # Boucher & Bennetts Table 2 reports -0.79 in BUGS, NONMEM and nlme (the
+  # model subtracts a positive EMAX, so the sign flips). Two decimals make
+  # +-0.005 the rounding band of the published value; measured 0.79297
+  # (aarch64 macOS), 0.0030 from it, as ferx-core's
+  # tests/mbma_naproxen_case_study.rs finds (0.7930).
+  expect_lt(abs(fit$theta[["B_EMAX_TRT"]] - 0.79), 0.005)
+  # The paper's engines give its SE as 0.06 / 0.09 / 0.07; asserted as that
+  # spread, widened by the 2-dp rounding. Measured 0.0646.
+  se <- fit$se_theta[["B_EMAX_TRT"]]
+  expect_gte(se, 0.055)
+  expect_lte(se, 0.095)
+})

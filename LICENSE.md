@@ -44,6 +44,12 @@ the MIT grant does not replace:
 licenses and says how to rebuild the package with a modified ferx-search;
 [`inst/THIRD-PARTY-NOTICES.txt`](inst/THIRD-PARTY-NOTICES.txt) reproduces the
 license files of every linked crate, and [`inst/licenses/`](inst/licenses) holds
-the LGPL-3.0, GPL-3.0 and LGPL-2.1 texts. All of them are installed with the
-package (`system.file("COPYRIGHTS", package = "ferx")`) and shipped in the
-Docker images.
+the LGPL-3.0, GPL-3.0, LGPL-2.1 and CC BY-NC 4.0 texts. All of them are
+installed with the package (`system.file("COPYRIGHTS", package = "ferx")`) and
+shipped in the Docker images.
+
+One bundled example dataset is not covered by the MIT grant:
+`inst/examples/data/mbma_naproxen.csv` (Boucher and Bennetts, CPT
+Pharmacometrics Syst Pharmacol 2018, doi:10.1002/psp4.12299) is licensed
+CC BY-NC 4.0 and ships with ferx by the authors' written permission, which
+does not grant commercial use of the data. See section 3 of `inst/COPYRIGHTS`.

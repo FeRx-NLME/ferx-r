@@ -6,8 +6,8 @@
 # when the engine changes. ferx is used only at the end, to shape the summary
 # table with ferx_mbma_data().
 #
-# The data are synthetic. The published naproxen MBMA data that ferx-core
-# fits is licensed CC BY-NC, which is why it is not bundled here.
+# The data are synthetic, so the truth is known. For a published MBMA, see
+# ferx_example("mbma_naproxen").
 #
 # Run from this directory:  Rscript simulate_dataset.R
 # Writes ../data/mbma_placebo.csv. To write elsewhere, pass a path:

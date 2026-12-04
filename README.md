@@ -301,3 +301,8 @@ including how to rebuild the package with a modified ferx-search, and
 [`inst/THIRD-PARTY-NOTICES.txt`](inst/THIRD-PARTY-NOTICES.txt) the notices of
 every linked crate. Installed, they are `system.file("COPYRIGHTS", package =
 "ferx")` and its neighbours.
+
+One bundled example dataset is not MIT either: the `mbma_naproxen` data
+(Boucher and Bennetts, CPT Pharmacometrics Syst Pharmacol 2018) are licensed
+CC BY-NC 4.0 and ship with ferx by the authors' permission, which does not
+grant commercial use of the data. `inst/COPYRIGHTS` has the details.

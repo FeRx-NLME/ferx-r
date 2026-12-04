@@ -301,7 +301,8 @@ jobs:
           tar -tzf ferx_*.tar.gz | grep -qx 'ferx/src/rust/vendor.tar.xz'
           # The license notices ship in the source tarball (#773).
           for f in LICENSE inst/COPYRIGHTS inst/THIRD-PARTY-NOTICES.txt \
-                   inst/licenses/LGPL-3.0.txt inst/licenses/GPL-3.0.txt inst/licenses/LGPL-2.1.txt; do
+                   inst/licenses/LGPL-3.0.txt inst/licenses/GPL-3.0.txt inst/licenses/LGPL-2.1.txt \
+                   inst/licenses/CC-BY-NC-4.0.txt; do
             tar -tzf ferx_*.tar.gz | grep -qx "ferx/$f" || { echo "missing ferx/$f" >&2; exit 1; }
           done
 

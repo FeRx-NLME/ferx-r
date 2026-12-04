@@ -1,16 +1,18 @@
 ferx: copyrights and licenses
 =============================
 
-The ferx R package is built from two kinds of code with different licenses.
-Installed, this file is system.file("COPYRIGHTS", package = "ferx"); the files
-it names sit beside it.
+The ferx R package is built from two kinds of code with different licenses,
+and ships one example dataset under a third (section 3). Installed, this file
+is system.file("COPYRIGHTS", package = "ferx"); the files it names sit beside
+it.
 
 
 1. The package's own code: MIT
 ------------------------------
 
 The R code (R/), the Rust glue (src/rust/src/), the build scripts, the
-documentation and the bundled examples of the ferx R package are
+documentation and the bundled examples of the ferx R package (except the
+dataset examples/data/mbma_naproxen.csv, see section 3) are
 
   Copyright (c) 2026 the FeRx core developer team
 
@@ -78,7 +80,42 @@ this section: anyone distributing the compiled package distributes that code
 too, and must follow its licenses.
 
 
-3. Using a modified ferx-search
+3. Third-party data in the bundled examples: CC BY-NC 4.0
+---------------------------------------------------------
+
+  examples/data/mbma_naproxen.csv  (the ferx_example("mbma_naproxen") data)
+
+This dataset is NOT covered by the MIT License of section 1. It is derived
+from supplementary material (file PSP4-7-288-s007.csv) of an open access
+article licensed under the Creative Commons Attribution-NonCommercial 4.0
+International License (CC BY-NC 4.0):
+
+  Boucher M, Bennetts M. Many Flavors of Model-Based Meta-Analysis: Part II -
+  Modeling Summary Level Longitudinal Responses. CPT: Pharmacometrics &
+  Systems Pharmacology 2018;7(5):288-297. doi:10.1002/psp4.12299
+
+  (c) 2018 The Authors. Published by Wiley Periodicals, Inc. on behalf of
+  the American Society for Clinical Pharmacology and Therapeutics. Licensed
+  under CC BY-NC 4.0: https://creativecommons.org/licenses/by-nc/4.0/
+
+The authors gave written permission on 2026-12-04 to distribute the dataset
+with the ferx R package. That permission allows ferx to ship the file; it does
+not relicense it. The dataset stays under CC BY-NC 4.0: commercial use of it is
+not granted, and anyone who redistributes it must keep this attribution and
+the license notice. The permission covers the ferx R package only; the copy of
+the same data in ferx-core (data/mbma_naproxen.csv in
+https://github.com/FeRx-NLME/ferx-core) is distributed under CC BY-NC 4.0
+alone.
+
+The file is modified from the original, mechanically (columns renamed, DV
+computed as the arm mean divided by its standard error); it is ferx-core's
+relabelling, byte for byte. examples/mbma_naproxen/README.md gives the
+provenance, the modifications and the checksums; licenses/CC-BY-NC-4.0.txt
+has the license text. The model file and the example script that use the
+data are the package's own, under section 1.
+
+
+4. Using a modified ferx-search
 -------------------------------
 
 ferx-search is linked statically. The LGPL entitles you to rebuild the package
@@ -104,7 +141,7 @@ line reads "ferx: the sibling supplied ALL of ...". The build needs a stable
 Rust toolchain and cargo, as any source install of ferx does.
 
 
-4. License texts in this package
+5. License texts in this package
 --------------------------------
 
   LICENSE                   MIT License template (DESCRIPTION fields)
@@ -113,3 +150,5 @@ Rust toolchain and cargo, as any source install of ferx does.
   licenses/LGPL-3.0.txt     GNU LGPL, version 3     (ferx-search)
   licenses/GPL-3.0.txt      GNU GPL, version 3      (ferx-search)
   licenses/LGPL-2.1.txt     GNU LGPL, version 2.1   (NLopt / Luksan)
+  licenses/CC-BY-NC-4.0.txt Creative Commons Attribution-NonCommercial 4.0
+                            International (examples/data/mbma_naproxen.csv)
