@@ -6,8 +6,8 @@
 #   tools/test-check-image-no-mbma-naproxen.sh <base image>
 #
 # Plants, one image each:
-#   renamed  - the bundled CSV under another name, in a root-only directory:
-#              found by content.
+#   renamed  - the bundled CSV under another name and extension (.txt), in a
+#              root-only directory: found by content.
 #   named    - an unrelated file whose name contains mbma_naproxen: found by
 #              name.
 # Both plants end with USER 1000, as the slim image does (USER ferx), so the
@@ -31,7 +31,7 @@ cp "$csv" "$work/data.csv" || { echo "test-check-image-no-mbma-naproxen: FAIL no
 cat > "$work/Dockerfile.renamed" <<EOF
 FROM $base
 USER root
-COPY data.csv /root/hidden/arms.csv
+COPY data.csv /root/hidden/arms.txt
 RUN chmod 700 /root /root/hidden
 USER 1000
 EOF
@@ -59,7 +59,7 @@ for p in renamed named; do
     || { echo "test-check-image-no-mbma-naproxen: FAIL could not build the $p image"; exit 1; }
 done
 
-expect 1 "content: /root/hidden/arms.csv" ferx-dataset-test:renamed
+expect 1 "content: /root/hidden/arms.txt" ferx-dataset-test:renamed
 expect 1 "name: /srv/notes_mbma_naproxen.txt" ferx-dataset-test:named
 expect 0 "" "$base"
 expect 2 "could not check" ferx-dataset-test:does-not-exist
