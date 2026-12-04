@@ -88,7 +88,8 @@ RUN set -eu; \
     R CMD INSTALL --no-multiarch /src/ferx; \
     pkg=/usr/local/lib/R/site-library/ferx; \
     for f in LICENSE COPYRIGHTS THIRD-PARTY-NOTICES.txt licenses/LGPL-3.0.txt \
-             licenses/GPL-3.0.txt licenses/LGPL-2.1.txt; do \
+             licenses/GPL-3.0.txt licenses/LGPL-2.1.txt \
+             licenses/CC-BY-NC-4.0.txt; do \
         test -s "$pkg/$f"; \
         mkdir -p "$(dirname /usr/local/share/doc/ferx/$f)"; \
         cp "$pkg/$f" "/usr/local/share/doc/ferx/$f"; \
@@ -104,7 +105,7 @@ ARG FERX_R_REVISION=unknown
 LABEL org.opencontainers.image.title="ferx-r (slim)" \
       org.opencontainers.image.description="R + the ferx NLME package + the ferx CLI, no RStudio" \
       org.opencontainers.image.source="https://github.com/FeRx-NLME/ferx-r" \
-      org.opencontainers.image.licenses="MIT AND LGPL-3.0-or-later AND LGPL-2.1-or-later" \
+      org.opencontainers.image.licenses="MIT AND LGPL-3.0-or-later AND LGPL-2.1-or-later AND CC-BY-NC-4.0" \
       org.opencontainers.image.revision="${FERX_R_REVISION}"
 
 # rocker/r-ver installs packages into /usr/local/lib/R/site-library.
@@ -113,7 +114,8 @@ COPY --from=build /usr/local/bin/ferx /usr/local/bin/ferx
 COPY --from=build /usr/local/share/ferx-core-rev /usr/local/share/ferx-core-rev
 # License texts and notices for the package and the CLI: ferx's own code is
 # MIT, and both link ferx-search (LGPL-3.0-or-later) and NLopt
-# (LGPL-2.1-or-later). COPYRIGHTS says what applies to what.
+# (LGPL-2.1-or-later); the mbma_naproxen example dataset is CC BY-NC 4.0
+# (#831). COPYRIGHTS says what applies to what.
 COPY --from=build /usr/local/share/doc/ferx /usr/local/share/doc/ferx
 
 # Unprivileged default user, uid 1000 so files written to a mounted project

@@ -345,6 +345,19 @@
 #'     observation, with no \code{pk}, \code{ode}, compartments, doses, or
 #'     integration. Paired with a fully synthetic 30-subject dataset generated
 #'     from a fixed seed and anchored against the equivalent NONMEM model.}
+#'   \item{mbma_naproxen}{The published naproxen-vs-placebo MBMA case study
+#'     of Boucher and Bennetts (CPT Pharmacometrics Syst Pharmacol
+#'     2018;7(5):288-297, doi:10.1002/psp4.12299): 18 osteoarthritis trials,
+#'     36 arms, longitudinal WOMAC pain. A compartment-free Emax time course
+#'     on the arm mean, between-study variability on E0 and Emax, covariate
+#'     effects of a flare trial design and of naproxen, and each arm weighted
+#'     by its reported standard error (DV and the prediction both divided by
+#'     \code{WPSE}, sigma fixed to 1). The fit reproduces the published
+#'     estimates, among them the naproxen effect on Emax (0.79).
+#'     \strong{The data are licensed CC BY-NC 4.0, not MIT}: ferx ships them
+#'     by the authors' written permission, and no commercial use of the data
+#'     is granted. See \code{system.file("COPYRIGHTS", package = "ferx")} and
+#'     \code{mbma_naproxen/README.md} in the examples folder.}
 #'   \item{mbma_placebo}{Compartment-free model-based meta-analysis (MBMA) of
 #'     arm-level summary data: 6 synthetic studies with a placebo arm and 2-3
 #'     dose arms each, observed at 4 visits. A study-by-visit placebo level

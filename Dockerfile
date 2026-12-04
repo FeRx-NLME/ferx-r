@@ -24,8 +24,9 @@ FROM rocker/tidyverse:4.6.2
 
 # ferx's own code is MIT; the package and the CLI link ferx-search
 # (LGPL-3.0-or-later) and NLopt (LGPL-2.1-or-later). Their texts and notices
-# are installed under /usr/local/share/doc/ferx (#773).
-LABEL org.opencontainers.image.licenses="MIT AND LGPL-3.0-or-later AND LGPL-2.1-or-later"
+# are installed under /usr/local/share/doc/ferx (#773). The image also ships
+# one example dataset, mbma_naproxen.csv, under CC BY-NC 4.0 (#831).
+LABEL org.opencontainers.image.licenses="MIT AND LGPL-3.0-or-later AND LGPL-2.1-or-later AND CC-BY-NC-4.0"
 
 # ---------------------------------------------------------------------------
 # 1. System build + runtime deps.
@@ -95,7 +96,8 @@ RUN set -eux; \
     R CMD INSTALL --no-multiarch /opt/ferx; \
     pkg="$(Rscript -e 'cat(system.file(package = "ferx"))')"; \
     for f in LICENSE COPYRIGHTS THIRD-PARTY-NOTICES.txt licenses/LGPL-3.0.txt \
-             licenses/GPL-3.0.txt licenses/LGPL-2.1.txt; do \
+             licenses/GPL-3.0.txt licenses/LGPL-2.1.txt \
+             licenses/CC-BY-NC-4.0.txt; do \
         test -s "$pkg/$f"; \
         mkdir -p "$(dirname /usr/local/share/doc/ferx/$f)"; \
         cp "$pkg/$f" "/usr/local/share/doc/ferx/$f"; \

@@ -11,8 +11,8 @@ library(ferx)
 #
 # The data are synthetic and seeded: mbma_placebo/simulate_dataset.R (in the
 # same examples folder) generates them in closed form with base R and shapes
-# them with ferx_mbma_data(). Published MBMA data such as the naproxen dataset
-# ferx-core fits is licensed CC BY-NC, which is why it is not bundled here.
+# them with ferx_mbma_data(), so the truth is known. For a published MBMA,
+# see ferx_example("mbma_naproxen").
 ex <- ferx_example("mbma_placebo")
 
 d <- utils::read.csv(ex$data)

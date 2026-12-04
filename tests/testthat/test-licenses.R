@@ -19,13 +19,17 @@ test_that("the installed package carries the license texts and notices", {
   expect_true(any(grepl("GNU GENERAL PUBLIC LICENSE", gpl3, fixed = TRUE)))
   lgpl21 <- readLines(notice_file("licenses", "LGPL-2.1.txt"))
   expect_true(any(grepl("Version 2.1, February 1999", lgpl21, fixed = TRUE)))
+  # The mbma_naproxen example data (#831).
+  cc <- readLines(notice_file("licenses", "CC-BY-NC-4.0.txt"))
+  expect_true(any(grepl("Attribution-NonCommercial 4.0 International", cc, fixed = TRUE)))
 })
 
 test_that("COPYRIGHTS names each license and the rebuild recipe", {
   text <- paste(readLines(notice_file("COPYRIGHTS")), collapse = "\n")
   for (needle in c("MIT License", "LGPL-3.0-or-later", "LGPL-2.1-or-later",
                    "Pharmpy", "src/algs/luksan", "crates/ferx-search",
-                   "R CMD INSTALL", "THIRD-PARTY-NOTICES.txt")) {
+                   "R CMD INSTALL", "THIRD-PARTY-NOTICES.txt",
+                   "CC BY-NC 4.0", "licenses/CC-BY-NC-4.0.txt")) {
     expect_true(grepl(needle, text, fixed = TRUE), label = needle)
   }
 })
