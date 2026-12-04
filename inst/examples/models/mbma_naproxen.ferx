@@ -12,8 +12,9 @@
 # written as a compartment-free structural model. The model sections below
 # are ferx-core's examples/mbma_naproxen.ferx, unchanged.
 #
-# The data (data/mbma_naproxen.csv) are the article's supplementary file
-# PSP4-7-288-s007.csv, relabelled. They are licensed CC BY-NC 4.0, NOT MIT:
+# The data (data/mbma_naproxen.csv) are derived from the article's
+# supplementary file PSP4-7-288-s007.csv (columns renamed, DV divided by
+# WPSE). They are licensed CC BY-NC 4.0, NOT MIT:
 # ferx ships them by the authors' written permission, and no commercial use
 # is granted. See system.file("COPYRIGHTS", package = "ferx") and
 #   system.file("examples", "mbma_naproxen", "README.md", package = "ferx")

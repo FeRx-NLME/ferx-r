@@ -354,7 +354,7 @@
 #'     by its reported standard error (DV and the prediction both divided by
 #'     \code{WPSE}, sigma fixed to 1). The fit reproduces the published
 #'     estimates, among them the naproxen effect on Emax (0.79).
-#'     \strong{The data are licensed CC BY-NC 4.0, not MIT}: ferx ships them
+#'     \strong{The data are licensed \href{https://creativecommons.org/licenses/by-nc/4.0/}{CC BY-NC 4.0}, not MIT}: ferx ships them
 #'     by the authors' written permission, and no commercial use of the data
 #'     is granted. See \code{system.file("COPYRIGHTS", package = "ferx")} and
 #'     \code{mbma_naproxen/README.md} in the examples folder. The Docker

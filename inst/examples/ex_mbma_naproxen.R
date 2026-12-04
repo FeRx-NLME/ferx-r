@@ -12,9 +12,11 @@ library(ferx)
 # flare trial design and of naproxen, and each arm weighted by its reported
 # standard error.
 #
-# Licence: the data are the article's supplementary file, licensed
-# CC BY-NC 4.0 - NOT MIT. ferx ships them by the authors' written
-# permission; commercial use of the data is not granted. See
+# Licence: the data are derived from the article's supplementary file
+# PSP4-7-288-s007.csv (columns renamed, DV divided by WPSE), licensed
+# CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/) - NOT MIT.
+# ferx ships them by the authors' written permission; commercial use of
+# the data is not granted. See
 #   system.file("COPYRIGHTS", package = "ferx")
 #   system.file("examples", "mbma_naproxen", "README.md", package = "ferx")
 ex <- ferx_example("mbma_naproxen")
