@@ -360,10 +360,17 @@ test_that("mbma_naproxen bundles ferx-core's CSV unchanged, with its licence and
   for (f in c(system.file("examples", "ex_mbma_naproxen.R", package = "ferx"), ex$model)) {
     text <- paste(readLines(f), collapse = "\n")
     expect_true(grepl("derived from the article's", text, fixed = TRUE), label = basename(f))
+    expect_true(grepl("columns renamed, DV divided by", text, fixed = TRUE), label = basename(f))
     expect_false(grepl("are the article's supplementary file", text, fixed = TRUE),
                  label = basename(f))
   }
-  rd <- paste(as.character(tools::Rd_db("ferx")[["ferx_example.Rd"]]), collapse = "")
+  # The source Rd when the tests run from a checkout, else the installed one.
+  rd_src <- testthat::test_path("..", "..", "man", "ferx_example.Rd")
+  rd <- if (file.exists(rd_src)) {
+    paste(readLines(rd_src, warn = FALSE), collapse = "\n")
+  } else {
+    paste(as.character(tools::Rd_db("ferx")[["ferx_example.Rd"]]), collapse = "")
+  }
   expect_true(grepl("https://creativecommons.org/licenses/by-nc/4.0/", rd, fixed = TRUE))
 })
 
