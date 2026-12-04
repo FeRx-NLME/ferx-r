@@ -2062,11 +2062,11 @@ test_that("the gn rank and twin-analytical notes get their own guidance (ferx-co
   other <- "Gauss-Newton (BHHH): trust radius collapsed without convergence."
   expect_false(grepl("rank", ferx:::.ferx_warning_guidance("convergence", message = other)))
 
-  # api/fit.rs derived_cmt_warnings() at 13e6c8bf.
+  # api/fit.rs derived_cmt_warnings() since ferx-core #3258.
   twin <- paste0(
     "W_DERIVED_CMT_TWIN_ANALYTICAL: closed-form transit/IG model with subjects its ",
     "ODE equivalent serves (for example a steady-state or infusion dose, a ",
-    "TIME-reading parameter, or the flip-flop regime) - compartment states are ",
+    "TIME-reading parameter, or an inverse-Gaussian flip-flop) - compartment states are ",
     "not available for those subjects; [derived] expressions that reference ",
     "compartments[i] evaluate to NaN for them."
   )

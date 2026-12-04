@@ -331,9 +331,11 @@ test_that("asymptotic logit_probability draws are logit-normal (upper above 1)",
 # Twin-less closed forms (the inert `[scaling]` block declines the ODE twin):
 # the engine's own fixtures (src/api/tests/simulate_with_uncertainty_tests.rs).
 #
-# Transit: ke = CL/V = 0.125 at TVCL = 0.5, below KTR = (NTR + 1) / MTT = 0.2,
-# so in-domain; a wide log-TVCL variance sends some draws past it. TVCL = 1
-# puts the point estimate itself in the flip-flop regime.
+# Inverse Gaussian with CV2 = 1 / (2 * (NTR + 1)), which puts its abscissa
+# 1 / (2 * MTT * CV2) at what was transit's KTR = (NTR + 1) / MTT = 0.2 (a
+# transit model has no flip-flop regime since ferx-core #3258): ke = CL/V =
+# 0.125 at TVCL = 0.5, so in-domain; a wide log-TVCL variance sends some draws
+# past it. TVCL = 1 puts the point estimate itself in the flip-flop regime.
 ff_model <- function(tvcl = 0.5, env = parent.frame()) {
   path <- withr::local_tempfile(fileext = ".ferx", .local_envir = env)
   writeLines(c(
@@ -347,10 +349,10 @@ ff_model <- function(tvcl = 0.5, env = parent.frame()) {
     "[individual_parameters]",
     "  CL = TVCL * exp(ETA_CL)",
     "  V = TVV",
-    "  NTR = TVNTR",
+    "  CV2 = 1 / (2 * (TVNTR + 1))",
     "  MTT = TVMTT",
     "[structural_model]",
-    "  pk one_cpt_transit(cl=CL, v=V, n=NTR, mtt=MTT)",
+    "  pk one_cpt_ig(cl=CL, v=V, mat=MTT, cv2=CV2)",
     "[scaling]",
     "  obs_scale = 1",
     "[error_model]",
@@ -448,7 +450,7 @@ test_that("a flip-flop point estimate is refused, not thinned silently", {
     ff_fit(c(TVCL = 1, TVV = 4, TVNTR = 3, TVMTT = 20), var_log_cl = 0.01),
     n_uncertainty_draws = 5L, n_sim_per_draw = 1L, seed = 7L
   ))
-  expect_coded_refusal(probe, "flip-flop", "E_TRANSIT_FLIP_FLOP")
+  expect_coded_refusal(probe, "flip-flop", "E_IG_FLIP_FLOP")
 
   probe <- engine_error_probe(ferx_simulate_with_uncertainty(
     ig_model(), ff_data(),
@@ -460,7 +462,7 @@ test_that("a flip-flop point estimate is refused, not thinned silently", {
 
 test_that("a run whose every draw is skipped is refused, not returned empty", {
   # The engine's fixture: TVCL = 0.75 is in-domain (ke = 0.1875 < 0.2), and at
-  # this seed all five draws cross. The engine codes this E_TRANSIT_FLIP_FLOP,
+  # this seed all five draws cross. The engine codes this E_IG_FLIP_FLOP,
   # and its message is over 1000 bytes: R truncates the raised error at
   # `warning.length`, and the code used to be dropped with the tail (ferx-r
   # #542). The condition carries the code and the full text again.
@@ -470,10 +472,10 @@ test_that("a run whose every draw is skipped is refused, not returned empty", {
     n_uncertainty_draws = 5L, n_sim_per_draw = 1L, seed = 9L
   ))
   expect_coded_refusal(probe, "all 5 uncertainty draws landed in the flip-flop regime",
-                       "E_TRANSIT_FLIP_FLOP")
+                       "E_IG_FLIP_FLOP")
   msg <- conditionMessage(probe$cond)
   expect_gt(nchar(msg, "bytes"), getOption("warning.length"))
-  expect_true(endsWith(msg, "[E_TRANSIT_FLIP_FLOP]"), info = msg)
+  expect_true(endsWith(msg, "[E_IG_FLIP_FLOP]"), info = msg)
   expect_null(probe$value)
 })
 
