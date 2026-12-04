@@ -114,7 +114,8 @@ COPY --from=build /usr/local/bin/ferx /usr/local/bin/ferx
 COPY --from=build /usr/local/share/ferx-core-rev /usr/local/share/ferx-core-rev
 # License texts and notices for the package and the CLI: ferx's own code is
 # MIT, and both link ferx-search (LGPL-3.0-or-later) and NLopt
-# (LGPL-2.1-or-later). COPYRIGHTS says what applies to what.
+# (LGPL-2.1-or-later); the mbma_naproxen example dataset is CC BY-NC 4.0
+# (#831). COPYRIGHTS says what applies to what.
 COPY --from=build /usr/local/share/doc/ferx /usr/local/share/doc/ferx
 
 # Unprivileged default user, uid 1000 so files written to a mounted project

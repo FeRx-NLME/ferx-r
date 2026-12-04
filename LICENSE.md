@@ -25,7 +25,8 @@ SOFTWARE.
 ## Code linked into the compiled package
 
 The MIT License above covers the ferx R package's own code: the R code, the
-Rust glue in `src/rust/src/`, the build scripts, documentation and examples.
+Rust glue in `src/rust/src/`, the build scripts, documentation and examples
+(except the `mbma_naproxen` example dataset, see the end of this file).
 
 The compiled package also statically links code under other licenses, which
 the MIT grant does not replace:

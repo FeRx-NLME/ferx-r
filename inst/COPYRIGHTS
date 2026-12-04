@@ -101,9 +101,10 @@ International License (CC BY-NC 4.0):
 The authors gave written permission on 2026-12-04 to distribute the dataset
 with the ferx R package. That permission allows ferx to ship the file; it does
 not relicense it. The dataset stays under CC BY-NC 4.0: commercial use of it is
-not granted, and anyone who redistributes it must keep this attribution and
-the license notice. The permission covers the ferx R package only; the copy of
-the same data in ferx-core (data/mbma_naproxen.csv in
+not granted, and anyone who redistributes it must keep this attribution, the
+license notice and the notice of modifications (examples/mbma_naproxen/
+README.md, section "Modifications"). The permission covers the ferx R package
+only; the copy of the same data in ferx-core (data/mbma_naproxen.csv in
 https://github.com/FeRx-NLME/ferx-core) is distributed under CC BY-NC 4.0
 alone.
 

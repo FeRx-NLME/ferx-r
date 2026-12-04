@@ -20,7 +20,8 @@ does not cover.
   permission covers distribution with ferx only. It does not relicense the
   data: the CSV stays under CC BY-NC 4.0, so **commercial use of the data is
   not granted**, and anyone redistributing it must keep the attribution
-  below.
+  (Source), the licence notice and the notice of modifications
+  (Modifications) below.
 - The permission is for the ferx R package (FeRx-NLME/ferx-r) only. The copy
   of the same data in ferx-core (`data/mbma_naproxen.csv`) is distributed
   under CC BY-NC 4.0 alone.
@@ -50,8 +51,10 @@ individual-level data.
 
 The file is **modified** from the original, mechanically: `STUD` renamed `ID`
 and `NTRT` renamed `NIND`; the arm flag `NFLG` written out twice, as `ARM` and
-as `TRT`; the arm mean `WP` replaced by `DV = WP / WPSE`; `WPSE` rewritten to
-9 decimals (exact for every value); `MDV` added; columns reordered. The transformation is ferx-core's `data/mbma_naproxen_source.py`
+as `TRT`; the arm mean `WP` replaced by `DV = WP / WPSE`, rounded to 6
+decimals; `WPSE` rewritten to 9 decimals (exact for every value); `MDV` added;
+columns reordered. The transformation is ferx-core's
+`data/mbma_naproxen_source.py`
 (<https://github.com/FeRx-NLME/ferx-core>), and the CSV bundled here is
 ferx-core's `data/mbma_naproxen.csv` byte for byte (sha256
 `4370af48bfda41872f4b7f09a44a4a31c72c80582099c58aa67c965c84641ab4`).

@@ -320,8 +320,8 @@ test_that("nested_levels with a [covariates] block does not call its level colum
 # -- mbma_naproxen (#831) ------------------------------------------------------
 # The published MBMA case study of Boucher & Bennetts, CPT:PSP 2018;7:288-297
 # (doi:10.1002/psp4.12299). The CSV is ferx-core's data/mbma_naproxen.csv byte
-# for byte (sha256 4370af48...41ab4); the md5 below pins that, since tools has
-# no sha256. The data are CC BY-NC 4.0, shipped by the authors' permission, so
+# for byte (sha256 4370af48...41ab4); the md5 below pins that, since
+# tools::md5sum is in every R version and tools::sha256sum only in recent ones. The data are CC BY-NC 4.0, shipped by the authors' permission, so
 # the licence text and the provenance note must ship beside them.
 
 naproxen_cols <- c("ID", "ARM", "TIME", "DV", "TRT", "FLARE", "WPSE", "NIND", "MDV")

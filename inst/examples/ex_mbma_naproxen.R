@@ -109,4 +109,6 @@ graphics::par(op)
 # PRED is on the model's scale, the SE-scaled arm mean, like DV. Multiply by
 # WPSE to read it on the WOMAC scale.
 pred <- ferx_predict(ex$model, ex$data, fit = fit)
-head(transform(pred, PRED_WP = PRED * d$WPSE))
+# The rows follow the data file, so the arm and WPSE are carried across by
+# position: one study has a placebo and a naproxen arm at the same times.
+head(transform(pred, ARM = d$ARM, PRED_WP = PRED * d$WPSE, WP = d$WP))
