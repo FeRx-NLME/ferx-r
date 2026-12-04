@@ -149,7 +149,8 @@ package. It simulates `n_sim` replicates at the fit's estimates and pairs each
 simulated row with the observation it reproduces, by compartment, subject and
 time, so only the records the fit used are compared: rows a
 `[data_selection]` block ignored are left out, and censored (`CENS = 1` /
-`-1`) observations are blanked rather than plotted at the limit.
+`-1`) observations are counted as censored in the observed percentiles rather
+than plotted at the limit.
 `pred_corr = TRUE` gives the prediction-corrected VPC, with each simulated row
 carrying its observation's `PRED`. Binning, intervals and the plot are vpc's:
 pass `bins`, `pi`, `ci`, `log_y`, ... through `...`, and `vpcdb = TRUE` for
