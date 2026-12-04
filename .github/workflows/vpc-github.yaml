@@ -71,14 +71,17 @@ jobs:
           cat(sprintf("vpc %s from %s, %s@%s\n", d$Version,
                       if (is.null(d$RemoteType)) "CRAN" else d$RemoteType,
                       d$RemoteRepo, d$RemoteSha))
+          stopifnot(identical(d$RemoteType, "github"))
         shell: Rscript {0}
 
       - name: Install ferx
         run: R CMD INSTALL .
 
-      # Fails on any failed or erroring test, and when the pcVPC-with-a-limit
-      # test is skipped or missing: it skips below vpc 1.2.9, so a skip means
-      # the GitHub install did not take and the job tested CRAN's vpc again.
+      # Fails on any failed, erroring or skipped test, and when the
+      # pcVPC-with-a-limit test is missing: it skips below vpc 1.2.9, so a skip
+      # there means the GitHub install did not take and the job tested CRAN's
+      # vpc again. Any other skip (a missing Suggests, a feature gate) would
+      # leave part of the vpc surface untested while the job stays green.
       - name: Run the vpc-dependent tests
         run: |
           files <- c("ferx_vpc", "ferx_vpc_tte", "ferx_vpc_cif", "ferx_vpc_rtte",
@@ -96,9 +99,14 @@ jobs:
             print(bad, row.names = FALSE)
             stop(nrow(bad), " vpc test(s) failed against GitHub vpc")
           }
+          skipped <- res[res$skipped, c("file", "test")]
+          if (nrow(skipped)) {
+            print(skipped, row.names = FALSE)
+            stop(nrow(skipped), " vpc test(s) skipped: every one must run against GitHub vpc")
+          }
           pc <- res[grepl("^pcVPC with a limit runs on vpc >= 1.2.9", res$test), ]
-          if (!nrow(pc) || any(pc$skipped))
-            stop("the pcVPC-with-a-limit test was skipped or missing: GitHub vpc not installed?")
+          if (!nrow(pc))
+            stop("the pcVPC-with-a-limit test is missing")
           cat(sprintf("%d tests in %d files passed; pcVPC limit test ran %d time(s)\n",
                       nrow(res), length(files), nrow(pc)))
         shell: Rscript {0}
