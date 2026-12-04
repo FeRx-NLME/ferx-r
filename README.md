@@ -110,6 +110,10 @@ and `linux/arm64`, so you skip the Rust build:
 docker pull ghcr.io/ferx-nlme/ferx-r:latest
 ```
 
+The images leave out one bundled example, `mbma_naproxen`: its data are
+CC BY-NC 4.0 and ship with the R package by the authors' permission, which
+does not cover the images. Install ferx from GitHub to use it.
+
 Pick the tag that fits:
 
 | Tag | What it is | Moves? |

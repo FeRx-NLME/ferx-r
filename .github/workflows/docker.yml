@@ -136,13 +136,16 @@ jobs:
           docker run --rm ferx-r:smoke sh -euc '
             d=/usr/local/share/doc/ferx
             for f in LICENSE COPYRIGHTS THIRD-PARTY-NOTICES.txt ferx-cli-LICENSES.txt \
-                     licenses/LGPL-3.0.txt licenses/GPL-3.0.txt licenses/LGPL-2.1.txt \
-                     licenses/CC-BY-NC-4.0.txt; do
+                     licenses/LGPL-3.0.txt licenses/GPL-3.0.txt licenses/LGPL-2.1.txt; do
               test -s "$d/$f" || { echo "missing $d/$f" >&2; exit 1; }
             done
             grep -q "^  ferx-search .*LGPL-3.0-or-later" "$d/THIRD-PARTY-NOTICES.txt"
             grep -q "src/algs/luksan" "$d/THIRD-PARTY-NOTICES.txt"
             Rscript -e "stopifnot(nzchar(system.file(\"COPYRIGHTS\", package = \"ferx\")))"'
+          # The CC BY-NC mbma_naproxen dataset (#831) must not be in the image:
+          # .dockerignore keeps it out of the build context; this checks by
+          # name and by content, as root.
+          tools/check-image-no-mbma-naproxen.sh ferx-r:smoke
           # Both the CLI and the package carry the markov feature (#788): a
           # [markov_model] block would otherwise be E_BLOCK_FEATURE_DISABLED.
           docker run --rm ferx-r:smoke sh -euc '
@@ -167,6 +170,12 @@ jobs:
       # provenance as "could not read" rather than clean.
       - name: Secret scan self-test
         run: tools/test-scan-image-secrets.sh --with-attestations ferx-r:smoke
+
+      # The dataset check still finds the CC BY-NC mbma_naproxen data (#831)
+      # renamed into a root-only directory and by name, passes the clean
+      # smoke image, and reports an image it cannot run as "could not check".
+      - name: Dataset check self-test
+        run: tools/test-check-image-no-mbma-naproxen.sh ferx-r:smoke
 
       # Same inputs, so every layer comes from the cache above; this only
       # pushes the platform image by digest.
@@ -244,6 +253,19 @@ jobs:
           [ "$code" -eq 1 ] && echo "found=true" >> "$GITHUB_OUTPUT"
           exit "$code"
 
+      # The pushed image is a cache rebuild, so it gets the dataset check (#831)
+      # too. Exit 1 (found) deletes it with the secret-scan findings below;
+      # exit 2 (could not check) only fails the job.
+      - name: Dataset check of the pushed image
+        id: pushed-dataset
+        if: github.event_name == 'push'
+        run: |
+          set +e
+          tools/check-image-no-mbma-naproxen.sh "$IMAGE@${{ steps.resolve.outputs.platform_manifest }}"
+          code=$?
+          [ "$code" -eq 1 ] && echo "found=true" >> "$GITHUB_OUTPUT"
+          exit "$code"
+
       # Published next to the image but never pulled: provenance (build args,
       # Dockerfile, build metadata) and SBOM.
       - name: Secret scan of the attestations
@@ -262,6 +284,7 @@ jobs:
       - name: Delete the pushed image after a failed scan
         if: >-
           failure() && (steps.pushed-scan.outputs.found == 'true' ||
+                        steps.pushed-dataset.outputs.found == 'true' ||
                         steps.attestation-scan.outputs.found == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -434,13 +457,16 @@ jobs:
           docker run --rm ferx-r:rstudio sh -euc '
             d=/usr/local/share/doc/ferx
             for f in LICENSE COPYRIGHTS THIRD-PARTY-NOTICES.txt ferx-cli-LICENSES.txt \
-                     licenses/LGPL-3.0.txt licenses/GPL-3.0.txt licenses/LGPL-2.1.txt \
-                     licenses/CC-BY-NC-4.0.txt; do
+                     licenses/LGPL-3.0.txt licenses/GPL-3.0.txt licenses/LGPL-2.1.txt; do
               test -s "$d/$f" || { echo "missing $d/$f" >&2; exit 1; }
             done
             grep -q "^  ferx-search .*LGPL-3.0-or-later" "$d/THIRD-PARTY-NOTICES.txt"
             grep -q "src/algs/luksan" "$d/THIRD-PARTY-NOTICES.txt"
             Rscript -e "stopifnot(nzchar(system.file(\"COPYRIGHTS\", package = \"ferx\")))"'
+          # The CC BY-NC mbma_naproxen dataset (#831) must not be in the image:
+          # .dockerignore keeps it out of the build context; this checks by
+          # name and by content, as root.
+          tools/check-image-no-mbma-naproxen.sh ferx-r:rstudio
           # The CLI must carry the survival feature, like the R package.
           docker run --rm ferx-r:rstudio \
             ferx check /usr/local/lib/R/site-library/ferx/examples/models/tte_exponential.ferx

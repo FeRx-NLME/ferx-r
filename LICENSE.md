@@ -53,4 +53,6 @@ One bundled example dataset is not covered by the MIT grant:
 `inst/examples/data/mbma_naproxen.csv` (Boucher and Bennetts, CPT
 Pharmacometrics Syst Pharmacol 2018, doi:10.1002/psp4.12299) is licensed
 CC BY-NC 4.0 and ships with ferx by the authors' written permission, which
-does not grant commercial use of the data. See section 3 of `inst/COPYRIGHTS`.
+does not grant commercial use of the data. The Docker images leave the
+dataset and its example out: the permission covers the R package only. See
+section 3 of `inst/COPYRIGHTS`.

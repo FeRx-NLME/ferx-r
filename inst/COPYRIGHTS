@@ -115,6 +115,10 @@ provenance, the modifications and the checksums; licenses/CC-BY-NC-4.0.txt
 has the license text. The model file and the example script that use the
 data are the package's own, under section 1.
 
+The Docker images built from the ferx-r repository (ghcr.io/ferx-nlme/ferx-r
+and the RStudio image) do not include this dataset or the mbma_naproxen
+example: the permission covers the R package, so the images leave it out.
+
 
 4. Using a modified ferx-search
 -------------------------------

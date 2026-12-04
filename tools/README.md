@@ -70,7 +70,7 @@ revision, and regenerates `inst/THIRD-PARTY-NOTICES.txt`.
 ## Test harnesses
 
 CI never has a sibling checkout, so the scripts are driven by stub harnesses
-that the `R-CMD-check` workflow runs (all but the last row, which `docker.yml` runs against the built image):
+that the `R-CMD-check` workflow runs (all but the last two rows, which `docker.yml` runs against the built image):
 
 | harness | drives |
 |---|---|
@@ -81,6 +81,7 @@ that the `R-CMD-check` workflow runs (all but the last row, which `docker.yml` r
 | `test-changelog.sh` | `changelog.sh` over scratch trees |
 | `test-docker-release-tags.sh` | `docker-release-tags.sh` |
 | `test-scan-image-secrets.sh` | `scan-image-secrets.sh` still catches each planted secret |
+| `test-check-image-no-mbma-naproxen.sh` | `check-image-no-mbma-naproxen.sh` finds the dataset renamed into a root-only directory and by name, passes a clean image, and reports an unrunnable one as "could not check" |
 
 ## Vendored release tarballs: `vendor-rust.sh` (#666)
 
@@ -135,3 +136,13 @@ before anything is pushed, and then the pushed bytes themselves (pulled by
 digest, before any tag points at them; a failure deletes that version). It fails
 on tokens, private keys, credential files, `*.lic` files and NONMEM license
 banners. `known_public()` lists public upstream files it would otherwise flag.
+
+### Third-party data kept out of the images (#831)
+
+The `mbma_naproxen` example's dataset is CC BY-NC 4.0, and its authors'
+permission covers the R package, not the images, so `.dockerignore` keeps the
+whole example out of the build context. `check-image-no-mbma-naproxen.sh`
+checks each image anyway: the smoke images in both jobs and, like the secret
+scan, the pushed bytes (a finding deletes that version). It runs as root and
+matches by name and by the sha256 of the bundled and upstream CSVs. Exit 0
+clean, 1 found, 2 could not check.
