@@ -179,14 +179,16 @@ for (ids in c("numeric", "text")) {
       local_mocked_bindings(.ferx_vpc_version = function() package_version("1.2.8"))
       e <- vpc_err(ferx_vpc(fit, n_sim = 5L, pred_corr = TRUE))
       expect_s3_class(e, "ferx_vpc_error")
-      expect_match(conditionMessage(e), "lloq = 2 (from the fit's censored", fixed = TRUE)
-      expect_match(conditionMessage(e), "with vpc 1.2.8:", fixed = TRUE)
+      expect_match(conditionMessage(e), "^vpc 1\\.2\\.8 cannot draw a prediction-corrected VPC")
+      expect_match(conditionMessage(e),
+                   "(lloq = 2, taken from the fit's censored observations):",
+                   fixed = TRUE)
       expect_match(conditionMessage(e), "vpc 1.2.9 and later handle it", fixed = TRUE)
       expect_match(conditionMessage(e), "pred_corr = FALSE", fixed = TRUE)
       e <- vpc_err(ferx_vpc(vpc_fit("warfarin", ids), n_sim = 5L,
                             pred_corr = TRUE, uloq = 20))
       expect_s3_class(e, "ferx_vpc_error")
-      expect_match(conditionMessage(e), "(uloq = 20) with vpc", fixed = TRUE)
+      expect_match(conditionMessage(e), "(uloq = 20):", fixed = TRUE)
     })
     # From 1.2.9 on there is no refusal: the call gets as far as simulating.
     for (v in c("1.2.9", "1.3.8")) {
@@ -511,6 +513,14 @@ test_that("censored rows are coded strictly past the limit in use, at any magnit
     expect_true(is.finite(lo) && lo < lim)
     expect_true(is.finite(hi) && hi > lim)
   }
+  # A limit on its own side of zero codes at -1 / 1 at any magnitude (the
+  # offset cancels it). Past ~9e307 on the far side the offset overflows to
+  # -Inf / Inf: still strictly past the limit, and every vpc version counts
+  # an infinite DV as censored.
+  expect_identical(.ferx_vpc_past(1e308, "below"), -1)
+  expect_identical(.ferx_vpc_past(-1e308, "above"), 1)
+  expect_identical(.ferx_vpc_past(-1e308, "below"), -Inf)
+  expect_identical(.ferx_vpc_past(1e308, "above"), Inf)
   obs <- data.frame(DV = c(5, 2, 7, 2), CENS = c(0, 1, 0, 1))
   # A negative limit, so the code from `lloq =` (-3 - 3 - 1) differs from
   # one taken from the rows' DV (2 - 2 - 1).

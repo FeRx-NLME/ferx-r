@@ -34,7 +34,7 @@
 #' (\code{uloq =} on a fit with \code{CENS = 1} rows, or \code{lloq =} with
 #' \code{CENS = -1} rows).
 #' \pkg{vpc} draws the limit. A prediction-corrected VPC with a limit needs
-#' \pkg{vpc} 1.2.9 or later; older versions (1.2.4 is the one on CRAN) censor
+#' \pkg{vpc} 1.2.9 or later; older versions censor
 #' the simulated values at it and then fail on them, so with those it is
 #' refused and \code{pred_corr = FALSE} is the way to show such a fit.
 #'
@@ -387,16 +387,16 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   lim <- c(if (!is.null(lloq)) sprintf("lloq = %s", format(lloq)),
            if (!is.null(uloq)) sprintf("uloq = %s", format(uloq)))
   from <- if (is.null(lloq_given) && is.null(uloq_given)) {
-    " (from the fit's censored observations, CENS = 1 / -1)"
+    ", taken from the fit's censored observations"
   } else {
     ""
   }
   .ferx_vpc_stop(paste0(
-    "A prediction-corrected VPC cannot use a quantification limit (",
-    paste(lim, collapse = ", "), from, ") with vpc ",
-    format(.ferx_vpc_version()), ": it censors the simulated values at the ",
-    "limit and then fails on them. vpc ", .FERX_VPC_PC_LIMIT, " and later ",
-    "handle it; with this version use pred_corr = FALSE for a VPC of this fit."
+    "vpc ", format(.ferx_vpc_version()), " cannot draw a prediction-corrected ",
+    "VPC with a quantification limit (", paste(lim, collapse = ", "), from,
+    "): it censors the simulated values at the limit and then fails on them. ",
+    "vpc ", .FERX_VPC_PC_LIMIT, " and later handle it; with this version use ",
+    "pred_corr = FALSE for a VPC of this fit."
   ))
 }
 
@@ -468,12 +468,15 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   list(obs = obs, lloq = lloq, uloq = uloq)
 }
 
-# A finite DV strictly past `limit`, which vpc::vpc() counts as censored.
+# A DV strictly past `limit`, which vpc::vpc() counts as censored.
 # Not NA: vpc >= 1.3.5 removes an observation with a missing DV instead of
 # counting it, which left the observed percentiles too high (#824); every
 # version turns a value past the limit into its own censored code (NA in
 # 1.2.4, -Inf / Inf in 1.3.x) before binning, log_y or the plot see it.
-# Offset by |limit| + 1 so it stays past a limit of any magnitude.
+# Offset by |limit| + 1 so it stays strictly past a limit of any magnitude
+# (`lloq - 1 == lloq` from |lloq| ~ 1e16): -1 for any positive LLOQ, 1 for
+# any negative ULOQ. Only an LLOQ below ~-9e307 or a ULOQ above ~9e307
+# overflows, to -Inf / Inf, which every vpc version also counts as censored.
 .ferx_vpc_past <- function(limit, side) {
   if (identical(side, "below")) limit - abs(limit) - 1 else limit + abs(limit) + 1
 }

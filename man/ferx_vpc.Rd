@@ -90,7 +90,7 @@ refused, as is a limit on the other side from the fit's censoring
 (\code{uloq =} on a fit with \code{CENS = 1} rows, or \code{lloq =} with
 \code{CENS = -1} rows).
 \pkg{vpc} draws the limit. A prediction-corrected VPC with a limit needs
-\pkg{vpc} 1.2.9 or later; older versions (1.2.4 is the one on CRAN) censor
+\pkg{vpc} 1.2.9 or later; older versions censor
 the simulated values at it and then fail on them, so with those it is
 refused and \code{pred_corr = FALSE} is the way to show such a fit.
 
