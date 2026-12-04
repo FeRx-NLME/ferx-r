@@ -1,0 +1,104 @@
+name: vpc-github
+
+# ferx_vpc() and its siblings wrap vpc::vpc(). CI otherwise installs vpc from
+# CRAN (via Suggests), but the GitHub vpc (ronkeizer/vpc) has moved on: vpc
+# >= 1.3.5 drops rows with an NA DV, which made ferx_vpc()'s NA coding of
+# censored observations give wrong observed percentiles (#824), and the CRAN
+# copy never exercises that path (#827). This job runs the vpc-dependent test
+# files against the GitHub default branch, not a pinned SHA, so a vpc change
+# that breaks ferx shows up here. It runs weekly, by hand, and on PRs that
+# touch the vpc wrappers or their tests - not on every PR, so a commit in vpc
+# cannot turn unrelated PRs red.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'R/ferx_vpc*.R'
+      - 'R/ferx_contrast_vpc.R'
+      - 'tests/testthat/test-ferx_vpc*.R'
+      - 'tests/testthat/test-ferx_contrast_vpc.R'
+      - 'tests/testthat/test-mixture-packed-estimate.R'
+      - '.github/workflows/vpc-github.yaml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  vpc-github:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    name: vpc tests against GitHub vpc
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      NOT_CRAN: 'true'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Restore only: R-CMD-check owns this cache and saves it.
+      - name: Restore cargo registry and target
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/rust/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('src/rust/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          needs: check
+
+      # Over the CRAN vpc that Suggests just installed.
+      - name: Install vpc from GitHub
+        run: |
+          pak::pkg_install("github::ronkeizer/vpc")
+          d <- utils::packageDescription("vpc")
+          cat(sprintf("vpc %s from %s, %s@%s\n", d$Version,
+                      if (is.null(d$RemoteType)) "CRAN" else d$RemoteType,
+                      d$RemoteRepo, d$RemoteSha))
+        shell: Rscript {0}
+
+      - name: Install ferx
+        run: R CMD INSTALL .
+
+      # Fails on any failed or erroring test, and when the pcVPC-with-a-limit
+      # test is skipped or missing: it skips below vpc 1.2.9, so a skip means
+      # the GitHub install did not take and the job tested CRAN's vpc again.
+      - name: Run the vpc-dependent tests
+        run: |
+          files <- c("ferx_vpc", "ferx_vpc_tte", "ferx_vpc_cif", "ferx_vpc_rtte",
+                     "ferx_vpc_kmmc", "ferx_contrast_vpc", "mixture-packed-estimate")
+          res <- as.data.frame(testthat::test_dir(
+            "tests/testthat",
+            filter = paste0("^(", paste(files, collapse = "|"), ")$"),
+            package = "ferx", load_package = "installed",
+            reporter = "progress", stop_on_failure = FALSE
+          ))
+          missing <- setdiff(paste0("test-", files, ".R"), unique(res$file))
+          if (length(missing)) stop("no tests ran from: ", toString(missing))
+          bad <- res[res$failed > 0 | res$error, c("file", "test")]
+          if (nrow(bad)) {
+            print(bad, row.names = FALSE)
+            stop(nrow(bad), " vpc test(s) failed against GitHub vpc")
+          }
+          pc <- res[grepl("^pcVPC with a limit runs on vpc >= 1.2.9", res$test), ]
+          if (!nrow(pc) || any(pc$skipped))
+            stop("the pcVPC-with-a-limit test was skipped or missing: GitHub vpc not installed?")
+          cat(sprintf("%d tests in %d files passed; pcVPC limit test ran %d time(s)\n",
+                      nrow(res), length(files), nrow(pc)))
+        shell: Rscript {0}
