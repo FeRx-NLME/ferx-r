@@ -14,6 +14,7 @@ ferx_vpc(
   lloq = NULL,
   uloq = NULL,
   horizon = NULL,
+  idv = "TIME",
   ...
 )
 }
@@ -43,6 +44,10 @@ both \code{NULL}, each is taken from the fit's \code{CENS = 1} /
 \item{horizon}{Administrative horizon for the simulation; required by a
 joint PK-TTE model (see \code{\link{ferx_simulate}()}).}
 
+\item{idv}{The x axis: the name of a numeric column of \code{fit$sdtab},
+such as \code{"TIME"} (the default), \code{"TAD"} or \code{"TAFD"}. Not
+\code{"ID"}, \code{"DV"} or \code{"PRED"}, nor a \code{stratify} column.}
+
 \item{...}{Further arguments to \code{vpc::vpc()}, for example \code{bins},
 \code{n_bins}, \code{pi}, \code{ci}, \code{log_y},
 \code{pred_corr_lower_bnd}, \code{xlab} or \code{vpcdb = TRUE}. The
@@ -53,7 +58,8 @@ refused.}
 \value{
 What \code{vpc::vpc()} returns: a ggplot object, or with
 \code{vpcdb = TRUE} its data (\code{obs} and \code{sim} with \pkg{vpc}'s
-column names, \code{TIME} as \code{idv}).
+column names, the \code{idv} column - \code{TIME} by default - as
+\code{idv}).
 }
 \description{
 Simulates \code{n_sim} replicates of the fit's design at its estimates and
@@ -94,6 +100,21 @@ refused, as is a limit on the other side from the fit's censoring
 the simulated values at it and then fail on them, so with those it is
 refused and \code{pred_corr = FALSE} is the way to show such a fit.
 
+\strong{Time after dose.} \code{idv} picks the x axis: any numeric column
+of \code{fit$sdtab}, such as \code{"TAD"} (time after the most recent dose,
+steady-state aware) or \code{"TAFD"} (time after the first dose). A
+simulated row takes the value of the observation it matches, so the
+observed and simulated rows sit at the same x. Against \code{TAD},
+\pkg{vpc} bins every dose together; when those doses differ (first dose
+and steady state, or several dose levels) use \code{pred_corr = TRUE}, or
+\code{stratify = "OCC"} for one panel per occasion. An observation with no
+value (\code{TAD} is \code{NaN} before a subject's first dose) has no
+place on the axis: it is left out of the observed and the simulated rows,
+with a warning of class \code{ferx_vpc_idv_dropped}. The sdtab's
+\code{TAD} counts a dose at the observation's own time as the most recent
+one, whatever the record order, so a pre-dose sample at a dose time
+reads \code{TAD} 0, or just below it (ferx-core #3422).
+
 \strong{Several endpoints.} A fit with more than one continuous endpoint
 (\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event
 endpoint has its own VPC, \code{\link{ferx_vpc_tte}()}; a joint PK-TTE fit's
@@ -107,6 +128,11 @@ if (requireNamespace("vpc", quietly = TRUE)) {
   fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
   ferx_vpc(fit, n_sim = 100)
   ferx_vpc(fit, n_sim = 100, pred_corr = TRUE)
+
+  # Multiple doses: against time after dose, one panel per occasion
+  ex <- ferx_example("warfarin_iov")
+  fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
+  ferx_vpc(fit, n_sim = 100, idv = "TAD", stratify = "OCC")
 }
 }
 

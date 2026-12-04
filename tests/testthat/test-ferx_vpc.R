@@ -387,7 +387,146 @@ for (ids in c("numeric", "text")) {
     expect_false("mdv" %in% c(db$obs$WT_GROUP, db$sim$WT_GROUP))
     expect_setequal(unique(db$obs$strat), c("even", "odd"))
   })
+
+  # -- idv: the x axis (#826). warfarin_iov doses at 0 and 120 h, so TAD and
+  # TIME differ on every second-occasion row. --
+
+  test_that(paste0("idv = \"TAD\": obs and every replicate sit at the observation's sdtab TAD (", ids, " IDs)"), {
+    # Mutations: idv not passed to vpc (x stays TIME); the sim rows' x taken
+    # from their own TIME instead of the matched observation's TAD.
+    fit <- vpc_fit("warfarin_iov", ids)
+    obs <- vpc_obs(fit)
+    expect_true(sum(abs(obs$TAD - obs$TIME) > 1) > 50L)
+    db <- ferx_vpc(fit, n_sim = 10L, idv = "TAD", vpcdb = TRUE)
+    expect_equal(db$xlab, "TAD")
+    expect_equal(nrow(db$obs), nrow(obs))
+    expect_equal(db$obs$idv, obs$TAD)
+    expect_identical(as.character(db$obs$id), as.character(obs$ID))
+    for (r in c(1L, 4L, 10L)) {
+      s <- db$sim[db$sim$sim == r, ]
+      expect_identical(as.character(s$id), as.character(obs$ID))
+      expect_equal(s$idv, obs$TAD)
+      expect_equal(s$TIME, obs$TIME)
+    }
+    expect_lte(max(db$bins), max(obs$TAD) + 1e-8)
+    # The default is still TIME.
+    db0 <- ferx_vpc(fit, n_sim = 2L, vpcdb = TRUE)
+    expect_equal(db0$obs$idv, obs$TIME)
+    expect_equal(db0$xlab, "TIME")
+  })
+
+  test_that(paste0("idv = \"TAD\" with stratify = \"OCC\" and pred_corr: one panel per occasion, PRED per row (", ids, " IDs)"), {
+    # Mutations: the stratum or PRED attached out of step with the x value.
+    fit <- vpc_fit("warfarin_iov", ids)
+    obs <- vpc_obs(fit)
+    db <- ferx_vpc(fit, n_sim = 5L, idv = "TAD", stratify = "OCC",
+                   pred_corr = TRUE, vpcdb = TRUE)
+    expect_equal(as.numeric(db$obs$OCC), as.numeric(obs$OCC))
+    expect_setequal(unique(as.character(db$obs$strat)), c("1", "2"))
+    for (r in c(1L, 5L)) {
+      s <- db$sim[db$sim$sim == r, ]
+      expect_equal(as.numeric(s$OCC), as.numeric(obs$OCC))
+      expect_equal(s$idv, obs$TAD)
+      expect_equal(s$pred, obs$PRED)
+    }
+  })
+
+  test_that(paste0("idv = \"TAD\" on a censored fit: the coding and the limit are unchanged (", ids, " IDs)"), {
+    # warfarin_iov with every DV below 2 censored at 2 (CENS = 1), so the
+    # censored rows include second-occasion troughs whose TAD is not their
+    # TIME. Mutations: the x taken from TIME; the coding lost under idv.
+    bloq <- function(d) {
+      low <- d$EVID == "0" & suppressWarnings(as.numeric(d$DV)) < 2
+      d$CENS <- ifelse(low, "1", "0")
+      d$DV[low] <- "2"
+      d
+    }
+    fit <- vpc_fit("warfarin_iov", ids, edit = bloq, tag = "bloq")
+    obs <- vpc_obs(fit)
+    cens <- obs$CENS %in% 1
+    expect_gt(sum(cens & abs(obs$TAD - obs$TIME) > 1), 10L)
+    fr <- .ferx_vpc_frames(fit, n_sim = 2L, seed = 1L, cmt = NULL,
+                           stratify = NULL, lloq = NULL, uloq = NULL,
+                           horizon = NULL, idv = "TAD")
+    expect_equal(fr$lloq, 2)
+    expect_equal(fr$obs$DV[cens], rep(-1, sum(cens)))
+    expect_equal(fr$obs$TAD, obs$TAD)
+    expect_equal(fr$sim$TAD, rep(obs$TAD, 2L))
+    db <- ferx_vpc(fit, n_sim = 5L, idv = "TAD", vpcdb = TRUE)
+    expect_false(any(is.finite(db$obs$dv[cens])))
+    expect_equal(db$lloq, 2)
+  })
+
+  test_that(paste0("idv = \"TAD\": an observation before the first dose is left out of obs and sim, with a warning (", ids, " IDs)"), {
+    # Subject 1's first dose moved from 0 h to 0.75 h, after its 0.5 h
+    # sample, which then has no TAD (NaN). Mutations: the rows kept (vpc gets
+    # an NA x); dropped from obs only (sim out of step).
+    late <- function(d) {
+      s1 <- which(d$ID %in% c("1", "S1"))
+      dose <- s1[d$EVID[s1] == "1"][[1L]]
+      first_obs <- s1[d$EVID[s1] == "0"][[1L]]
+      d$TIME[dose] <- "0.75"
+      d[c(setdiff(seq_len(first_obs), dose), dose,
+          setdiff(seq_len(nrow(d)), seq_len(first_obs))), ]
+    }
+    fit <- vpc_fit("warfarin_iov", ids, edit = late, tag = "late")
+    obs <- vpc_obs(fit)
+    gone <- !is.finite(obs$TAD)
+    expect_equal(sum(gone), 1L)
+    expect_equal(obs$TIME[gone], 0.5)
+    w <- NULL
+    db <- withCallingHandlers(
+      ferx_vpc(fit, n_sim = 4L, idv = "TAD", vpcdb = TRUE),
+      ferx_vpc_idv_dropped = function(c) {
+        w <<- c
+        invokeRestart("muffleWarning")
+      }
+    )
+    expect_s3_class(w, "ferx_vpc_idv_dropped")
+    expect_match(conditionMessage(w), paste0("left out 1 of ", nrow(obs)),
+                 fixed = TRUE)
+    expect_match(conditionMessage(w), "first dose", fixed = TRUE)
+    expect_equal(nrow(db$obs), nrow(obs) - 1L)
+    expect_equal(db$obs$idv, obs$TAD[!gone])
+    for (r in 1:4) {
+      s <- db$sim[db$sim$sim == r, ]
+      expect_identical(as.character(s$id), as.character(obs$ID[!gone]))
+      expect_equal(s$idv, obs$TAD[!gone])
+    }
+    # Against TIME nothing is left out, and nothing is said.
+    expect_no_warning(db0 <- ferx_vpc(fit, n_sim = 2L, vpcdb = TRUE))
+    expect_equal(nrow(db0$obs), nrow(obs))
+  })
 }
+
+test_that("idv refusals: shape, reserved columns, stratify overlap, unknown or non-numeric column (#826)", {
+  # Mutation: each check removed. All refused before simulating.
+  fit <- vpc_fit("warfarin_iov")
+  local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
+  for (bad in list(3, c("TIME", "TAD"), NA_character_, "")) {
+    e <- vpc_err(ferx_vpc(fit, n_sim = 5L, idv = bad))
+    expect_s3_class(e, "ferx_vpc_error")
+    expect_match(conditionMessage(e), "single column name of fit$sdtab",
+                 fixed = TRUE)
+  }
+  for (bad in c("ID", "DV", "PRED")) {
+    e <- vpc_err(ferx_vpc(fit, n_sim = 5L, idv = bad))
+    expect_s3_class(e, "ferx_vpc_error")
+    expect_match(conditionMessage(e), "already built from", fixed = TRUE)
+  }
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, idv = "OCC", stratify = "OCC"))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e), "also in `stratify`", fixed = TRUE)
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, idv = "TSLD"))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e), "`idv = \"TSLD\"` is not a column of fit$sdtab",
+               fixed = TRUE)
+  expect_match(conditionMessage(e), "TAD", fixed = TRUE)
+  expect_no_match(conditionMessage(e), "simulated", fixed = TRUE)
+  e <- vpc_err(.ferx_vpc_idv_values(data.frame(GRP = "a"), "GRP"))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e), "not numeric", fixed = TRUE)
+})
 
 test_that("a fit loaded from .fitrx gives the live fit's VPC data", {
   fit <- vpc_fit("warfarin")
@@ -446,7 +585,8 @@ test_that("an adapter-owned argument in ... is refused with its replacement", {
   expect_match(conditionMessage(e), "`n_sim =`", fixed = TRUE)
   e <- vpc_err(ferx_vpc(fit, sim_cols = list()))
   expect_match(conditionMessage(e), "`sim_cols`", fixed = TRUE)
-  e <- vpc_err(ferx_vpc(fit, 5L, 1L, FALSE, NULL, NULL, NULL, NULL, NULL, 3))
+  e <- vpc_err(ferx_vpc(fit, 5L, 1L, FALSE, NULL, NULL, NULL, NULL, NULL,
+                        "TIME", 3))
   expect_match(conditionMessage(e), "must be named", fixed = TRUE)
 })
 

@@ -165,6 +165,18 @@ A fit with several continuous endpoints needs `cmt =`; `stratify =` takes
 columns of the fit's data. Time-to-event endpoints have their own VPC,
 `ferx_vpc_tte()`.
 
+With multiple doses a VPC against absolute time is hard to read. `idv =`
+picks another x axis from the fit's `sdtab`, usually `"TAD"` (time after
+dose): each simulated row takes its observation's value, every dose shares
+one set of bins, and `pred_corr = TRUE` or `stratify = "OCC"` keeps doses
+that differ apart.
+
+```{r ferx-vpc-tad, eval = FALSE}
+iov <- ferx_example("warfarin_iov")   # doses at 0 h and 120 h
+iov_fit <- ferx_fit(iov$model, iov$data, verbose = FALSE)
+ferx_vpc(iov_fit, idv = "TAD", pred_corr = TRUE)
+```
+
 ### Contrast VPC: checking the treatment difference
 
 In a model-based meta-analysis (MBMA) the estimand is the **treatment
