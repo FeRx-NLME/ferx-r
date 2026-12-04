@@ -38,6 +38,21 @@
 #' the simulated values at it and then fail on them, so with those it is
 #' refused and \code{pred_corr = FALSE} is the way to show such a fit.
 #'
+#' \strong{Time after dose.} \code{idv} picks the x axis: any numeric column
+#' of \code{fit$sdtab}, such as \code{"TAD"} (time after the most recent dose,
+#' steady-state aware) or \code{"TAFD"} (time after the first dose). A
+#' simulated row takes the value of the observation it matches, so the
+#' observed and simulated rows sit at the same x. Against \code{TAD},
+#' \pkg{vpc} bins every dose together; when those doses differ (first dose
+#' and steady state, or several dose levels) use \code{pred_corr = TRUE}, or
+#' \code{stratify = "OCC"} for one panel per occasion. An observation with no
+#' value (\code{TAD} is \code{NaN} before a subject's first dose) has no
+#' place on the axis: it is left out of the observed and the simulated rows,
+#' with a warning of class \code{ferx_vpc_idv_dropped}. The sdtab's
+#' \code{TAD} counts a dose at the observation's own time as the most recent
+#' one, whatever the record order, so a pre-dose sample at a dose time
+#' reads \code{TAD} 0.
+#'
 #' \strong{Several endpoints.} A fit with more than one continuous endpoint
 #' (\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event
 #' endpoint has its own VPC, \code{\link{ferx_vpc_tte}()}; a joint PK-TTE fit's
@@ -61,6 +76,9 @@
 #'   \code{CENS = -1} rows.
 #' @param horizon Administrative horizon for the simulation; required by a
 #'   joint PK-TTE model (see \code{\link{ferx_simulate}()}).
+#' @param idv The x axis: the name of a numeric column of \code{fit$sdtab},
+#'   such as \code{"TIME"} (the default), \code{"TAD"} or \code{"TAFD"}. Not
+#'   \code{"ID"}, \code{"DV"} or \code{"PRED"}, nor a \code{stratify} column.
 #' @param ... Further arguments to \code{vpc::vpc()}, for example \code{bins},
 #'   \code{n_bins}, \code{pi}, \code{ci}, \code{log_y},
 #'   \code{pred_corr_lower_bnd}, \code{xlab} or \code{vpcdb = TRUE}. The
@@ -70,7 +88,8 @@
 #'
 #' @return What \code{vpc::vpc()} returns: a ggplot object, or with
 #'   \code{vpcdb = TRUE} its data (\code{obs} and \code{sim} with \pkg{vpc}'s
-#'   column names, \code{TIME} as \code{idv}).
+#'   column names, the \code{idv} column - \code{TIME} by default - as
+#'   \code{idv}).
 #'
 #' @examples
 #' \donttest{
@@ -79,6 +98,11 @@
 #'   fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
 #'   ferx_vpc(fit, n_sim = 100)
 #'   ferx_vpc(fit, n_sim = 100, pred_corr = TRUE)
+#'
+#'   # Multiple doses: against time after dose, one panel per occasion
+#'   ex <- ferx_example("warfarin_iov")
+#'   fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
+#'   ferx_vpc(fit, n_sim = 100, idv = "TAD", stratify = "OCC")
 #' }
 #' }
 #'
@@ -88,7 +112,7 @@
 #' @export
 ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
                      cmt = NULL, stratify = NULL, lloq = NULL, uloq = NULL,
-                     horizon = NULL, ...) {
+                     horizon = NULL, idv = "TIME", ...) {
   if (!.ferx_has_vpc()) {
     .ferx_vpc_stop(paste0(
       "ferx_vpc() needs the vpc package. Install it with ",
@@ -114,19 +138,21 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
        anyNA(stratify) || anyDuplicated(stratify))) {
     .ferx_vpc_stop("`stratify` must be NULL or distinct column names.")
   }
+  .ferx_vpc_check_idv(idv, stratify)
 
   fit <- .ferx_fit_canonical(fit, "ferx_vpc")
   frames <- .ferx_vpc_frames(fit, n_sim = n_sim, seed = seed, cmt = cmt,
                              stratify = stratify, lloq = lloq, uloq = uloq,
-                             horizon = horizon, pred_corr = pred_corr)
+                             horizon = horizon, pred_corr = pred_corr,
+                             idv = idv)
 
   args <- c(
     list(
       sim = frames$sim,
       obs = frames$obs,
-      sim_cols = list(id = "ID", dv = "DV_SIM", idv = "TIME", sim = "SIM",
+      sim_cols = list(id = "ID", dv = "DV_SIM", idv = idv, sim = "SIM",
                       pred = "PRED"),
-      obs_cols = list(id = "ID", dv = "DV", idv = "TIME", pred = "PRED"),
+      obs_cols = list(id = "ID", dv = "DV", idv = idv, pred = "PRED"),
       pred_corr = pred_corr,
       stratify = stratify,
       lloq = frames$lloq,
@@ -190,17 +216,66 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   as.numeric(x)
 }
 
+# `idv` before the fit is read: a single name, not one of the columns that
+# fill vpc's other roles (id, dv, pred), and not a `stratify` column, which
+# is read from the data file and would overwrite it. Whether the sdtab has
+# it is checked in .ferx_vpc_frames().
+.FERX_VPC_IDV_RESERVED <- c("ID", "DV", "PRED")
+
+.ferx_vpc_check_idv <- function(idv, stratify) {
+  if (!is.character(idv) || length(idv) != 1L || is.na(idv) || !nzchar(idv)) {
+    .ferx_vpc_stop(paste0(
+      "`idv` must be a single column name of fit$sdtab, such as \"TIME\" or ",
+      "\"TAD\"."
+    ))
+  }
+  if (idv %in% .FERX_VPC_IDV_RESERVED) {
+    .ferx_vpc_stop(paste0(
+      "`idv = \"", idv, "\"` is a column the VPC is already built from (",
+      paste(.FERX_VPC_IDV_RESERVED, collapse = ", "), "); pick the x axis, ",
+      "such as \"TIME\" or \"TAD\"."
+    ))
+  }
+  if (idv %in% stratify) {
+    .ferx_vpc_stop(paste0(
+      "`idv = \"", idv, "\"` is also in `stratify`; a column cannot be both ",
+      "the x axis and a stratum."
+    ))
+  }
+  invisible()
+}
+
+# `obs[[idv]]` as numbers, refused unless the sdtab has it as a numeric
+# column.
+.ferx_vpc_idv_values <- function(obs, idv) {
+  if (!idv %in% names(obs)) {
+    .ferx_vpc_stop(paste0(
+      "`idv = \"", idv, "\"` is not a column of fit$sdtab. Its columns are: ",
+      paste(setdiff(names(obs), .FERX_VPC_IDV_RESERVED), collapse = ", "), "."
+    ))
+  }
+  v <- obs[[idv]]
+  if (!is.numeric(v)) {
+    .ferx_vpc_stop(paste0(
+      "`idv = \"", idv, "\"` names a column of fit$sdtab that is not ",
+      "numeric, so it cannot be the x axis."
+    ))
+  }
+  as.numeric(v)
+}
+
 .ferx_vpc_list <- function(x) {
   paste(format(sort(unique(x)), trim = TRUE, drop0trailing = TRUE),
         collapse = ", ")
 }
 
 # The observation and simulation frames vpc::vpc() gets, with the limits it
-# draws. `obs` has ID, TIME, DV (censored rows coded past the limit), PRED, CMT and the
-# `stratify` columns; `sim` the same keys with SIM and DV_SIM, one block of
-# rows per replicate in `obs` order.
+# draws. `obs` has ID, TIME, DV (censored rows coded past the limit), PRED, CMT, the
+# `stratify` columns and `idv`; `sim` the same keys with SIM and DV_SIM, one
+# block of rows per replicate in `obs` order. Rows whose `idv` is not finite
+# are left out of both.
 .ferx_vpc_frames <- function(fit, n_sim, seed, cmt, stratify, lloq, uloq,
-                             horizon, pred_corr = FALSE) {
+                             horizon, pred_corr = FALSE, idv = "TIME") {
   sdtab <- fit$sdtab
   blocks <- .fitrx_sdtab_blocks(fit)
   if (length(blocks$gaussian) == 0L) {
@@ -222,6 +297,7 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     cmt <- .ferx_vpc_pick_cmt(cmt, obs$CMT, tte_cmt)
     obs <- obs[obs$CMT == cmt, , drop = FALSE]
   }
+  x <- .ferx_vpc_idv_values(obs, idv)
   cens <- .ferx_vpc_censor(obs, lloq, uloq)
   obs <- cens$obs
   if (pred_corr && (!is.null(cens$lloq) || !is.null(cens$uloq)) &&
@@ -256,6 +332,30 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 
   obs_out <- obs[, c("ID", "TIME", "DV", "PRED", "CMT",
                      stratify[stratify != "CMT"]), drop = FALSE]
+  # The x axis: each simulated row at its observation's value, as with PRED.
+  obs_out[[idv]] <- x
+  sim_out[[idv]] <- rep(x, n_sim)
+  # Every row is matched and censor-coded first; only then are the rows with
+  # no place on the axis left out, from obs and from every replicate.
+  gone <- !is.finite(x)
+  if (all(gone)) {
+    .ferx_vpc_stop(paste0(
+      "No observation of this fit has a `", idv, "` value (all NaN), so ",
+      "there is nothing to draw against it."
+    ))
+  }
+  if (any(gone)) {
+    warning(warningCondition(paste0(
+      "ferx_vpc() left out ", sum(gone), " of ", length(x), " observations ",
+      "with no `", idv, "` value (", idv, " is NaN",
+      if (identical(idv, "TAD")) ", e.g. before a subject's first dose" else "",
+      "), and their simulated rows."
+    ), class = "ferx_vpc_idv_dropped", call = NULL))
+    obs_out <- obs_out[!gone, , drop = FALSE]
+    sim_out <- sim_out[rep(!gone, n_sim), , drop = FALSE]
+    rownames(obs_out) <- NULL
+    rownames(sim_out) <- NULL
+  }
   list(obs = obs_out, sim = sim_out, lloq = cens$lloq, uloq = cens$uloq)
 }
 
