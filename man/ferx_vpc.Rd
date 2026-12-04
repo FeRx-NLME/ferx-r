@@ -76,8 +76,12 @@ not match every observation exactly once the call is refused.
 
 \strong{Censoring.} An observation with \code{CENS = 1} (below the LLOQ) or
 \code{CENS = -1} (above the ULOQ) carries the limit, not a measurement, in
-\code{DV}; \code{ferx_vpc()} blanks it, so it is not plotted as an observed
-value. \code{lloq} defaults to the \code{DV} of the \code{CENS = 1} rows and
+\code{DV}; \code{ferx_vpc()} hands it to \pkg{vpc} as a value past the
+limit (\code{lloq - |lloq| - 1}, so -1 for a positive LLOQ, and
+\code{uloq + |uloq| + 1}), which \pkg{vpc}
+counts as censored in the observed percentiles and does not plot. (Not as
+\code{NA}: \pkg{vpc} 1.3.5 and later remove a missing value instead of
+counting it.) \code{lloq} defaults to the \code{DV} of the \code{CENS = 1} rows and
 \code{uloq} to that of the \code{CENS = -1} rows; \pkg{vpc} takes one limit,
 so several values are refused unless you pass \code{lloq =} /
 \code{uloq =}. It also takes only one of the two, and counts every censored
@@ -85,9 +89,10 @@ observation past that one limit. So a fit censored on both sides is
 refused, as is a limit on the other side from the fit's censoring
 (\code{uloq =} on a fit with \code{CENS = 1} rows, or \code{lloq =} with
 \code{CENS = -1} rows).
-\pkg{vpc} draws the limit. A prediction-corrected VPC with a limit is
-refused: \pkg{vpc} (1.2.4) censors the simulated values at it and then fails
-on them, so use \code{pred_corr = FALSE} for such a fit.
+\pkg{vpc} draws the limit. A prediction-corrected VPC with a limit needs
+\pkg{vpc} 1.2.9 or later; older versions (1.2.4 is the one on CRAN) censor
+the simulated values at it and then fail on them, so with those it is
+refused and \code{pred_corr = FALSE} is the way to show such a fit.
 
 \strong{Several endpoints.} A fit with more than one continuous endpoint
 (\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event

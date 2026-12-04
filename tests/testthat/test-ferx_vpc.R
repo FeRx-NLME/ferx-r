@@ -125,33 +125,86 @@ for (ids in c("numeric", "text")) {
     }
   })
 
-  test_that(paste0("censoring: CENS = 1 observations are blanked and lloq comes from them (", ids, " IDs)"), {
-    # Mutation: the censoring blank removed (the 10 rows come back at DV = 2).
+  test_that(paste0("censoring: CENS = 1 observations are coded below the LLOQ, which comes from them (", ids, " IDs)"), {
+    # Mutations: the censoring code removed (the 10 rows come back at DV = 2,
+    # which vpc does not count as censored); the code put back to NA, which
+    # vpc >= 1.3.5 drops (#824).
     for (bm in list(NULL, "drop")) {
       fit <- vpc_fit("warfarin_bloq", ids, bloq_method = bm)
       obs <- vpc_obs(fit)
       cens <- obs$CENS %in% 1
       expect_equal(sum(cens), 10L)
+      # What ferx_vpc() hands to vpc: every row, censored ones finite and
+      # strictly below the limit.
+      fr <- .ferx_vpc_frames(fit, n_sim = 2L, seed = 1L, cmt = NULL,
+                             stratify = NULL, lloq = NULL, uloq = NULL,
+                             horizon = NULL)
+      expect_equal(nrow(fr$obs), nrow(obs))
+      expect_equal(fr$lloq, 2)
+      expect_null(fr$uloq)
+      expect_equal(fr$obs$DV[cens], rep(-1, 10L))
+      expect_equal(fr$obs$DV[!cens], obs$DV[!cens])
+      # What vpc made of it: the same rows, the censored ones its own censored
+      # code (NA in vpc 1.2.4, -Inf in 1.3.x), the rest observed values.
       db <- ferx_vpc(fit, n_sim = 5L, vpcdb = TRUE)
       expect_equal(nrow(db$obs), nrow(obs))
-      expect_true(all(is.na(db$obs$dv[cens])))
-      expect_false(anyNA(db$obs$dv[!cens]))
+      expect_false(any(is.finite(db$obs$dv[cens])))
+      expect_true(all(is.finite(db$obs$dv[!cens])))
       expect_equal(db$lloq, 2)
     }
   })
 
-  test_that(paste0("pcVPC with a limit is refused before simulating, naming it (", ids, " IDs)"), {
-    # Mutation: the refusal removed (vpc 1.2.4 then fails in quantile()).
+  test_that(paste0("censoring: the observed percentiles count the censored rows (", ids, " IDs)"), {
+    # #824's reproduction. In the last bin (96-121 h) the observed median is
+    # below the LLOQ, so vpc reports it as censored (NA). Mutation: censored
+    # rows coded NA - vpc >= 1.3.5 drops them and reports obs50 = 2.705.
+    fit <- vpc_fit("warfarin_bloq", ids)
+    db <- suppressWarnings(ferx_vpc(
+      fit, n_sim = 20L, seed = 1L, vpcdb = TRUE,
+      bins = c(0, 2, 6, 12, 24, 48, 72, 96, 121)
+    ))
+    aggr <- as.data.frame(db$aggr_obs)
+    expect_equal(nrow(aggr), 8L)
+    expect_true(is.na(aggr$obs5[[8L]]))
+    expect_true(is.na(aggr$obs50[[8L]]))
+    expect_equal(aggr$obs95[[8L]], 3.431, tolerance = 1e-3)
+  })
+
+  test_that(paste0("pcVPC with a limit is refused before simulating on vpc < 1.2.9, naming it (", ids, " IDs)"), {
+    # Mutations: the refusal removed (vpc 1.2.4 then fails in quantile());
+    # the version gate removed (1.2.9 refused); the gate's boundary moved.
     fit <- vpc_fit("warfarin_bloq", ids)
     local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
-    e <- vpc_err(ferx_vpc(fit, n_sim = 5L, pred_corr = TRUE))
-    expect_s3_class(e, "ferx_vpc_error")
-    expect_match(conditionMessage(e), "lloq = 2 (from the fit's censored", fixed = TRUE)
-    expect_match(conditionMessage(e), "pred_corr = FALSE", fixed = TRUE)
-    e <- vpc_err(ferx_vpc(vpc_fit("warfarin", ids), n_sim = 5L,
-                          pred_corr = TRUE, uloq = 20))
-    expect_s3_class(e, "ferx_vpc_error")
-    expect_match(conditionMessage(e), "(uloq = 20):", fixed = TRUE)
+    local({
+      local_mocked_bindings(.ferx_vpc_version = function() package_version("1.2.8"))
+      e <- vpc_err(ferx_vpc(fit, n_sim = 5L, pred_corr = TRUE))
+      expect_s3_class(e, "ferx_vpc_error")
+      expect_match(conditionMessage(e), "lloq = 2 (from the fit's censored", fixed = TRUE)
+      expect_match(conditionMessage(e), "with vpc 1.2.8:", fixed = TRUE)
+      expect_match(conditionMessage(e), "vpc 1.2.9 and later handle it", fixed = TRUE)
+      expect_match(conditionMessage(e), "pred_corr = FALSE", fixed = TRUE)
+      e <- vpc_err(ferx_vpc(vpc_fit("warfarin", ids), n_sim = 5L,
+                            pred_corr = TRUE, uloq = 20))
+      expect_s3_class(e, "ferx_vpc_error")
+      expect_match(conditionMessage(e), "(uloq = 20) with vpc", fixed = TRUE)
+    })
+    # From 1.2.9 on there is no refusal: the call gets as far as simulating.
+    for (v in c("1.2.9", "1.3.8")) {
+      local_mocked_bindings(.ferx_vpc_version = function() package_version(v))
+      e <- vpc_err(ferx_vpc(fit, n_sim = 5L, pred_corr = TRUE))
+      expect_false(inherits(e, "ferx_vpc_error"))
+      expect_identical(conditionMessage(e), "simulated")
+    }
+  })
+
+  test_that(paste0("pcVPC with a limit runs on vpc >= 1.2.9 (", ids, " IDs)"), {
+    skip_if(utils::packageVersion("vpc") < "1.2.9", "needs vpc >= 1.2.9")
+    fit <- vpc_fit("warfarin_bloq", ids)
+    db <- suppressWarnings(ferx_vpc(fit, n_sim = 20L, pred_corr = TRUE,
+                                    vpcdb = TRUE))
+    obs <- vpc_obs(fit)
+    expect_equal(nrow(db$obs), nrow(obs))
+    expect_false(any(is.finite(db$obs$dv[obs$CENS %in% 1])))
   })
 
   test_that(paste0("several LLOQ values are refused unless lloq is given (", ids, " IDs)"), {
@@ -169,10 +222,10 @@ for (ids in c("numeric", "text")) {
     expect_match(conditionMessage(e), "`lloq =`", fixed = TRUE)
     db <- ferx_vpc(fit, n_sim = 5L, lloq = 2, vpcdb = TRUE)
     expect_equal(db$lloq, 2)
-    expect_true(all(is.na(db$obs$dv[vpc_obs(fit)$CENS %in% 1])))
+    expect_false(any(is.finite(db$obs$dv[vpc_obs(fit)$CENS %in% 1])))
   })
 
-  test_that(paste0("ULOQ: CENS = -1 observations are blanked and uloq comes from them (", ids, " IDs)"), {
+  test_that(paste0("ULOQ: CENS = -1 observations are coded above the ULOQ, which comes from them (", ids, " IDs)"), {
     # Mutation: CENS = -1 never marked as censored (review round 1, #1).
     above_only <- function(d) {
       d$CENS[d$CENS == "1"] <- "0"
@@ -186,9 +239,15 @@ for (ids in c("numeric", "text")) {
     above <- obs$CENS %in% -1
     expect_equal(sum(above), 3L)
     expect_false(any(obs$CENS %in% 1))
+    fr <- .ferx_vpc_frames(fit, n_sim = 2L, seed = 1L, cmt = NULL,
+                           stratify = NULL, lloq = NULL, uloq = NULL,
+                           horizon = NULL)
+    expect_equal(nrow(fr$obs), nrow(obs))
+    expect_equal(fr$obs$DV[above], rep(31, 3L))
     db <- ferx_vpc(fit, n_sim = 5L, vpcdb = TRUE)
-    expect_true(all(is.na(db$obs$dv[above])))
-    expect_false(anyNA(db$obs$dv[!above]))
+    expect_equal(nrow(db$obs), nrow(obs))
+    expect_false(any(is.finite(db$obs$dv[above])))
+    expect_true(all(is.finite(db$obs$dv[!above])))
     expect_equal(db$uloq, 15)
     expect_null(db$lloq)
   })
@@ -244,7 +303,7 @@ for (ids in c("numeric", "text")) {
     # The limit on the fit's own side runs.
     db <- ferx_vpc(above, n_sim = 5L, uloq = 15, vpcdb = TRUE)
     expect_equal(db$uloq, 15)
-    expect_true(all(is.na(db$obs$dv[vpc_obs(above)$CENS %in% -1])))
+    expect_false(any(is.finite(db$obs$dv[vpc_obs(above)$CENS %in% -1])))
   })
 
   test_that(paste0("several endpoints: cmt = NULL refused, cmt picks one in obs and sim (", ids, " IDs)"), {
@@ -440,4 +499,28 @@ test_that("the pairing equals a per-row key match on a randomized simulation", {
   k_sim <- ref_key(sim$SIM, sim$CMT, sim$ID, sim$TIME)
   k_obs <- unlist(lapply(1:6, function(r) ref_key(rep(r, nrow(obs)), obs$CMT, obs$ID, obs$TIME)))
   expect_identical(.ferx_vpc_match(obs, sim, 6L), match(k_obs, k_sim))
+})
+
+test_that("censored rows are coded strictly past the limit in use, at any magnitude (#824)", {
+  # Mutations: the offset dropped to a constant 1 (lloq = 1e20 then codes at
+  # the limit itself, which vpc does not count as censored); the code taken
+  # from the CENS rows' DV instead of the limit passed as `lloq =`.
+  for (lim in c(2, 0.001, 0, -5, 1e20)) {
+    lo <- .ferx_vpc_past(lim, "below")
+    hi <- .ferx_vpc_past(lim, "above")
+    expect_true(is.finite(lo) && lo < lim)
+    expect_true(is.finite(hi) && hi > lim)
+  }
+  obs <- data.frame(DV = c(5, 2, 7, 2), CENS = c(0, 1, 0, 1))
+  # A negative limit, so the code from `lloq =` (-3 - 3 - 1) differs from
+  # one taken from the rows' DV (2 - 2 - 1).
+  cens <- .ferx_vpc_censor(obs, lloq = -3, uloq = NULL)
+  expect_equal(cens$lloq, -3)
+  expect_equal(cens$obs$DV, c(5, -7, 7, -7))
+  cens <- .ferx_vpc_censor(obs, lloq = NULL, uloq = NULL)
+  expect_equal(cens$obs$DV, c(5, -1, 7, -1))
+  obs$CENS <- c(0, -1, 0, -1)
+  obs$DV[c(2, 4)] <- 9
+  cens <- .ferx_vpc_censor(obs, lloq = NULL, uloq = 8)
+  expect_equal(cens$obs$DV, c(5, 17, 7, 17))
 })

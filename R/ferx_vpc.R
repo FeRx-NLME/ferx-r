@@ -20,8 +20,12 @@
 #'
 #' \strong{Censoring.} An observation with \code{CENS = 1} (below the LLOQ) or
 #' \code{CENS = -1} (above the ULOQ) carries the limit, not a measurement, in
-#' \code{DV}; \code{ferx_vpc()} blanks it, so it is not plotted as an observed
-#' value. \code{lloq} defaults to the \code{DV} of the \code{CENS = 1} rows and
+#' \code{DV}; \code{ferx_vpc()} hands it to \pkg{vpc} as a value past the
+#' limit (\code{lloq - |lloq| - 1}, so -1 for a positive LLOQ, and
+#' \code{uloq + |uloq| + 1}), which \pkg{vpc}
+#' counts as censored in the observed percentiles and does not plot. (Not as
+#' \code{NA}: \pkg{vpc} 1.3.5 and later remove a missing value instead of
+#' counting it.) \code{lloq} defaults to the \code{DV} of the \code{CENS = 1} rows and
 #' \code{uloq} to that of the \code{CENS = -1} rows; \pkg{vpc} takes one limit,
 #' so several values are refused unless you pass \code{lloq =} /
 #' \code{uloq =}. It also takes only one of the two, and counts every censored
@@ -29,9 +33,10 @@
 #' refused, as is a limit on the other side from the fit's censoring
 #' (\code{uloq =} on a fit with \code{CENS = 1} rows, or \code{lloq =} with
 #' \code{CENS = -1} rows).
-#' \pkg{vpc} draws the limit. A prediction-corrected VPC with a limit is
-#' refused: \pkg{vpc} (1.2.4) censors the simulated values at it and then fails
-#' on them, so use \code{pred_corr = FALSE} for such a fit.
+#' \pkg{vpc} draws the limit. A prediction-corrected VPC with a limit needs
+#' \pkg{vpc} 1.2.9 or later; older versions (1.2.4 is the one on CRAN) censor
+#' the simulated values at it and then fail on them, so with those it is
+#' refused and \code{pred_corr = FALSE} is the way to show such a fit.
 #'
 #' \strong{Several endpoints.} A fit with more than one continuous endpoint
 #' (\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event
@@ -191,7 +196,7 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 }
 
 # The observation and simulation frames vpc::vpc() gets, with the limits it
-# draws. `obs` has ID, TIME, DV (censored rows blanked), PRED, CMT and the
+# draws. `obs` has ID, TIME, DV (censored rows coded past the limit), PRED, CMT and the
 # `stratify` columns; `sim` the same keys with SIM and DV_SIM, one block of
 # rows per replicate in `obs` order.
 .ferx_vpc_frames <- function(fit, n_sim, seed, cmt, stratify, lloq, uloq,
@@ -219,7 +224,8 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   }
   cens <- .ferx_vpc_censor(obs, lloq, uloq)
   obs <- cens$obs
-  if (pred_corr && (!is.null(cens$lloq) || !is.null(cens$uloq))) {
+  if (pred_corr && (!is.null(cens$lloq) || !is.null(cens$uloq)) &&
+      .ferx_vpc_version() < .FERX_VPC_PC_LIMIT) {
     .ferx_vpc_refuse_pc_limit(cens$lloq, cens$uloq, lloq, uloq)
   }
 
@@ -368,9 +374,15 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   ))
 }
 
-# vpc 1.2.4 sets the simulated values past a limit to NA when it
+# vpc before 1.2.9 sets the simulated values past a limit to NA when it
 # prediction-corrects and then takes their quantiles without na.rm, so a
 # pcVPC with a limit fails inside vpc whenever a replicate crosses it.
+# 1.2.9 fixed that (ronkeizer/vpc#104), so only older versions are refused.
+.FERX_VPC_PC_LIMIT <- "1.2.9"
+
+# The installed vpc version, in one place so a test can mock it.
+.ferx_vpc_version <- function() utils::packageVersion("vpc")
+
 .ferx_vpc_refuse_pc_limit <- function(lloq, uloq, lloq_given, uloq_given) {
   lim <- c(if (!is.null(lloq)) sprintf("lloq = %s", format(lloq)),
            if (!is.null(uloq)) sprintf("uloq = %s", format(uloq)))
@@ -381,15 +393,17 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   }
   .ferx_vpc_stop(paste0(
     "A prediction-corrected VPC cannot use a quantification limit (",
-    paste(lim, collapse = ", "), from, "): vpc::vpc() censors the ",
-    "simulated values at it and then fails on them. Use pred_corr = FALSE ",
-    "for a VPC of this fit; the censored observations stay blanked."
+    paste(lim, collapse = ", "), from, ") with vpc ",
+    format(.ferx_vpc_version()), ": it censors the simulated values at the ",
+    "limit and then fails on them. vpc ", .FERX_VPC_PC_LIMIT, " and later ",
+    "handle it; with this version use pred_corr = FALSE for a VPC of this fit."
   ))
 }
 
-# Blank the censored observations and, when no limit is given, take it from
-# them. vpc::vpc() takes one limit, and its quantile_cens() counts every blank
-# observation past that limit (below `lloq`, above `uloq`). A fit censored on
+# Code the censored observations past the limit and, when no limit is given,
+# take it from them. vpc::vpc() takes one limit, and its quantile_cens()
+# counts every censored observation past that limit (below `lloq`, above
+# `uloq`). A fit censored on
 # both sides, or a limit on the other side from the fit's censoring, would put
 # censored observations on the wrong side of the percentiles, so both are
 # refused (#796 review round 2).
@@ -447,8 +461,21 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     lloq <- pick(below, "lloq", "1")
     uloq <- pick(above, "uloq", "-1")
   }
-  obs$DV[below | above] <- NA_real_
+  # The refusals above leave a limit on the censored rows' side whenever
+  # there are any: `lloq` for `below`, `uloq` for `above`.
+  if (any(below)) obs$DV[below] <- .ferx_vpc_past(lloq, "below")
+  if (any(above)) obs$DV[above] <- .ferx_vpc_past(uloq, "above")
   list(obs = obs, lloq = lloq, uloq = uloq)
+}
+
+# A finite DV strictly past `limit`, which vpc::vpc() counts as censored.
+# Not NA: vpc >= 1.3.5 removes an observation with a missing DV instead of
+# counting it, which left the observed percentiles too high (#824); every
+# version turns a value past the limit into its own censored code (NA in
+# 1.2.4, -Inf / Inf in 1.3.x) before binning, log_y or the plot see it.
+# Offset by |limit| + 1 so it stays past a limit of any magnitude.
+.ferx_vpc_past <- function(limit, side) {
+  if (identical(side, "below")) limit - abs(limit) - 1 else limit + abs(limit) + 1
 }
 
 # The `stratify` columns of the fit's data, attached to every simulated row.
