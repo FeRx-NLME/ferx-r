@@ -52,7 +52,8 @@
 #'   \code{data} - a dose that never landed, a covariate with no value for some
 #'   subjects, and so on - travels the same channel, as do the model/data and
 #'   ODE-solver findings \code{ferx_simulate()} reports and a note naming each
-#'   parameter draw skipped because it landed in the flip-flop regime.
+#'   parameter draw skipped because it landed in the flip-flop regime of a
+#'   twin-less inverse-Gaussian model (a transit model has none, ferx-core #3258).
 #' @param fit A \code{ferx_fit} result. Must carry either \code{cov_matrix}
 #'   (asymptotic) or \code{sir_resamples} (SIR) depending on \code{method}.
 #' @param n_uncertainty_draws Number of parameter sets to draw from the
