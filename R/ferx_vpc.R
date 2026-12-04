@@ -51,7 +51,7 @@
 #' with a warning of class \code{ferx_vpc_idv_dropped}. The sdtab's
 #' \code{TAD} counts a dose at the observation's own time as the most recent
 #' one, whatever the record order, so a pre-dose sample at a dose time
-#' reads \code{TAD} 0.
+#' reads \code{TAD} 0, or just below it (ferx-core #3422).
 #'
 #' \strong{Several endpoints.} A fit with more than one continuous endpoint
 #' (\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event

@@ -432,9 +432,19 @@ for (ids in c("numeric", "text")) {
   })
 
   test_that(paste0("idv = \"TAD\" on a censored fit: the coding and the limit are unchanged (", ids, " IDs)"), {
-    fit <- vpc_fit("warfarin_bloq", ids)
+    # warfarin_iov with every DV below 2 censored at 2 (CENS = 1), so the
+    # censored rows include second-occasion troughs whose TAD is not their
+    # TIME. Mutations: the x taken from TIME; the coding lost under idv.
+    bloq <- function(d) {
+      low <- d$EVID == "0" & suppressWarnings(as.numeric(d$DV)) < 2
+      d$CENS <- ifelse(low, "1", "0")
+      d$DV[low] <- "2"
+      d
+    }
+    fit <- vpc_fit("warfarin_iov", ids, edit = bloq, tag = "bloq")
     obs <- vpc_obs(fit)
     cens <- obs$CENS %in% 1
+    expect_gt(sum(cens & abs(obs$TAD - obs$TIME) > 1), 10L)
     fr <- .ferx_vpc_frames(fit, n_sim = 2L, seed = 1L, cmt = NULL,
                            stratify = NULL, lloq = NULL, uloq = NULL,
                            horizon = NULL, idv = "TAD")

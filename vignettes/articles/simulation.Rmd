@@ -172,7 +172,9 @@ one set of bins, and `pred_corr = TRUE` or `stratify = "OCC"` keeps doses
 that differ apart.
 
 ```{r ferx-vpc-tad, eval = FALSE}
-ferx_vpc(fit, idv = "TAD", pred_corr = TRUE)
+iov <- ferx_example("warfarin_iov")   # doses at 0 h and 120 h
+iov_fit <- ferx_fit(iov$model, iov$data, verbose = FALSE)
+ferx_vpc(iov_fit, idv = "TAD", pred_corr = TRUE)
 ```
 
 ### Contrast VPC: checking the treatment difference
