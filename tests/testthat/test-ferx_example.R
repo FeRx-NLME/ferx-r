@@ -353,6 +353,18 @@ test_that("mbma_naproxen bundles ferx-core's CSV unchanged, with its licence and
       expect_true(grepl(needle, text, fixed = TRUE), label = paste(basename(f), needle))
     }
   }
+
+  # The CSV is a modified copy, so the script and the model header say
+  # "derived from" (CC BY-NC 4.0 s3(a)(1)(B) asks for modifications to be
+  # indicated), and ?ferx_example links the licence (#835).
+  for (f in c(system.file("examples", "ex_mbma_naproxen.R", package = "ferx"), ex$model)) {
+    text <- paste(readLines(f), collapse = "\n")
+    expect_true(grepl("derived from the article's", text, fixed = TRUE), label = basename(f))
+    expect_false(grepl("are the article's supplementary file", text, fixed = TRUE),
+                 label = basename(f))
+  }
+  rd <- paste(as.character(tools::Rd_db("ferx")[["ferx_example.Rd"]]), collapse = "")
+  expect_true(grepl("https://creativecommons.org/licenses/by-nc/4.0/", rd, fixed = TRUE))
 })
 
 test_that("the mbma_naproxen fit reproduces the published naproxen effect on Emax", {
