@@ -994,8 +994,8 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
       "The [derived] columns that read compartments[i] are NaN for the ",
       "subjects the closed-form transit / inverse-Gaussian model solves on its ",
       "ODE equivalent (a steady-state or infusion dose, a TIME-reading ",
-      "parameter, flip-flop kinetics); IPRED and the fit are unaffected. ",
-      "Write the model as an explicit ODE transit() / igd() model to get ",
+      "parameter, inverse-Gaussian flip-flop kinetics); IPRED and the fit are ",
+      "unaffected. Write the model as an explicit ODE transit() / igd() model to get ",
       "compartment states for every subject."
     ))
   }
@@ -1022,7 +1022,7 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     optimizer_health   = "Optimizer struggled (trust region / Hessian). Inspect the trace and consider better starting values.",
     # ferx-core #1485: ferx_simulate_with_uncertainty() draws whose typical
     # values fall in a twin-less transit / IG closed form's flip-flop regime.
-    uncertainty_draws_skipped = "Some uncertainty draws were not simulated, so the prediction intervals come from a truncated sample and are biased, not just noisier. Rewrite the model as an explicit ODE transit() / igd() model to simulate every draw.",
+    uncertainty_draws_skipped = "Some uncertainty draws were not simulated, so the prediction intervals come from a truncated sample and are biased, not just noisier. Rewrite the model as an explicit ODE igd() model to simulate every draw.",
     # ferx-core #2104 (W_DEGENERATE_CL_V): a closed-form model scores such a
     # record as concentration 0 (the dose is dropped) or NaN, where NONMEM
     # would refuse it, so the OFV includes records the model cannot describe.
@@ -1062,7 +1062,7 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     eps_shrinkage      = "Negative EPS shrinkage means the residuals at the EBEs are larger than the residual error model allows. Inspect IWRES in fit$sdtab; if a SAEM fit, polish with method = c(\"saem\", \"focei\"), otherwise revisit the error model or the subjects it fits poorly.",
     flat_parameter     = "The THETA had no effect on the objective at its initial value, so it was FIXed there and not estimated. Map it into the model (e.g. in [structural_model]) or remove it from [parameters].",
     experimental       = "This model uses a feature marked experimental (SDE [diffusion] or neural-network components), validated on few datasets. Cross-check the result against a model without the feature, and treat its standard errors with caution.",
-    absorption_twin_declined = "The absorption model stays closed-form with no ODE fallback, so subjects that need one (time-varying covariates, IOV, steady-state or infusion doses, flip-flop kinetics) will be rejected with an error. Fix the reason quoted after 'Reason:', or write the absorption as an explicit [odes] model.",
+    absorption_twin_declined = "The absorption model stays closed-form with no ODE fallback, so subjects that need one (time-varying covariates, IOV, steady-state or infusion doses, inverse-Gaussian flip-flop kinetics) will be rejected with an error. Fix the reason quoted after 'Reason:', or write the absorption as an explicit [odes] model.",
     flip_flop          = .ferx_flip_flop_guidance(message),
     simulation         = "A simulated subject drew a degenerate hazard; it was censored at the end of its observation window instead of producing events. Check the hazard parameters and that subject's covariate values.",
     eta_normality      = "ETA distribution may be non-normal. High shrinkage or sparse data can cause this; prefer QQ-plots for diagnosis.",
