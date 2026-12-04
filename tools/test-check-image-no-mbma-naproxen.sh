@@ -6,11 +6,12 @@
 #   tools/test-check-image-no-mbma-naproxen.sh <base image>
 #
 # Plants, one image each:
-#   renamed  - the bundled CSV under another name, in a root-only directory
-#              (/root is not readable by the slim image's default uid 1000):
+#   renamed  - the bundled CSV under another name, in a root-only directory:
 #              found by content.
 #   named    - an unrelated file whose name contains mbma_naproxen: found by
 #              name.
+# Both plants end with USER 1000, as the slim image does (USER ferx), so the
+# root-only directory is unreadable unless the check runs as root itself.
 # Then: <base image> itself must be clean (exit 0), and an image that cannot
 # be run must be "could not check" (exit 2), never clean.
 set -u
@@ -32,11 +33,13 @@ FROM $base
 USER root
 COPY data.csv /root/hidden/arms.csv
 RUN chmod 700 /root /root/hidden
+USER 1000
 EOF
 cat > "$work/Dockerfile.named" <<EOF
 FROM $base
 USER root
 RUN echo x > /srv/notes_mbma_naproxen.txt
+USER 1000
 EOF
 
 expect() { # expect <exit code> <must-contain or ""> <image>
