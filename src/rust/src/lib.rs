@@ -7274,6 +7274,10 @@ fn default_fit_result(
         // per-sigma rule is pub(crate); empty reads as natural scale, as the
         // empty `sigma_types` beside it reads as unknown.
         sigma_log_scale: Vec::new(),
+        // ferx-core #3251 / #3424: read only by the console, the .fitrx writer and
+        // simulate_at_etas_diag, none of which this scaffold reaches.
+        sigma_magnitude: Vec::new(),
+        ebe_kappa_occasions: Vec::new(),
         cov_eigenvalues: None,
         cov_condition_number: None,
         eta_log_transformed: Vec::new(),
@@ -9721,10 +9725,15 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
         theta_transforms = theta_transforms,
         // Each theta's declared lower bound (-Inf when unbounded), and whether
         // each sigma is an SD on the log scale under log-transform-both-sides
-        // (ferx-core #3236); empty when the result predates them. They decide
-        // an additive ETA's and a sigma's CV% in print.ferx_fit().
+        // (ferx-core #3236); empty when the result predates them. The log
+        // scale decides a sigma's CV% in print.ferx_fit(); the bounds are a
+        // list field only (an additive ETA prints a range, ferx-core #3250).
         theta_lower = result.theta_lower.clone(),
         sigma_log_scale = result.sigma_log_scale.clone(),
+        // Whether each sigma is scaled per observation (a `weight =`, a magnitude
+        // expression or a `power(...)` exponent; ferx-core #3251): such a sigma
+        // prints no CV%. Empty when the result predates it.
+        sigma_magnitude = result.sigma_magnitude.clone(),
         // Resolved gradient methods reported by the engine. `gradient_method_inner`
         // tracks the per-subject EBE gradient (what the user's `gradient` argument
         // controls — Auto resolves to AD or FD at fit time based on build and model
@@ -10997,9 +11006,6 @@ fn r_print_omega_rows_options() -> ferx_core::io::output::OmegaRowsOptions {
 ///   for none.
 /// @param linked_theta_transforms Character, that theta's transform
 ///   (`identity`, `log`, `logit`, `logit_probability`), `NA` when unknown.
-/// @param linked_theta_lowers Numeric, that theta's declared lower bound
-///   (`-Inf` when unbounded), `NA` when unknown; or `NULL`. Decides whether an
-///   additive ETA's CV% at the theta applies (ferx-core #3236).
 /// @param covariance_status As for `ferx_rust_kappa_rows`.
 /// @return One string, one row per `\n`; empty when `n_eta` is 0.
 /// @export
@@ -11016,7 +11022,6 @@ fn ferx_rust_omega_rows(
     linked_theta_names: Robj,
     linked_theta_values: Robj,
     linked_theta_transforms: Robj,
-    linked_theta_lowers: Robj,
     covariance_status: &str,
 ) -> String {
     entry(move || {
@@ -11052,13 +11057,6 @@ fn ferx_rust_omega_rows(
                 .into_iter()
                 .map(|t| t.map(|t| theta_transform_from_str(&t)).transpose())
                 .collect::<std::result::Result<Vec<_>, _>>()?;
-        let theta_lowers: Vec<f64> = if linked_theta_lowers.is_null() {
-            Vec::new()
-        } else {
-            linked_theta_lowers
-                .as_real_vector()
-                .ok_or("linked_theta_lowers must be numeric")?
-        };
         let eta_linked_thetas: Vec<Option<EtaLinkedTheta>> = theta_names
             .into_iter()
             .enumerate()
@@ -11068,8 +11066,6 @@ fn ferx_rust_omega_rows(
                     name: name?,
                     value,
                     transform: theta_transforms.get(i).copied().flatten(),
-                    // NA (a NaN) is an unknown bound; -Inf is a known "unbounded".
-                    lower: theta_lowers.get(i).copied().filter(|v| !v.is_nan()),
                 })
             })
             .collect();
@@ -11099,6 +11095,8 @@ fn ferx_rust_omega_rows(
 /// @param sigma_type `"proportional"`, `"additive"`, or `NA` / any other
 ///   string for unknown (no CV%, no type tag).
 /// @param log_scale `TRUE` for an SD on the log scale (`fit$sigma_log_scale`).
+/// @param magnitude `TRUE` for a sigma scaled per observation
+///   (`fit$sigma_magnitude`, ferx-core #3251): no CV%.
 /// @param fixed Fixed by the model: `SE = ---`.
 /// @param se The SE; `NA` or `NULL` prints `N/A`.
 /// @param init_as_sd Declared `(sd)`: `[initial specified as SD]`.
@@ -11112,6 +11110,7 @@ fn ferx_rust_sigma_row(
     value: f64,
     sigma_type: Robj,
     log_scale: bool,
+    magnitude: bool,
     fixed: bool,
     se: Robj,
     init_as_sd: bool,
@@ -11134,6 +11133,7 @@ fn ferx_rust_sigma_row(
             value,
             sigma_type,
             log_scale,
+            magnitude,
             fixed,
             se: if se.is_null() { None } else { se.as_real().filter(|v| !v.is_nan()) },
             init_as_sd,

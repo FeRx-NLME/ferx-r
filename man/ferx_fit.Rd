@@ -597,9 +597,10 @@ is unaffected. Also applies to the ODE twin of the closed-form transit /
 inverse-Gaussian absorption models (\code{one_cpt_transit},
 \code{two_cpt_transit}, \code{one_cpt_ig}, \code{two_cpt_ig}). Their
 IOV and time-varying-covariate subjects run analytic (ferx-core #1560),
-so the twin is only the fallback for a subject in the flip-flop regime
-(an interval's elimination rate reaches the absorption rate of a dose
-that has arrived by then), one with a steady-state dose, an infusion
+so the twin is only the fallback for an inverse-Gaussian subject in the
+flip-flop regime (an interval's elimination rate reaches the absorption
+rate of a dose that has arrived by then; a transit subject stays on the
+closed form there, ferx-core #3258), one with a steady-state dose, an infusion
 or a \code{TIME}-dependent parameter, and an IOV subject with 24 or
 more stacked random effects. Can also be set in the model file's
 \code{[fit_options]} block.}
@@ -1368,10 +1369,13 @@ an SD on the log scale under log-transform-both-sides (an additive
 sigma, or the proportional sigma of \code{log_combined}), whose \code{CV\%} is
 \code{sqrt(exp(sigma^2) - 1) * 100}. Empty when unknown (an older fit),
 read as the natural scale.}
+\item{sigma_magnitude}{Logical, parallel to \code{sigma}: \code{TRUE} for
+a sigma scaled per observation (by a \code{weight =}, a magnitude
+expression or a \code{power(...)} exponent), whose residual SD is
+\code{sigma * m_i}, so its SIGMA row prints no \code{CV\%}. Empty when
+unknown (an older fit).}
 \item{theta_lower}{Each theta's declared lower bound, parallel to
-\code{theta}; \code{-Inf} when unbounded, empty when unknown. An
-additive ETA's OMEGA row prints a \code{CV\%} at its linked theta only when
-that theta's lower bound is non-negative.}
+\code{theta}; \code{-Inf} when unbounded, empty when unknown.}
 \item{se_theta}{Standard errors for theta (NULL if covariance step failed)}
 \item{se_omega}{Standard errors for omega elements. For diagonal omega,
 a vector of length n_eta (one per variance). For block omega, a vector

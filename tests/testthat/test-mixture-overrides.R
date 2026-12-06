@@ -153,6 +153,16 @@ test_that("a sigma override reads like its base sigma (ferx-core #2833)", {
             "EPS (class 2)", "[proportional]", s, s * s, s * 100,
             fit$se_mixture_overrides[["EPS (class 2)"]])
   )
+  # A base sigma scaled per observation (ferx-core #3251) reads that way in
+  # its override row too: no CV% (#839 review r1 #3).
+  scaled <- unsealed_fit(fit)
+  scaled$sigma_magnitude <- TRUE
+  expect_identical(
+    override_section(scaled),
+    sprintf("  %-20s %-14s = %.6f  (var = %.6f)  SE = %.6f",
+            "EPS (class 2)", "[proportional]", s, s * s,
+            fit$se_mixture_overrides[["EPS (class 2)"]])
+  )
 })
 
 # An additive ETA_CL, declared second, with a class-2 override, and a class-2

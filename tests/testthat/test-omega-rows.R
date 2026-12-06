@@ -117,8 +117,9 @@ test_that("additive and logit-probability ETAs: SD notes with the linked theta",
   core <- expect_core_omega_rows(fit, "scales")
   sd_v <- sqrt(fit$omega[2L, 2L])
   expect_match(core[2L], "^  ETA_V +\\[additive\\] +=")
-  expect_match(core[2L], sprintf("(SD = %.4f, CV%% = %.1f at TVV = %.4f)", sd_v,
-                                 sd_v / fit$theta[["TVV"]] * 100, fit$theta[["TVV"]]),
+  tvv <- fit$theta[["TVV"]]
+  expect_match(core[2L], sprintf("(SD = %.4f, +/-1 SD = [%.4f, %.4f] at TVV = %.4f)", sd_v,
+                                 tvv - sd_v, tvv + sd_v, tvv),
                fixed = TRUE)
   # `[initial specified as SD]` on ETA_CL alone.
   expect_identical(unname(as.logical(fit$omega_init_as_sd)), c(TRUE, FALSE, FALSE))
@@ -132,10 +133,11 @@ test_that("additive and logit-probability ETAs: SD notes with the linked theta",
                fixed = TRUE)
 })
 
-test_that("an additive ETA on a theta with a negative lower bound prints no CV%", {
+test_that("an additive ETA on a location theta prints its +/-1 SD range", {
   skip_on_cran()
   # scales_fit()'s additive ETA_V, with TVV allowed below zero: a location
-  # theta, at which a CV% means nothing (ferx-core #3236).
+  # theta, at which a CV% means nothing (ferx-core #3236). The range is finite
+  # for every theta (ferx-core #3250).
   fit <- omega_fit("location", "warfarin_logit_f", function(txt) {
     txt <- edit_line("  V  = TVV  * exp(ETA_V)", "  V  = TVV + ETA_V")(txt)
     edit_line("  theta TVV(8.1, 0.1, 500.0)", "  theta TVV(8.1, -50, 500.0)")(txt)
@@ -144,8 +146,12 @@ test_that("an additive ETA on a theta with a negative lower bound prints no CV%"
   expect_identical(fit$theta_lower[[2L]], -50)
   expect_identical(fit$theta_lower[[1L]], 0.001)
   core <- expect_core_omega_rows(fit, "location")
-  expect_match(core[2L], sprintf("^  ETA_V +\\[additive\\] += \\S+  \\(SD = %.4f\\)  SE",
-                                 sqrt(fit$omega[2L, 2L])))
+  sd_v <- sqrt(fit$omega[2L, 2L])
+  tvv <- fit$theta[["TVV"]]
+  expect_match(core[2L], "^  ETA_V +\\[additive\\] += ")
+  expect_match(core[2L], sprintf("(SD = %.4f, +/-1 SD = [%.4f, %.4f] at TVV = %.4f)  SE",
+                                 sd_v, tvv - sd_v, tvv + sd_v, tvv), fixed = TRUE)
+  expect_no_match(core[2L], "CV%", fixed = TRUE)
 })
 
 test_that("a logit ETA on a logit-scale theta centres its +/-1 SD on the theta", {
@@ -297,12 +303,12 @@ test_that("the glue refuses what it cannot read rather than guessing", {
       omega = 0.04, n_eta = 1L, eta_names = "E", omega_fixed = NULL, se_omega = NULL,
       eta_param_types = "additive", omega_init_as_sd = TRUE, linked_theta_names = "TV",
       linked_theta_values = 2, linked_theta_transforms = "identity",
-      linked_theta_lowers = NA_real_, covariance_status = "computed"
+      covariance_status = "computed"
     ), list(...))
     do.call(glue, args)
   }
   expect_identical(call(), paste0(
-    "  E                    [additive]   = 0.040000  (SD = 0.2000, CV% = 10.0 at TV = 2.0000)",
+    "  E                    [additive]   = 0.040000  (SD = 0.2000, +/-1 SD = [1.8000, 2.2000] at TV = 2.0000)",
     "  SE = N/A  [initial specified as SD]\n"
   ))
   expect_error(call(covariance_status = "done"), "covariance_status")
@@ -322,15 +328,10 @@ test_that("the glue refuses what it cannot read rather than guessing", {
   # No linked theta: the SD alone.
   expect_match(call(linked_theta_names = NA_character_, linked_theta_values = NA_real_),
                "(SD = 0.2000)  SE", fixed = TRUE)
-  # The theta's lower bound (ferx-core #3236): a CV% at a theta declared
-  # non-negative or of unknown bound (NA, above), the SD alone at a location
-  # theta such as TVE0(0, -50, 50) or an unbounded one.
-  expect_match(call(linked_theta_lowers = 0), "(SD = 0.2000, CV% = 10.0 at TV = 2.0000)",
-               fixed = TRUE)
-  expect_identical(call(linked_theta_names = "TVE0", linked_theta_lowers = -50), paste0(
-    "  E                    [additive]   = 0.040000  (SD = 0.2000)",
-    "  SE = N/A  [initial specified as SD]\n"
-  ))
-  expect_match(call(linked_theta_lowers = -Inf), "(SD = 0.2000)  SE", fixed = TRUE)
-  expect_error(call(linked_theta_lowers = "0"), "linked_theta_lowers must be numeric")
+  # A range at every theta, 0 and negative included (ferx-core #3250): the
+  # CV% it replaced grew without limit there.
+  expect_match(call(linked_theta_values = 0),
+               "(SD = 0.2000, +/-1 SD = [-0.2000, 0.2000] at TV = 0.0000)", fixed = TRUE)
+  expect_match(call(linked_theta_names = "TVE0", linked_theta_values = -5),
+               "(SD = 0.2000, +/-1 SD = [-5.2000, -4.8000] at TVE0 = -5.0000)", fixed = TRUE)
 })
