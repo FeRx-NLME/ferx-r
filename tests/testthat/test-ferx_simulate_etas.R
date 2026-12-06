@@ -269,6 +269,19 @@ test_that("etas = another fit than fit is refused in R (#840 review r1 #1)", {
   expect_identical(nrow(sim), nrow(x$fit$sdtab))
 })
 
+test_that("etas = the same fit saved and loaded is not another fit (#840 review r2)", {
+  skip_on_cran()
+  x <- etas_fixture("warfarin_iov")
+  path <- withr::local_tempfile(fileext = ".fitrx")
+  suppressWarnings(ferx_save_fit(x$fit, path))
+  loaded <- ferx_load_fit(path)
+  # New bytes, same estimates and EBEs.
+  expect_false(identical(loaded$bundle, x$fit$bundle))
+  live <- ferx_simulate(x$model, x$data, fit = x$fit, etas = x$fit, seed = 7L)
+  mixed <- ferx_simulate(x$model, x$data, fit = x$fit, etas = loaded, seed = 7L)
+  expect_identical(sim_rows(mixed), sim_rows(live))
+})
+
 test_that("etas on a [mixture] model is refused in R's words (#836)", {
   skip_on_cran()
   f <- mixture_override_fit()

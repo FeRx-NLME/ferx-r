@@ -330,7 +330,9 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
   if (is.null(fit) && inherits(etas, "ferx_fit")) fit <- etas
   # Another fit's eta-hat were estimated under its own parameters (and
   # occasion rule), so they do not belong with `fit`'s (#840 review r1 #1).
-  if (inherits(etas, "ferx_fit") && !identical(etas$bundle, fit$bundle)) {
+  # Compared on what that protects, not the bytes: a fit saved and loaded,
+  # or through ferx_covariance(), is new bytes of the same estimates (r2).
+  if (inherits(etas, "ferx_fit") && !.ferx_same_ebe_basis(etas, fit)) {
     stop("ferx_simulate: `etas` is another fit than `fit`; its EBEs were ",
          "estimated under its own parameters. Pass the same fit (`etas = fit`), ",
          "or, to use another fit's EBEs on purpose, `etas = other$ebe_etas, ",
@@ -414,6 +416,14 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
   # degenerate or pathological hazard that would otherwise censor a subject with
   # no signal is attached by the Rust glue as a `simulation_warnings` attribute.
   .ferx_surface_sim_warnings(res, selection = selection)
+}
+
+# Whether two fits carry the same EBEs under the same estimates and occasion
+# rule (#840 review r2): what `etas = <fit>` with another `fit` would mix.
+.ferx_same_ebe_basis <- function(a, b) {
+  fields <- c("theta", "omega", "sigma", "omega_iov", "iov_occasion",
+              "ebe_etas", "ebe_kappas")
+  all(vapply(fields, function(k) identical(a[[k]], b[[k]]), logical(1)))
 }
 
 # `etas =` / `kappas =` packed for the glue (#836): NULL when neither is given,
