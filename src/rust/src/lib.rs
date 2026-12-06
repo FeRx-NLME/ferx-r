@@ -9725,8 +9725,9 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
         theta_transforms = theta_transforms,
         // Each theta's declared lower bound (-Inf when unbounded), and whether
         // each sigma is an SD on the log scale under log-transform-both-sides
-        // (ferx-core #3236); empty when the result predates them. They decide
-        // an additive ETA's and a sigma's CV% in print.ferx_fit().
+        // (ferx-core #3236); empty when the result predates them. The log
+        // scale decides a sigma's CV% in print.ferx_fit(); the bounds are a
+        // list field only (an additive ETA prints a range, ferx-core #3250).
         theta_lower = result.theta_lower.clone(),
         sigma_log_scale = result.sigma_log_scale.clone(),
         // Whether each sigma is scaled per observation (a `weight =`, a magnitude

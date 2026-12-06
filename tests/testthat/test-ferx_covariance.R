@@ -1119,7 +1119,7 @@ test_that("ferx_covariance refuses kappa EBEs that do not line up with the subje
   # list, or no labels at all (a bundle written before them).
   fit <- saem_iov_fit()
   for (labels in list(function(l) { l[[length(l)]] <- list(); l }, function(l) NULL)) {
-    path <- tempfile(fileext = ".fitrx")
+    path <- withr::local_tempfile(fileext = ".fitrx")
     writeBin(fit$bundle, path)
     relabelled <- fitrx_edit_bundle(path, function(w) {
       w$iov$ebe_kappa_occasions <- labels(w$iov$ebe_kappa_occasions)
