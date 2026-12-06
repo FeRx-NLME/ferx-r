@@ -15,7 +15,6 @@ ferx_rust_omega_rows(
   linked_theta_names,
   linked_theta_values,
   linked_theta_transforms,
-  linked_theta_lowers,
   covariance_status
 )
 }

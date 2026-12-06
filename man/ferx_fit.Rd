@@ -1368,10 +1368,13 @@ an SD on the log scale under log-transform-both-sides (an additive
 sigma, or the proportional sigma of \code{log_combined}), whose \code{CV\%} is
 \code{sqrt(exp(sigma^2) - 1) * 100}. Empty when unknown (an older fit),
 read as the natural scale.}
+\item{sigma_magnitude}{Logical, parallel to \code{sigma}: \code{TRUE} for
+a sigma scaled per observation (by a \code{weight =}, a magnitude
+expression or a \code{power(...)} exponent), whose residual SD is
+\code{sigma * m_i}, so its SIGMA row prints no \code{CV\%}. Empty when
+unknown (an older fit).}
 \item{theta_lower}{Each theta's declared lower bound, parallel to
-\code{theta}; \code{-Inf} when unbounded, empty when unknown. An
-additive ETA's OMEGA row prints a \code{CV\%} at its linked theta only when
-that theta's lower bound is non-negative.}
+\code{theta}; \code{-Inf} when unbounded, empty when unknown.}
 \item{se_theta}{Standard errors for theta (NULL if covariance step failed)}
 \item{se_omega}{Standard errors for omega elements. For diagonal omega,
 a vector of length n_eta (one per variance). For block omega, a vector

@@ -57,3 +57,37 @@ test_that("an LTBS fit carries sigma_log_scale and prints the exact CV%", {
   expect_identical(loaded$sigma_log_scale, TRUE)
   expect_identical(loaded$theta_lower, fit$theta_lower)
 })
+
+test_that("a sigma scaled per observation prints no CV% (ferx-core #3251)", {
+  # Its residual SD is sigma * m_i, so sigma * 100 holds only at m_i = 1.
+  expect_identical(
+    sigma_row("EPS_W", 0.15, "proportional", fixed = FALSE, se = 0.01, magnitude = TRUE),
+    "  EPS_W            [proportional] = 0.150000  (var = 0.022500)  SE = 0.010000\n"
+  )
+  expect_identical(
+    sigma_row("S", 0.5, "additive", fixed = FALSE, se = NA_real_, log_scale = TRUE,
+              magnitude = TRUE),
+    "  S                [additive]     = 0.500000  (SD = 0.5000, var = 0.250000)  SE = N/A\n"
+  )
+})
+
+test_that("a weight = sigma carries sigma_magnitude through print and a round trip", {
+  skip_on_cran()
+  ex <- ferx_example("mbma_placebo")
+  fit <- suppressWarnings(ferx_fit(ex$model, ex$data, verbose = FALSE))
+  # `DV ~ additive(ADD_ERR) weight = SE`.
+  expect_identical(fit$sigma_magnitude, TRUE)
+  # print() hands the flag to the engine's row: spelled proportional, this
+  # scaled sigma prints no CV%; with the flag cleared it does.
+  print_fit <- unsealed_fit(fit)
+  print_fit$sigma_types <- "proportional"
+  row <- grep("^  ADD_ERR ", utils::capture.output(print(print_fit)), value = TRUE)
+  expect_length(row, 1L)
+  expect_no_match(row, "CV%", fixed = TRUE)
+  print_fit$sigma_magnitude <- FALSE
+  row <- grep("^  ADD_ERR ", utils::capture.output(print(print_fit)), value = TRUE)
+  expect_match(row, "CV% = ", fixed = TRUE)
+  f <- withr::local_tempfile(fileext = ".fitrx")
+  suppressWarnings(ferx_save_fit(fit, f))
+  expect_identical(ferx_load_fit(f)$sigma_magnitude, TRUE)
+})

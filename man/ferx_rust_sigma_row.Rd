@@ -9,6 +9,7 @@ ferx_rust_sigma_row(
   value,
   sigma_type,
   log_scale,
+  magnitude,
   fixed,
   se,
   init_as_sd,
