@@ -9359,10 +9359,13 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
     // EBE kappas as a data frame: ID, OCC, KAPPA_1, ...
     // Rows: one per (subject, occasion); empty when no IOV.
     // - ID: original subject identifier (matches sdtab).
-    // - OCC: labeled occasion in first-seen order, matching the kappa[k]
-    //   indexing used by the inner optimizer (see split_obs_by_occasion in
-    //   ferx-core). Falls back to a 1-based positional index for any subject
-    //   missing an occasion column entry.
+    // - OCC: core's label for each kappa-hat (`FitResult::ebe_kappa_occasions`,
+    //   ferx-core #3424). Core orders a subject's groups observation occasions
+    //   first, then dose-only, pk-only and reset ones, so a label rebuilt from
+    //   the observations alone is wrong past them (ferx-r #836). A bundle
+    //   written before #3424 carries no labels: its first groups are the
+    //   observation occasions in first-seen order, which the population still
+    //   gives exactly, and any further group's label is unknown, so NA.
     let ebe_kappas_df: Robj = if result.ebe_kappas.is_empty() || kappa_names.is_empty() {
         ().into()
     } else {
@@ -9371,17 +9374,22 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
         let mut occs: Vec<i32> = Vec::new();
         let mut kappa_cols: Vec<Vec<f64>> = vec![Vec::new(); n_kappa];
         for (si, subj_kappas) in result.ebe_kappas.iter().enumerate() {
-            // Unique occasion labels in first-seen order (matches kappa[k]).
-            let mut unique_occs: Vec<u32> = Vec::new();
-            for &occ in view.occasions.get(si).map_or(&[][..], Vec::as_slice) {
-                if !unique_occs.contains(&occ) {
-                    unique_occs.push(occ);
+            let labels: Vec<u32> = match result.ebe_kappa_occasions.get(si) {
+                Some(labels) => labels.clone(),
+                None => {
+                    let mut seen: Vec<u32> = Vec::new();
+                    for &occ in view.occasions.get(si).map_or(&[][..], Vec::as_slice) {
+                        if !seen.contains(&occ) {
+                            seen.push(occ);
+                        }
+                    }
+                    seen
                 }
-            }
+            };
             for (oi, kappa_vec) in subj_kappas.iter().enumerate() {
                 ids.push(result.subjects[si].id.clone());
-                let occ_label = unique_occs.get(oi).copied().unwrap_or(oi as u32 + 1);
-                occs.push(occ_label as i32);
+                // i32::MIN is R's NA_integer_.
+                occs.push(labels.get(oi).map_or(i32::MIN, |&o| o as i32));
                 for k in 0..n_kappa {
                     kappa_cols[k].push(if k < kappa_vec.len() { kappa_vec[k] } else { f64::NAN });
                 }
