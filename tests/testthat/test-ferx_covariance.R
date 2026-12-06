@@ -1114,11 +1114,25 @@ test_that("ferx_covariance refuses kappa EBEs that do not line up with the subje
   # A subject with no rows is refused here. A subject with the wrong number
   # of occasions is the engine's to catch: it does not line up with the
   # occasions it re-reads, and the step starts from a cold inner solve.
-  short <- fitrx_edit_csvs(saem_iov_fit(), list(ebes_kappa.csv = function(rows) {
-    rows[rows$ID != utils::tail(rows$ID, 1L), , drop = FALSE]
-  }))
-  expect_error(ferx_covariance(short), "^ferx_covariance: the fit has no kappa EBEs for subject")
-  expect_error(ferx_sir(short), "^ferx_sir: the fit has no kappa EBEs for subject")
+  # The bundle's occasion labels (ferx-core #3424) must line up with its kappa
+  # rows or it does not load, so the subject loses its labels too: an empty
+  # list, or no labels at all (a bundle written before them).
+  fit <- saem_iov_fit()
+  for (labels in list(function(l) { l[[length(l)]] <- list(); l }, function(l) NULL)) {
+    path <- tempfile(fileext = ".fitrx")
+    writeBin(fit$bundle, path)
+    relabelled <- fitrx_edit_bundle(path, function(w) {
+      w$iov$ebe_kappa_occasions <- labels(w$iov$ebe_kappa_occasions)
+      w
+    })
+    bytes <- readBin(relabelled, "raw", n = file.size(relabelled))
+    short <- fitrx_edit_csvs(modifyList(unsealed_fit(fit), list(bundle = bytes)),
+                             list(ebes_kappa.csv = function(rows) {
+      rows[rows$ID != utils::tail(rows$ID, 1L), , drop = FALSE]
+    }))
+    expect_error(ferx_covariance(short), "^ferx_covariance: the fit has no kappa EBEs for subject")
+    expect_error(ferx_sir(short), "^ferx_sir: the fit has no kappa EBEs for subject")
+  }
 })
 
 test_that("a bundle with a kappa EBE row out of sequence does not load (#591)", {
