@@ -295,7 +295,10 @@ occasion it was fitted on, matched by the occasion label in
 \code{fit$ebe_kappas$OCC}. On the fit's own data its \code{IPRED} is the
 fit's \code{sdtab} \code{IPRED}, bit for bit; on a new design (a dense time
 grid, another dose) it is each fitted individual's prediction under that
-design. An occasion the fit never saw draws its kappa. \code{DV_SIM} still
+design. On an IOV model the design needs the occasion column (or the
+fit's \code{iov_occasion} rule derives it), and its labels pick each
+kappa: a row of occasion 1 reads that subject's occasion-1 kappa, and an
+occasion the fit never saw draws its kappa. \code{DV_SIM} still
 adds residual error. The eta are treated as known, which overstates the
 certainty for a subject with few observations (high shrinkage); for
 individual uncertainty see \code{\link{ferx_conddist}}.

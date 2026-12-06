@@ -216,6 +216,10 @@ test_that("ferx_simulate refuses malformed etas / kappas in R (#836)", {
                "`kappas$OCC` must be a whole, non-negative occasion label; 1 row(s)", fixed = TRUE)
   expect_error(ferx_simulate(x$model, x$data, etas = etas, kappas = transform(kap, OCC = -1L)),
                "`kappas$OCC` must be a whole", fixed = TRUE)
+  # Past the integer range a label would become NA in as.integer() and match
+  # no occasion (#840 review r1 #3).
+  expect_error(ferx_simulate(x$model, x$data, etas = etas, kappas = transform(kap, OCC = 3e9)),
+               "`kappas$OCC` must be a whole", fixed = TRUE)
   expect_error(ferx_simulate(x$model, x$data, etas = etas, kappas = transform(kap, OCC = 1.5)),
                "`kappas$OCC` must be a whole", fixed = TRUE)
   expect_error(ferx_simulate(x$model, x$data, etas = etas, kappas = kap[c("ID", "KAPPA_CL")]),
@@ -243,6 +247,26 @@ test_that("etas without a fit simulates at the model's initial values (#836)", {
   # The model file's initial theta, not the fit's: another IPRED than at the fit.
   at_fit <- ferx_simulate(x$model, x$data, fit = x$fit, etas = x$fit$ebe_etas, seed = 6L)
   expect_false(identical(base$IPRED, at_fit$IPRED))
+})
+
+test_that("etas = another fit than fit is refused in R (#840 review r1 #1)", {
+  skip_on_cran()
+  x <- etas_fixture("warfarin_iov")
+  # Same rule, other estimates: would mix silently. Other rule: core's rule
+  # refusal, spelled in Rust. Both stop in R first.
+  other <- etas_fixture("warfarin_iov", settings = list(iov_occasion = "dose"))
+  e <- refusal_of(suppressWarnings(
+    ferx_simulate(x$model, x$data, fit = x$fit, etas = other$fit)
+  ))
+  msg <- conditionMessage(e)
+  expect_match(msg, "`etas` is another fit than `fit`", fixed = TRUE)
+  expect_match(msg, "estimated under its own parameters", fixed = TRUE)
+  expect_match(msg, "Pass the same fit (`etas = fit`)", fixed = TRUE)
+  expect_match(msg, "`etas = other$ebe_etas, kappas = other$ebe_kappas`", fixed = TRUE)
+  expect_no_match(msg, "SimulateOptions", fixed = TRUE)
+  # The table route is the deliberate one, and runs.
+  sim <- ferx_simulate(x$model, x$data, fit = x$fit, etas = other$fit$ebe_etas, seed = 1L)
+  expect_identical(nrow(sim), nrow(x$fit$sdtab))
 })
 
 test_that("etas on a [mixture] model is refused in R's words (#836)", {

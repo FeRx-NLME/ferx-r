@@ -95,7 +95,10 @@
 #' \code{fit$ebe_kappas$OCC}. On the fit's own data its \code{IPRED} is the
 #' fit's \code{sdtab} \code{IPRED}, bit for bit; on a new design (a dense time
 #' grid, another dose) it is each fitted individual's prediction under that
-#' design. An occasion the fit never saw draws its kappa. \code{DV_SIM} still
+#' design. On an IOV model the design needs the occasion column (or the
+#' fit's \code{iov_occasion} rule derives it), and its labels pick each
+#' kappa: a row of occasion 1 reads that subject's occasion-1 kappa, and an
+#' occasion the fit never saw draws its kappa. \code{DV_SIM} still
 #' adds residual error. The eta are treated as known, which overstates the
 #' certainty for a subject with few observations (high shrinkage); for
 #' individual uncertainty see \code{\link{ferx_conddist}}.
@@ -325,6 +328,14 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
   # `etas = <fit>` simulates that fit's subjects, so it is the fit too: the
   # model's initial theta would not pair with the fit's eta-hat (#836).
   if (is.null(fit) && inherits(etas, "ferx_fit")) fit <- etas
+  # Another fit's eta-hat were estimated under its own parameters (and
+  # occasion rule), so they do not belong with `fit`'s (#840 review r1 #1).
+  if (inherits(etas, "ferx_fit") && !identical(etas$bundle, fit$bundle)) {
+    stop("ferx_simulate: `etas` is another fit than `fit`; its EBEs were ",
+         "estimated under its own parameters. Pass the same fit (`etas = fit`), ",
+         "or, to use another fit's EBEs on purpose, `etas = other$ebe_etas, ",
+         "kappas = other$ebe_kappas`.", call. = FALSE)
+  }
   supplied <- .ferx_sim_etas(etas, kappas)
   selection <- .ferx_selection_arg(selection, fit, "ferx_simulate")
   # `data` as the caller passed it (NULL: the fit's own), for the fit's reading.
@@ -438,7 +449,8 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
            "`etas` carries.", call. = FALSE)
     }
     bad <- !is.numeric(k$occ) | is.na(k$occ)
-    bad <- bad | (!bad & (k$occ < 0 | k$occ != round(k$occ)))
+    bad <- bad | (!bad & (k$occ < 0 | k$occ != round(k$occ) |
+                          k$occ > .Machine$integer.max))
     if (any(bad)) {
       stop(who, ": `kappas$OCC` must be a whole, non-negative occasion label; ",
            sum(bad), " row(s) are not. An NA label is an occasion a fit saved ",
