@@ -11,15 +11,15 @@
 
 etas_fixture <- local({
   cache <- list()
-  function(name, settings = list()) {
-    key <- paste(name, deparse(settings), collapse = "")
+  function(name, settings = list(), method = "foce") {
+    key <- paste(name, method, deparse(settings), collapse = "")
     if (is.null(cache[[key]])) {
       model <- ferx_example("warfarin_iov")$model
       data <- switch(name,
         warfarin_iov = ferx_example("warfarin_iov")$data,
         iov_dose_only = test_path("fixtures", "iov_dose_only", "iov_dose_only.csv")
       )
-      fit <- suppressWarnings(ferx_fit(model, data, method = "foce", covariance = FALSE,
+      fit <- suppressWarnings(ferx_fit(model, data, method = method, covariance = FALSE,
                                        verbose = FALSE, settings = settings))
       cache[[key]] <<- list(model = model, data = data, fit = fit)
     }
@@ -264,6 +264,13 @@ test_that("etas = another fit than fit is refused in R (#840 review r1 #1)", {
   expect_match(msg, "Pass the same fit (`etas = fit`)", fixed = TRUE)
   expect_match(msg, "`etas = other$ebe_etas, kappas = other$ebe_kappas`", fixed = TRUE)
   expect_no_match(msg, "SimulateOptions", fixed = TRUE)
+  # Same rule, other estimates: no core refusal to fall back on (#840 r2 verify).
+  focei <- etas_fixture("warfarin_iov", method = "focei")
+  expect_identical(focei$fit$iov_occasion, x$fit$iov_occasion)
+  e <- refusal_of(suppressWarnings(
+    ferx_simulate(x$model, x$data, fit = x$fit, etas = focei$fit)
+  ))
+  expect_match(conditionMessage(e), "`etas` is another fit than `fit`", fixed = TRUE)
   # The table route is the deliberate one, and runs.
   sim <- ferx_simulate(x$model, x$data, fit = x$fit, etas = other$fit$ebe_etas, seed = 1L)
   expect_identical(nrow(sim), nrow(x$fit$sdtab))
