@@ -1985,8 +1985,14 @@ out. \code{NULL} when the model has no IOV.}
 \item{ebe_kappas}{Data frame with columns \code{ID}, \code{OCC}, and one
 column per kappa parameter containing per-subject per-occasion kappa
 EBEs. \code{ID} carries the original subject identifier (matching
-\code{sdtab}); \code{OCC} carries the labeled occasion in first-seen
-order. \code{NULL} when no IOV. On a model with nested levels each
+\code{sdtab}); \code{OCC} is the engine's label for the occasion each
+kappa belongs to: the occasion column's value, or the label an
+\code{iov_occasion} rule derives. A subject's observation occasions
+come first, then any occasion with no observations (a dose-only one).
+A fit saved before ferx-core #3424 recorded no labels: \code{OCC}
+then takes the observation-occasion labels from the fit's data and is
+\code{NA} for any other occasion, or on every row when the bundle
+holds no data. \code{NULL} when no IOV. On a model with nested levels each
 row is one cell (an arm of a study), carrying every kappa that cell
 reads, so a study kappa repeats on each of its arms; see
 \code{ebe_kappas_by_level} for each estimate once.}

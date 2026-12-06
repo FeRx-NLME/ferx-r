@@ -21,14 +21,14 @@ ferx_rust_fit <- function(model_path, data_path, method, covariance, verbose, bl
 
 #' @title Internal Rust backend binding
 #' @keywords internal
-ferx_rust_simulate <- function(model_path, data_path, n_sim, seed, match_method, horizon) {
-  .Call("wrap__ferx_rust_simulate", model_path, data_path, n_sim, seed, match_method, horizon)
+ferx_rust_simulate <- function(model_path, data_path, n_sim, seed, match_method, horizon, etas) {
+  .Call("wrap__ferx_rust_simulate", model_path, data_path, n_sim, seed, match_method, horizon, etas)
 }
 
 #' @title Internal Rust backend binding
 #' @keywords internal
-ferx_rust_simulate_from_fit <- function(model_path, data_path, theta, omega_flat, omega_dim, sigma, omega_iov_flat, omega_iov_dim, residual_rho, residual_rho_pairs, mixture_overrides, packed_estimate, fit_bindings, fit_reading, iov_occasion, n_sim, seed, match_method, horizon) {
-  .Call("wrap__ferx_rust_simulate_from_fit", model_path, data_path, theta, omega_flat, omega_dim, sigma, omega_iov_flat, as.integer(omega_iov_dim), residual_rho, as.integer(residual_rho_pairs), mixture_overrides, packed_estimate, fit_bindings, fit_reading, iov_occasion, n_sim, seed, match_method, horizon)
+ferx_rust_simulate_from_fit <- function(model_path, data_path, theta, omega_flat, omega_dim, sigma, omega_iov_flat, omega_iov_dim, residual_rho, residual_rho_pairs, mixture_overrides, packed_estimate, fit_bindings, fit_reading, iov_occasion, n_sim, seed, match_method, horizon, etas) {
+  .Call("wrap__ferx_rust_simulate_from_fit", model_path, data_path, theta, omega_flat, omega_dim, sigma, omega_iov_flat, as.integer(omega_iov_dim), residual_rho, as.integer(residual_rho_pairs), mixture_overrides, packed_estimate, fit_bindings, fit_reading, iov_occasion, n_sim, seed, match_method, horizon, etas)
 }
 
 #' @title Internal Rust backend binding

@@ -84,7 +84,40 @@
 #' uncertainty (a theta/omega/sigma draw per replicate) on top of the random
 #' effects, which is what a decision interval for a future trial usually wants.
 #' For the individual etas conditioned on observed data, see
-#' \code{fit$ebe_etas} and \code{\link{ferx_conddist}}.
+#' \code{fit$ebe_etas} and \code{\link{ferx_conddist}}; \code{etas = fit}
+#' simulates the fitted subjects at them (next section).
+#'
+#' @section Simulating the fitted subjects:
+#' \code{etas = fit} simulates each of the fit's subjects at its own estimated
+#' random effects instead of drawing them: its eta from \code{fit$ebe_etas}
+#' and, on a model with inter-occasion variability, its kappa for each
+#' occasion it was fitted on, matched by the occasion label in
+#' \code{fit$ebe_kappas$OCC}. On the fit's own data its \code{IPRED} is the
+#' fit's \code{sdtab} \code{IPRED}, bit for bit; on a new design (a dense time
+#' grid, another dose) it is each fitted individual's prediction under that
+#' design. On an IOV model the design needs the occasion column (or the
+#' fit's \code{iov_occasion} rule derives it), and its labels pick each
+#' kappa: a row of occasion 1 reads that subject's occasion-1 kappa, and an
+#' occasion the fit never saw draws its kappa. \code{DV_SIM} still
+#' adds residual error. The eta are treated as known, which overstates the
+#' certainty for a subject with few observations (high shrinkage); for
+#' individual uncertainty see \code{\link{ferx_conddist}}.
+#'
+#' A data frame of etas does the same for etas you supply, at \code{fit}'s
+#' parameters or, without a \code{fit}, the model file's initial values. On
+#' an IOV model every kappa is then drawn unless \code{kappas} gives them.
+#' \code{etas = fit} and \code{etas = fit$ebe_etas, kappas = fit$ebe_kappas}
+#' give the same result.
+#'
+#' Every subject in \code{data} needs an eta row (and, with \code{kappas}, at
+#' least one kappa row): the engine refuses a missing one, naming it, rather
+#' than drawing it. \code{kappas} replaces every kappa \code{etas} carries;
+#' it does not patch some of them. \code{match} cannot be combined with
+#' \code{etas}, nor can a \code{[mixture]} model: matching and the class draw
+#' both reassign drawn etas. On a model with nested levels \code{kappas} is
+#' refused; supply the etas alone, so every kappa is drawn. With the same
+#' \code{seed}, a run with \code{etas} draws a different residual stream than
+#' one without.
 #'
 #' @param model Path to a .ferx model file
 #' @param data Path to a NONMEM-format CSV, or a data.frame (see \code{\link{ferx_fit}}), (provides population structure: doses,
@@ -165,6 +198,17 @@
 #'   and a filter of it: with the same \code{seed}, removing records moves
 #'   the random stream, so \code{"fit"} is not \code{"all"} with some rows
 #'   dropped.
+#' @param etas Optional random effects to simulate each subject at, instead of
+#'   drawing them (see "Simulating the fitted subjects"): a \code{ferx_fit},
+#'   whose subjects are simulated at their estimates (eta and, on an IOV model,
+#'   kappa), or a data frame with an \code{ID} column and one column per eta
+#'   in the model's order, such as \code{fit$ebe_etas}. \code{etas = fit}
+#'   with no \code{fit} uses that fit for \code{fit} too.
+#' @param kappas Optional per-occasion kappas, with \code{etas}: a data frame
+#'   with \code{ID} and \code{OCC} columns and one column per kappa in the
+#'   model's order, such as \code{fit$ebe_kappas}. \code{OCC} is the
+#'   occasion label, as \code{fit$ebe_kappas$OCC} gives it. Replaces every
+#'   kappa \code{etas} carries; an occasion without a row draws its kappa.
 #' @return A data.frame, one row per simulated record, with these columns:
 #'   \describe{
 #'     \item{\code{DRAW}}{Parameter draw. Always 1 here; it is the grouping
@@ -261,11 +305,40 @@
 #' sim_pm <- ferx_simulate(ex$model, ex$data, n_sim = 10L, seed = 1L,
 #'                         fit = fit, match = "optimal")
 #'
+#' # Each fitted subject at its own EBEs: on the fit's data, IPRED is the
+#' # sdtab IPRED.
+#' at_ebe <- ferx_simulate(ex$model, ex$data, fit = fit, etas = fit)
+#' all.equal(at_ebe$IPRED, fit$sdtab$IPRED)
+#'
+#' # The same individuals' curves on a dense grid: one 100 mg dose, sampled
+#' # every hour for 4 days.
+#' ids <- unique(fit$sdtab$ID)
+#' grid <- do.call(rbind, lapply(ids, function(id) rbind(
+#'   data.frame(ID = id, TIME = 0, DV = NA, EVID = 1, AMT = 100, CMT = 1, MDV = 1),
+#'   data.frame(ID = id, TIME = 1:96, DV = NA, EVID = 0, AMT = 0, CMT = 1, MDV = 0)
+#' )))
+#' curves <- ferx_simulate(ex$model, grid, fit = fit, etas = fit)
+#' head(curves[, c("ID", "TIME", "IPRED")])
+#'
 #' @family simulation
 #' @export
 ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL,
                           match = FALSE, horizon = NULL,
-                          selection = c("all", "fit")) {
+                          selection = c("all", "fit"), etas = NULL, kappas = NULL) {
+  # `etas = <fit>` simulates that fit's subjects, so it is the fit too: the
+  # model's initial theta would not pair with the fit's eta-hat (#836).
+  if (is.null(fit) && inherits(etas, "ferx_fit")) fit <- etas
+  # Another fit's eta-hat were estimated under its own parameters (and
+  # occasion rule), so they do not belong with `fit`'s (#840 review r1 #1).
+  # Compared on what that protects, not the bytes: a fit saved and loaded,
+  # or through ferx_covariance(), is new bytes of the same estimates (r2).
+  if (inherits(etas, "ferx_fit") && !.ferx_same_ebe_basis(etas, fit)) {
+    stop("ferx_simulate: `etas` is another fit than `fit`; its EBEs were ",
+         "estimated under its own parameters. Pass the same fit (`etas = fit`), ",
+         "or, to use another fit's EBEs on purpose, `etas = other$ebe_etas, ",
+         "kappas = other$ebe_kappas`.", call. = FALSE)
+  }
+  supplied <- .ferx_sim_etas(etas, kappas)
   selection <- .ferx_selection_arg(selection, fit, "ferx_simulate")
   # `data` as the caller passed it (NULL: the fit's own), for the fit's reading.
   data <- .ferx_data_arg(data)
@@ -293,7 +366,7 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
   horizon_arg <- if (is.null(horizon)) -1 else as.numeric(horizon)
 
   # A refusal is an R error, classed like a refused `ferx_fit()` (#385).
-  res <- if (is.null(fit)) {
+  res <- .ferx_sim_etas_spelling(if (is.null(fit)) {
     .ferx_engine_call(
       ferx_rust_simulate(
         model_path = normalizePath(model),
@@ -301,7 +374,8 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
         n_sim = as.integer(n_sim),
         seed = as.integer(seed),
         match_method = match_method,
-        horizon = horizon_arg
+        horizon = horizon_arg,
+        etas = supplied
       ),
       model, data
     )
@@ -331,16 +405,87 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
         n_sim = as.integer(n_sim),
         seed = as.integer(seed),
         match_method = match_method,
-        horizon = horizon_arg
+        horizon = horizon_arg,
+        etas = supplied
       ),
       model, data
     )
-  }
+  })
 
   # Surface per-subject simulation diagnostics from ferx-core (#762/#763): a
   # degenerate or pathological hazard that would otherwise censor a subject with
   # no signal is attached by the Rust glue as a `simulation_warnings` attribute.
   .ferx_surface_sim_warnings(res, selection = selection)
+}
+
+# Whether two fits carry the same EBEs under the same estimates and occasion
+# rule (#840 review r2): what `etas = <fit>` with another `fit` would mix.
+.ferx_same_ebe_basis <- function(a, b) {
+  fields <- c("theta", "omega", "sigma", "omega_iov", "iov_occasion",
+              "ebe_etas", "ebe_kappas")
+  all(vapply(fields, function(k) identical(a[[k]], b[[k]]), logical(1)))
+}
+
+# `etas =` / `kappas =` packed for the glue (#836): NULL when neither is given,
+# the drawn path. A fit sends its bytes, which the engine reads as its eta-hat
+# and labelled kappa-hat (a fit's bytes are the fit, #712); a data frame is a
+# table. `kappas` replaces every kappa `etas` carries, so the engine refuses one
+# that leaves out a simulated subject: it does not patch.
+.ferx_sim_etas <- function(etas, kappas) {
+  who <- "ferx_simulate"
+  if (is.null(etas)) {
+    if (!is.null(kappas)) {
+      stop(who, ": `kappas` needs `etas`: give each subject's eta too ",
+           "(e.g. `etas = fit`).", call. = FALSE)
+    }
+    return(NULL)
+  }
+  bundle <- NULL
+  table <- .ferx_supplied_table(NULL, who)
+  if (inherits(etas, "ferx_fit")) {
+    bundle <- .ferx_fit_bundle(etas, who)
+  } else if (is.data.frame(etas)) {
+    table <- .ferx_supplied_table(etas, who)
+  } else {
+    stop(who, ": `etas` must be a ferx_fit (its subjects at their EBEs) or a ",
+         "data frame with an ID column and one column per eta (e.g. ",
+         "`fit$ebe_etas`).", call. = FALSE)
+  }
+  k <- .ferx_supplied_table(kappas, who, "kappas", c("ID", "OCC"), "fit$ebe_kappas")
+  occ <- integer(0)
+  if (!is.null(kappas)) {
+    if (length(k$ids) == 0L) {
+      stop(who, ": `kappas` has no rows; leave it NULL to use the kappas ",
+           "`etas` carries.", call. = FALSE)
+    }
+    bad <- !is.numeric(k$occ) | is.na(k$occ)
+    bad <- bad | (!bad & (k$occ < 0 | k$occ != round(k$occ) |
+                          k$occ > .Machine$integer.max))
+    if (any(bad)) {
+      stop(who, ": `kappas$OCC` must be a whole, non-negative occasion label; ",
+           sum(bad), " row(s) are not. An NA label is an occasion a fit saved ",
+           "before ferx-core #3424 did not record: refit, or drop those rows ",
+           "so those occasions draw their kappa.", call. = FALSE)
+    }
+    occ <- as.integer(k$occ)
+  }
+  list(bundle = bundle, eta_ids = table$ids, eta_names = table$names,
+       eta_flat = table$flat, kappa_ids = k$ids, kappa_occ = occ,
+       kappa_names = k$names, kappa_flat = k$flat)
+}
+
+# The engine's E_SUPPLIED_ETAS refusals name its Rust API; here they are this
+# function's arguments (#836).
+.ferx_sim_etas_spelling <- function(call) {
+  .ferx_engine_spelling(
+    call, "E_SUPPLIED_ETAS",
+    c("`SimulateOptions::match_method`", "`match_method` unset",
+      "call `simulate_with_options_diag` to match", "`simulate_at_etas_diag`",
+      "`SuppliedEtas::with_kappas`"),
+    c("`match`", "`match = FALSE`",
+      "call `ferx_simulate()` without `etas` to match", "`ferx_simulate(etas = )`",
+      "`kappas =`")
+  )
 }
 
 # Emit the diagnostics attached by the Rust glue as a `simulation_warnings`
