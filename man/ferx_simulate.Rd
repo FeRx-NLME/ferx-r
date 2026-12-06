@@ -12,7 +12,9 @@ ferx_simulate(
   fit = NULL,
   match = FALSE,
   horizon = NULL,
-  selection = c("all", "fit")
+  selection = c("all", "fit"),
+  etas = NULL,
+  kappas = NULL
 )
 }
 \arguments{
@@ -101,6 +103,19 @@ does not state. For a simulation the two are different runs, not one
 and a filter of it: with the same \code{seed}, removing records moves
 the random stream, so \code{"fit"} is not \code{"all"} with some rows
 dropped.}
+
+\item{etas}{Optional random effects to simulate each subject at, instead of
+drawing them (see "Simulating the fitted subjects"): a \code{ferx_fit},
+whose subjects are simulated at their estimates (eta and, on an IOV model,
+kappa), or a data frame with an \code{ID} column and one column per eta
+in the model's order, such as \code{fit$ebe_etas}. \code{etas = fit}
+with no \code{fit} uses that fit for \code{fit} too.}
+
+\item{kappas}{Optional per-occasion kappas, with \code{etas}: a data frame
+with \code{ID} and \code{OCC} columns and one column per kappa in the
+model's order, such as \code{fit$ebe_kappas}. \code{OCC} is the
+occasion label, as \code{fit$ebe_kappas$OCC} gives it. Replaces every
+kappa \code{etas} carries; an occasion without a row draws its kappa.}
 }
 \value{
 A data.frame, one row per simulated record, with these columns:
@@ -267,7 +282,39 @@ gives the typical-value curve (all etas at zero, no residual error), and
 uncertainty (a theta/omega/sigma draw per replicate) on top of the random
 effects, which is what a decision interval for a future trial usually wants.
 For the individual etas conditioned on observed data, see
-\code{fit$ebe_etas} and \code{\link{ferx_conddist}}.
+\code{fit$ebe_etas} and \code{\link{ferx_conddist}}; \code{etas = fit}
+simulates the fitted subjects at them (next section).
+}
+
+\section{Simulating the fitted subjects}{
+
+\code{etas = fit} simulates each of the fit's subjects at its own estimated
+random effects instead of drawing them: its eta from \code{fit$ebe_etas}
+and, on a model with inter-occasion variability, its kappa for each
+occasion it was fitted on, matched by the occasion label in
+\code{fit$ebe_kappas$OCC}. On the fit's own data its \code{IPRED} is the
+fit's \code{sdtab} \code{IPRED}, bit for bit; on a new design (a dense time
+grid, another dose) it is each fitted individual's prediction under that
+design. An occasion the fit never saw draws its kappa. \code{DV_SIM} still
+adds residual error. The eta are treated as known, which overstates the
+certainty for a subject with few observations (high shrinkage); for
+individual uncertainty see \code{\link{ferx_conddist}}.
+
+A data frame of etas does the same for etas you supply, at \code{fit}'s
+parameters or, without a \code{fit}, the model file's initial values. On
+an IOV model every kappa is then drawn unless \code{kappas} gives them.
+\code{etas = fit} and \code{etas = fit$ebe_etas, kappas = fit$ebe_kappas}
+give the same result.
+
+Every subject in \code{data} needs an eta row (and, with \code{kappas}, at
+least one kappa row): the engine refuses a missing one, naming it, rather
+than drawing it. \code{kappas} replaces every kappa \code{etas} carries;
+it does not patch some of them. \code{match} cannot be combined with
+\code{etas}, nor can a \code{[mixture]} model: matching and the class draw
+both reassign drawn etas. On a model with nested levels \code{kappas} is
+refused; supply the etas alone, so every kappa is drawn. With the same
+\code{seed}, a run with \code{etas} draws a different residual stream than
+one without.
 }
 
 \section{Errors raised by the engine}{
@@ -293,6 +340,21 @@ head(sim)
 # Propensity-score-matched simulation for a real-world-data VPC:
 sim_pm <- ferx_simulate(ex$model, ex$data, n_sim = 10L, seed = 1L,
                         fit = fit, match = "optimal")
+
+# Each fitted subject at its own EBEs: on the fit's data, IPRED is the
+# sdtab IPRED.
+at_ebe <- ferx_simulate(ex$model, ex$data, fit = fit, etas = fit)
+all.equal(at_ebe$IPRED, fit$sdtab$IPRED)
+
+# The same individuals' curves on a dense grid: one 100 mg dose, sampled
+# every hour for 4 days.
+ids <- unique(fit$sdtab$ID)
+grid <- do.call(rbind, lapply(ids, function(id) rbind(
+  data.frame(ID = id, TIME = 0, DV = NA, EVID = 1, AMT = 100, CMT = 1, MDV = 1),
+  data.frame(ID = id, TIME = 1:96, DV = NA, EVID = 0, AMT = 0, CMT = 1, MDV = 0)
+)))
+curves <- ferx_simulate(ex$model, grid, fit = fit, etas = fit)
+head(curves[, c("ID", "TIME", "IPRED")])
 
 }
 \seealso{

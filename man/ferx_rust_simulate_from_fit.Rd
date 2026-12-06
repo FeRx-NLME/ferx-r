@@ -23,7 +23,8 @@ ferx_rust_simulate_from_fit(
   n_sim,
   seed,
   match_method,
-  horizon
+  horizon,
+  etas
 )
 }
 \description{

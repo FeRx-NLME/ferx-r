@@ -424,7 +424,7 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
   # regimen refusal the validation pass cannot name still gets the engine's
   # prose and no code, never another finding's code.
   verify_arg <- if (isTRUE(verify)) "true" else "false"
-  supplied <- .ferx_adaptive_etas(etas)
+  supplied <- .ferx_supplied_table(etas, "ferx_simulate_adaptive")
   # Engine refusals name Rust spellings; here they are this function's
   # arguments. E_SUPPLIED_ETAS: the refusal of supplied etas under parameter
   # uncertainty (ferx-core #946) names the two `AdaptiveInputs` builders, and
@@ -792,42 +792,52 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
   list(method = method, n_draws = as.integer(n_draws))
 }
 
-# `etas =` flattened for the engine (ferx-core #1594): IDs as text, matched to
-# the data's verbatim subject IDs; eta columns in the order given, which the
-# engine checks against the model's names and order; values row-major. The
-# table's own checks (finite, one row per ID) are the engine's too, so every
-# refusal of the values carries `E_SUPPLIED_ETAS`.
-.ferx_adaptive_etas <- function(etas) {
-  if (is.null(etas)) {
+# A table of supplied random effects flattened for the engine: `etas =` of
+# ferx_simulate_adaptive() (ferx-core #1594) and ferx_simulate() (#836), and
+# `kappas =` of ferx_simulate(). IDs as text, matched to the data's verbatim
+# subject IDs; `keys` are the columns that are not effects (`ID`, and `OCC` for
+# kappas); the effect columns in the order given, which the engine checks
+# against the model's names and order; values row-major. The table's own checks
+# (finite, one row per key) are the engine's too, so every refusal of the
+# values carries `E_SUPPLIED_ETAS`. `who` and `arg` name the caller in its
+# refusals; `like` is the example the shape message gives.
+.ferx_supplied_table <- function(x, who, arg = "etas", keys = "ID",
+                                 like = "fit$ebe_etas") {
+  if (is.null(x)) {
     return(list(ids = character(0), names = character(0), flat = numeric(0)))
   }
-  if (!is.data.frame(etas) || !"ID" %in% names(etas)) {
-    stop("ferx_simulate_adaptive: `etas` must be a data frame with an ID ",
-         "column and one column per eta (e.g. `fit$ebe_etas`).", call. = FALSE)
+  if (!is.data.frame(x) || !all(keys %in% names(x))) {
+    stop(who, ": `", arg, "` must be a data frame with ",
+         if (length(keys) == 1L) paste0("an ", keys, " column") else
+           paste0(paste(keys, collapse = " and "), " columns"),
+         " and one column per ", sub("s$", "", arg), " (e.g. `", like, "`).",
+         call. = FALSE)
   }
   # A repeated column name would pass the engine's name check on its first
   # copy and drop the second, as a repeated `data` column would.
-  dup <- unique(names(etas)[duplicated(names(etas))])
+  dup <- unique(names(x)[duplicated(names(x))])
   if (length(dup) > 0L) {
-    stop("ferx_simulate_adaptive: `etas` has more than one column named ",
+    stop(who, ": `", arg, "` has more than one column named ",
          paste0("`", dup, "`", collapse = ", "), ".", call. = FALSE)
   }
-  etas <- as.data.frame(etas)
-  ids <- etas$ID
+  x <- as.data.frame(x)
+  ids <- x$ID
   if (anyNA(ids)) {
-    stop("ferx_simulate_adaptive: `etas$ID` has ", sum(is.na(ids)), " NA ",
+    stop(who, ": `", arg, "$ID` has ", sum(is.na(ids)), " NA ",
          "value(s); every row needs its subject's ID.", call. = FALSE)
   }
   # A double ID is spelled as a data.frame `data` writes it
   # (`.ferx_data_column_text()`), so the two match as text.
   ids <- if (is.double(ids)) .fitrx_double_text(ids) else as.character(ids)
-  eta_cols <- setdiff(names(etas), "ID")
-  not_num <- eta_cols[!vapply(etas[eta_cols], is.numeric, logical(1))]
+  cols <- setdiff(names(x), keys)
+  not_num <- cols[!vapply(x[cols], is.numeric, logical(1))]
   if (length(not_num) > 0L) {
-    stop("ferx_simulate_adaptive: `etas` column(s) ",
+    stop(who, ": `", arg, "` column(s) ",
          paste(not_num, collapse = ", "), " are not numeric.", call. = FALSE)
   }
-  eta_mat <- as.matrix(etas[, eta_cols, drop = FALSE])
-  storage.mode(eta_mat) <- "double"
-  list(ids = ids, names = eta_cols, flat = as.numeric(t(eta_mat)))
+  mat <- as.matrix(x[, cols, drop = FALSE])
+  storage.mode(mat) <- "double"
+  out <- list(ids = ids, names = cols, flat = as.numeric(t(mat)))
+  if ("OCC" %in% keys) out$occ <- x$OCC
+  out
 }

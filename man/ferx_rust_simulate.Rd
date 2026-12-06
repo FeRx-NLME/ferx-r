@@ -4,7 +4,15 @@
 \alias{ferx_rust_simulate}
 \title{Internal Rust backend binding}
 \usage{
-ferx_rust_simulate(model_path, data_path, n_sim, seed, match_method, horizon)
+ferx_rust_simulate(
+  model_path,
+  data_path,
+  n_sim,
+  seed,
+  match_method,
+  horizon,
+  etas
+)
 }
 \description{
 Internal Rust backend binding

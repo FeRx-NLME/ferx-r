@@ -873,6 +873,9 @@ fn ferx_rust_fit(
 /// @param seed Random seed
 /// @param match_method Propensity-score matching method: "none" (off),
 ///   "optimal", "nearest", or "rank" (requires observed DV)
+/// @param etas `NULL` to draw every subject's random effects, or the supplied
+///   ones `ferx_simulate(etas =, kappas =)` packed (ferx-r #836); see
+///   `supplied_sim_etas`.
 /// @return Data frame with DRAW, SIM, ID, TIME, CMT, IPRED, DV_SIM, OBSERVED
 ///   columns. DV_SIM carries the simulated 0/1 outcome for a `[binary_model]`
 ///   endpoint row; OBSERVED is set only for TTE rows (NA otherwise). A
@@ -886,6 +889,7 @@ fn ferx_rust_simulate(
     seed: i32,
     match_method: &str,
     horizon: f64,
+    etas: Robj,
 ) -> Robj {
     entry(move || {
         let match_method = match parse_match_method(match_method) {
@@ -938,16 +942,19 @@ fn ferx_rust_simulate(
             horizon: (horizon.is_finite() && horizon > 0.0).then_some(horizon),
             ..Default::default()
         };
-        let output = match ferx_core::simulate_with_options_diag(
-            &parsed.model,
-            &population,
-            &parsed.model.default_params,
-            n_sim as usize,
-            &opts,
-        ) {
-            Ok(o) => o,
-            Err(e) => return Err(engine_refusal("Error simulating: ", e)),
-        };
+        // `etas =` without a fit: a table, at the model's initial parameters
+        // (ferx-r #836). The occasions are the ones derived above.
+        let supplied = supplied_sim_etas("ferx_simulate", &parsed.model, &etas)?;
+        let params = &parsed.model.default_params;
+        let output = match &supplied {
+            None => ferx_core::simulate_with_options_diag(
+                &parsed.model, &population, params, n_sim as usize, &opts,
+            ),
+            Some(etas) => ferx_core::simulate_at_etas_diag(
+                &parsed.model, &population, params, etas, n_sim as usize, &opts,
+            ),
+        }
+        .map_err(|e| engine_refusal("Error simulating: ", e))?;
 
         // `output.warnings` already carries the data reader's findings: ferx-core
         // #1410 folds `population.warnings` into it (minus the ones the model
@@ -990,6 +997,9 @@ fn ferx_rust_simulate(
 /// @param seed Random seed
 /// @param match_method Propensity-score matching method: "none" (off),
 ///   "optimal", "nearest", or "rank" (requires observed DV)
+/// @param etas `NULL` to draw every subject's random effects, or the supplied
+///   ones `ferx_simulate(etas =, kappas =)` packed (ferx-r #836); see
+///   `supplied_sim_etas`.
 /// @return Data frame with DRAW, SIM, ID, TIME, CMT, IPRED, DV_SIM, OBSERVED
 ///   columns. DV_SIM carries the simulated 0/1 outcome for a `[binary_model]`
 ///   endpoint row; OBSERVED is set only for TTE rows (NA otherwise). A
@@ -1017,6 +1027,7 @@ fn ferx_rust_simulate_from_fit(
     seed: i32,
     match_method: &str,
     horizon: f64,
+    etas: Robj,
 ) -> Robj {
     entry(move || {
         let match_method = match parse_match_method(match_method) {
@@ -1044,10 +1055,11 @@ fn ferx_rust_simulate_from_fit(
             read_design_population,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
-        // `derive_fit_occasions`.
-        let occasion_notes =
-            derive_fit_occasions("ferx_simulate", &parsed, &mut population, iov_occasion)?
-                .after_fingerprint(fingerprint_notes);
+        // `derive_fit_occasions_with_rule`.
+        let (occasion_notes, rule) =
+            derive_fit_occasions_with_rule("ferx_simulate", &parsed, &mut population, iov_occasion)?;
+        let occasion_notes = occasion_notes.after_fingerprint(fingerprint_notes);
+        let supplied = supplied_sim_etas("ferx_simulate", &parsed.model, &etas)?;
 
         let params = match params_from_fit(
             &parsed.model,
@@ -1072,18 +1084,21 @@ fn ferx_rust_simulate_from_fit(
             match_method,
             // TTE administrative horizon (ferx-core #522/#564); see `ferx_rust_simulate`.
             horizon: (horizon.is_finite() && horizon > 0.0).then_some(horizon),
+            // At supplied random effects, the rule the occasions were derived
+            // under, which core checks against a fit's kappa-hat labels (ferx-r
+            // #836). The drawn path keeps the labels derived above, as before.
+            iov_occasion: if supplied.is_some() { rule } else { None },
             ..Default::default()
         };
-        let output = match ferx_core::simulate_with_options_diag(
-            &parsed.model,
-            &population,
-            &params,
-            n_sim as usize,
-            &opts,
-        ) {
-            Ok(o) => o,
-            Err(e) => return Err(engine_refusal("Error simulating: ", e)),
-        };
+        let output = match &supplied {
+            None => ferx_core::simulate_with_options_diag(
+                &parsed.model, &population, &params, n_sim as usize, &opts,
+            ),
+            Some(etas) => ferx_core::simulate_at_etas_diag(
+                &parsed.model, &population, &params, etas, n_sim as usize, &opts,
+            ),
+        }
+        .map_err(|e| engine_refusal("Error simulating: ", e))?;
         // Reader findings are already in `output.warnings`; see `ferx_rust_simulate`.
         Ok(attach_sim_warnings(
             attach_sim_parameters(sim_results_to_df(&output.results), &output, &parsed.model),
@@ -1313,16 +1328,90 @@ impl AdaptiveEtas {
                 ))
             }
         };
-        let n = eta_names.len();
-        let rows: Vec<Vec<f64>> = if n == 0 {
-            vec![Vec::new(); eta_ids.len()]
-        } else {
-            eta_flat.chunks(n).map(<[f64]>::to_vec).collect()
-        };
+        let rows = table_rows(&eta_flat, eta_names.len(), eta_ids.len());
         let etas = ferx_core::SuppliedEtas::from_table(eta_ids, eta_names, rows)
             .map_err(|e| engine_refusal("ferx_simulate_adaptive: ", e))?;
         Ok(Some(Self { etas, unmatched }))
     }
+}
+
+/// A row-major table flattened by R, as rows of `n_cols`; `n_rows` empty rows when
+/// there are no columns.
+fn table_rows(flat: &[f64], n_cols: usize, n_rows: usize) -> Vec<Vec<f64>> {
+    if n_cols == 0 {
+        vec![Vec::new(); n_rows]
+    } else {
+        flat.chunks(n_cols).map(<[f64]>::to_vec).collect()
+    }
+}
+
+/// The random effects `ferx_simulate(etas =, kappas =)` supplies (ferx-r #836), as
+/// the R side packed them: `NULL` for none (every eta drawn), else a list of
+/// `bundle` (a fit's `.fitrx` bytes, or `NULL` for a table), `eta_ids` /
+/// `eta_names` / `eta_flat` (the table, row-major), and `kappa_ids` / `kappa_occ` /
+/// `kappa_names` / `kappa_flat` (`kappa_ids` empty: no `kappas =`).
+///
+/// A fit's bytes go through `SuppliedEtas::from_fit`, so its eta-hat and its
+/// labelled kappa-hat are the fit's own (a fit's bytes are the fit, ferx-r #712); a
+/// table through `from_table`. `kappas =` replaces whatever kappa either carried
+/// (`with_kappas`). Every check of the values is core's, coded `E_SUPPLIED_ETAS`.
+fn supplied_sim_etas(
+    entry_point: &str,
+    model: &CompiledModel,
+    etas: &Robj,
+) -> std::result::Result<Option<ferx_core::SuppliedEtas>, String> {
+    if etas.is_null() {
+        return Ok(None);
+    }
+    let list = etas.as_list().ok_or("internal: `etas` is not a list")?;
+    let fields: HashMap<&str, Robj> = list.iter().collect();
+    let field = |name: &str| -> std::result::Result<&Robj, String> {
+        fields.get(name).ok_or_else(|| format!("internal: `etas${name}` is missing"))
+    };
+    let strings = |name: &str| -> std::result::Result<Vec<String>, String> {
+        let v = field(name)?;
+        if v.len() == 0 {
+            return Ok(Vec::new());
+        }
+        v.as_string_vector().ok_or_else(|| format!("internal: `etas${name}` is not character"))
+    };
+    let reals = |name: &str| -> std::result::Result<Vec<f64>, String> {
+        let v = field(name)?;
+        if v.len() == 0 {
+            return Ok(Vec::new());
+        }
+        v.as_real_vector().ok_or_else(|| format!("internal: `etas${name}` is not numeric"))
+    };
+    let prefix = format!("{entry_point}: ");
+    let bundle = field("bundle")?;
+    let supplied = if bundle.is_null() {
+        let ids = strings("eta_ids")?;
+        let names = strings("eta_names")?;
+        let rows = table_rows(&reals("eta_flat")?, names.len(), ids.len());
+        ferx_core::SuppliedEtas::from_table(ids, names, rows)
+    } else {
+        let bytes = bundle.as_raw_slice().ok_or("internal: `etas$bundle` is not raw")?;
+        let fit = read_bundle_fit(bytes).map_err(|e| format!("{prefix}{e}"))?.fit;
+        ferx_core::SuppliedEtas::from_fit(&fit, model)
+    }
+    .map_err(|e| engine_refusal(&prefix, e))?;
+    let kappa_ids = strings("kappa_ids")?;
+    if kappa_ids.is_empty() {
+        return Ok(Some(supplied));
+    }
+    // R refuses an NA or negative label before the call.
+    let occasions: Vec<u32> = field("kappa_occ")?
+        .as_integer_vector()
+        .ok_or("internal: `etas$kappa_occ` is not integer")?
+        .into_iter()
+        .map(|o| o as u32)
+        .collect();
+    let names = strings("kappa_names")?;
+    let rows = table_rows(&reals("kappa_flat")?, names.len(), kappa_ids.len());
+    supplied
+        .with_kappas(kappa_ids, occasions, names, rows)
+        .map(Some)
+        .map_err(|e| engine_refusal(&prefix, e))
 }
 
 /// The fit pieces `ferx_rust_simulate_adaptive_from_fit` simulates at.
@@ -11807,9 +11896,25 @@ mod occasion_notes {
         population: &mut Population,
         iov_occasion: &str,
     ) -> std::result::Result<OccasionNotes, String> {
+        derive_fit_occasions_with_rule(entry_point, parsed, population, iov_occasion)
+            .map(|(notes, _)| notes)
+    }
+
+    /// [`derive_fit_occasions`], also returning the rule it applied (`None` for a
+    /// model without kappa). A step that simulates at a fit's kappa-hat passes it as
+    /// `SimulateOptions::iov_occasion`: core keys kappa-hat by the labels the fit
+    /// derived, and refuses a run that derives them under another rule (ferx-core
+    /// #3424, ferx-r #836). Core then re-derives on the labels derived here, which
+    /// changes nothing for `dose` or `time(...)`.
+    pub(super) fn derive_fit_occasions_with_rule(
+        entry_point: &str,
+        parsed: &ParsedModel,
+        population: &mut Population,
+        iov_occasion: &str,
+    ) -> std::result::Result<(OccasionNotes, Option<ferx_core::IovOccasionRule>), String> {
         let recorded = iov_occasion_from_r(entry_point, iov_occasion)?;
         if parsed.model.n_kappa == 0 {
-            return Ok(OccasionNotes(Vec::new()));
+            return Ok((OccasionNotes(Vec::new()), None));
         }
         let mut notes = Vec::new();
         let rule = match recorded {
@@ -11838,7 +11943,7 @@ mod occasion_notes {
             }
         };
         apply_occasion_rule(population, &rule);
-        Ok(OccasionNotes(notes))
+        Ok((OccasionNotes(notes), Some(rule)))
     }
 
     /// A design read without a fit: occasions from the model file's own
@@ -11908,8 +12013,8 @@ mod occasion_notes {
 }
 
 use occasion_notes::{
-    derive_file_occasions, derive_fit_occasions, verify_fit_fingerprint, FingerprintNotes,
-    OccasionNotes,
+    derive_file_occasions, derive_fit_occasions, derive_fit_occasions_with_rule,
+    verify_fit_fingerprint, FingerprintNotes, OccasionNotes,
 };
 
 /// Core's `apply_iov_occasion_rule` (`api/validation.rs`), which is

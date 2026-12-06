@@ -834,7 +834,7 @@ test_that("C13e: a coded refusal's record is the glue's, and does not outlive th
   # served here until ferx-core #1774 gave it `E_SIMULATE_HORIZON`.)
   cs_raise_coded(data)
   ex <- ferx_example("pktte_joint")
-  uncoded <- tryCatch(ferx:::ferx_rust_simulate(ex$model, ex$data, 1L, 1L, "bogus", NaN),
+  uncoded <- tryCatch(ferx:::ferx_rust_simulate(ex$model, ex$data, 1L, 1L, "bogus", NaN, NULL),
                       error = function(e) conditionMessage(e))
   expect_match(uncoded, "Unknown match method 'bogus'", fixed = TRUE)
   expect_null(ferx:::ferx_rust_take_engine_diagnostic())
