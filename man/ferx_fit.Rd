@@ -1989,8 +1989,10 @@ EBEs. \code{ID} carries the original subject identifier (matching
 kappa belongs to: the occasion column's value, or the label an
 \code{iov_occasion} rule derives. A subject's observation occasions
 come first, then any occasion with no observations (a dose-only one).
-\code{OCC} is \code{NA} for such an occasion on a fit saved before
-ferx-core #3424, which recorded no labels. \code{NULL} when no IOV. On a model with nested levels each
+A fit saved before ferx-core #3424 recorded no labels: \code{OCC}
+then takes the observation-occasion labels from the fit's data and is
+\code{NA} for any other occasion, or on every row when the bundle
+holds no data. \code{NULL} when no IOV. On a model with nested levels each
 row is one cell (an arm of a study), carrying every kappa that cell
 reads, so a study kappa repeats on each of its arms; see
 \code{ebe_kappas_by_level} for each estimate once.}
