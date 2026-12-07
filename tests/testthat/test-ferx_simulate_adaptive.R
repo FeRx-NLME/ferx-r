@@ -633,6 +633,11 @@ test_that("a decision on a diverged ODE state is an error naming the state (ferx
 # ones: the same output as a model file that declares them literally, and not
 # the output at the initial values. Mutation that reddens this: the from-fit
 # glue passing `&parsed.model.default_params` instead of the fitted params.
+# "Not the initial values" is asserted on what the controller reads, the
+# decision signals: they move with the parameters at every seed, while the
+# doses differ only when a signal straddles the rule's threshold in one run and
+# not the other (ferx-core #947 moved the eta draw, and seeds 1-12 then give
+# the same doses at both).
 test_that("fit = simulates at the fitted estimates, not the initial values", {
   init <- c(2, 10, 0.09, 0.1)
   model <- .write_fit_adaptive_model(init)
@@ -659,7 +664,8 @@ test_that("fit = simulates at the fitted estimates, not the initial values", {
   }
   expect_false(isTRUE(all.equal(at_fit$trajectories$IPRED,
                                 at_init$trajectories$IPRED)))
-  expect_false(isTRUE(all.equal(at_fit$doses$AMT, at_init$doses$AMT)))
+  expect_false(isTRUE(all.equal(at_fit$decisions$SIGNAL,
+                                at_init$decisions$SIGNAL)))
 })
 
 # The adaptive engine draws kappa per decision window (occasion = decision
@@ -950,8 +956,8 @@ test_that("a data subject without a row: \"refuse\" is coded, \"draw\" draws it 
   # Subjects 1 and 2 use their rows: as in the run that supplies everyone.
   expect_identical(traj(mixed, c("1", "2")),
                    traj(run(etas = .supplied_etas), c("1", "2")))
-  # Subject 3 draws: the supplied subjects still consume their draws, so it
-  # gets the eta the same seed gives with no etas at all.
+  # Subject 3 draws: its eta stream is keyed by its ID (ferx-core #947), so
+  # it gets the eta the same seed gives with no etas at all.
   expect_identical(traj(mixed, "3"), traj(run(), "3"))
 })
 

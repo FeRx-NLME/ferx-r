@@ -1076,6 +1076,9 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     mu_referencing     = .ferx_mu_referencing_guidance(message),
     optimizer_config   = .ferx_optimizer_config_guidance(message),
     multi_start        = "Multi-start information (informational).",
+    # ferx-core #3366: one refit from the initial Omega after a |rho| >= 0.99
+    # fit; W_LOWER_OPTIMUM_FOUND (critical) or W_LOWER_OPTIMUM_NOT_FOUND (info).
+    lower_optimum_probe = "The fit ended with an Omega correlation of |rho| >= 0.99, so ferx refit once from its theta and sigma with the initial Omega. W_LOWER_OPTIMUM_FOUND: the refit reached an OFV more than 0.5 lower, so the reported estimates are a local optimum - refit from the estimates in the warning's details (refit), or with settings = list(n_starts = 4L), and keep the lower fit. W_LOWER_OPTIMUM_NOT_FOUND: informational; the fit was checked and nothing lower was found.",
     threads            = "Thread-pool sizing note. Consider matching threads to the subject count.",
     ode_rhs_route      = .ferx_ode_rhs_route_guidance(message),
     cancelled          = "The fit was cancelled before completion.",

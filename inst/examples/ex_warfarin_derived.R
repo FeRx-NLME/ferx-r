@@ -26,6 +26,6 @@ unique(fit$sdtab[, c("ID", "CMAX", "TMAX", "AUC_0_72")])
 # It changes across intervals (different accumulated AUC per window).
 fit$sdtab[fit$sdtab$ID == 1, c("TIME", "AUC_TAU")]
 
-# CTROUGH uses TAD < 1e-10 to safely select the "trough" (dose time).
-# Floating-point residuals from modular arithmetic prevent exact TAD == 0.
-unique(fit$sdtab[, c("ID", "CTROUGH")])
+# CTROUGH is the model's minimum over each 24-h window, read on a grid, so it
+# does not depend on the record order at a dose time (ferx-core #3422).
+fit$sdtab[fit$sdtab$ID == 1, c("TIME", "CTROUGH")]

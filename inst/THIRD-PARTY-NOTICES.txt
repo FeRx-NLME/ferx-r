@@ -13,7 +13,7 @@ licenses/.
 ferx-core, ferx-tools and ferx-search are built from the ferx-core repository
 at the commit src/rust/Cargo.lock pins, which is their complete source:
 
-  https://github.com/FeRx-NLME/ferx-core/tree/6e293d6f1cc420f1611fcd837a2c26521d937d57
+  https://github.com/FeRx-NLME/ferx-core/tree/3d00be042b2182e67b81ce95099187bbd2750094
 
 Crates linked into the compiled package (name, version, declared license):
 
@@ -325,7 +325,7 @@ Per-crate notes and license texts
   texts: [c5f314b52ea6]
 * ferx-search 0.5.0 (LGPL-3.0-or-later)
   https://github.com/FeRx-NLME/ferx-core
-  texts: [3972dc9744f6], [e3a994d82e64], [f6b12c310b2f], [775776c1df10]
+  texts: [3972dc9744f6], [e3a994d82e64], [f6b12c310b2f], [17bd5211dc49]
 * ferx-tools 0.5.0 (MIT)
   https://github.com/FeRx-NLME/ferx-core
   texts: [f6b12c310b2f]
@@ -3790,7 +3790,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-[775776c1df10]
+[17bd5211dc49]
 ferx-search 0.5.0: NOTICE
 ==============================================================================
 ferx-search
@@ -3805,6 +3805,12 @@ COPYING (GPL-3.0).
 Parts of this crate follow the behaviour of Pharmpy
 (https://github.com/pharmpy/pharmpy, LGPL-3.0-or-later, (c) the Pharmpy
 authors) and were written with its source as a reference.
+
+The global search (globalsearch) is modelled on the ideas of pyDarwin
+(https://github.com/certara/pyDarwin, GPL-3.0, Certara). It is an independent
+implementation: it takes pyDarwin's option names and default penalty numbers
+from its published documentation, and contains no code translated from
+pyDarwin or from DEAP. It is not affiliated with or endorsed by Certara.
 
 Earlier contributions: the model-search code in this crate was released under
 the MIT License as part of ferx-tools, up to and including ferx-tools 0.4.0.
