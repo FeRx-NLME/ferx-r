@@ -728,6 +728,12 @@ production diagnostics usually want thousands).}
 draws rather than just the summaries.}
 \item{\code{n_convergence}}{Averaging / convergence phase iterations
 (default 250).}
+\item{\code{saem_step_exponent}}{(default \code{0.6}) Exponent
+\eqn{\alpha} of the convergence-phase step \eqn{(k - K_1)^{-\alpha}},
+in (0.5, 1]. \code{1} is the classical \eqn{1/k} step, the default
+before ferx-core #3433, and reproduces its fits exactly; below 1 the
+phase forgets where exploration ended faster, which matters for a
+weakly informed variance such as a frailty \eqn{\omega^2}.}
 \item{\code{n_mh_steps}}{(default \code{"auto"}) Metropolis-Hastings
 steps per subject per iteration. \code{"auto"} sizes it from the data
 as 2.5 x observations per subject per random effect, clamped to
