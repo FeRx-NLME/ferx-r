@@ -48,10 +48,9 @@
 #' \code{stratify = "OCC"} for one panel per occasion. An observation with no
 #' value (\code{TAD} is \code{NaN} before a subject's first dose) has no
 #' place on the axis: it is left out of the observed and the simulated rows,
-#' with a warning of class \code{ferx_vpc_idv_dropped}. The sdtab's
-#' \code{TAD} counts a dose at the observation's own time as the most recent
-#' one, whatever the record order, so a pre-dose sample at a dose time
-#' reads \code{TAD} 0, or just below it (ferx-core #3422).
+#' with a warning of class \code{ferx_vpc_idv_dropped}. At a dose time the
+#' sdtab's \code{TAD} follows record order: a sample listed before its
+#' co-timed dose reads the time since the previous dose (ferx-core #3422).
 #'
 #' \strong{Several endpoints.} A fit with more than one continuous endpoint
 #' (\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event

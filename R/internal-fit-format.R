@@ -435,8 +435,10 @@
   # No sdtab at all is a different situation from a column missing out of one -
   # say nothing rather than report every declared name as dropped.
   if (!is.data.frame(result$sdtab) || ncol(result$sdtab) == 0L) return(NULL)
-  # The engine matches `[output]` names case-insensitively, so compare the same
-  # way - a name written in another case is delivered, not dropped.
+  # The engine matches an `[output]` name as written, in all upper case or in
+  # all lower case, and refuses any other spelling (ferx-core #3476). A
+  # case-insensitive compare covers those three, so a name the engine
+  # delivered under another case is not reported as dropped.
   delivered <- tolower(names(result$sdtab))
   dropped <- requested[!(tolower(requested) %in% delivered)]
   if (length(dropped) == 0L) return(NULL)

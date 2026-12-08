@@ -373,16 +373,14 @@ test_that("a supplied-eta subject's BSV is `supplied`", {
 # counts the rest, and the decomposition skips the (metric, subject) pairs
 # with a gap. Mutations that redden this: MC_SE always NA, the skipped table's
 # N_MISSING always 0, N_MISSING not reaching R (#779 review, finding 3).
+# Seed 8: a subject whose CUM_DOSE is the same in every sim has a jackknife MC
+# SE of 0, and since ferx-core #947 keyed eta by subject ID, seeds 1, 3-6 and
+# 10 give one (measured); 8 keeps every requirement here, MC SE min 24414.
 test_that("partly missing metrics: summary over present runs, skipped pairs counted, MC_SE finite", {
   ex <- ferx_example("adaptive_tdm")
   model <- .write_ipred_model(c("  when signal > 11 : stop",
                                 "  when signal < 10 : increase 25%"))
-  # CUM_DOSE is discrete (a 25% dose ladder), so at n_sim = 4 a subject whose
-  # draws tie has a jackknife MC SE of exactly 0 and fails the `> 0` check
-  # below. Seed 2 has no such subject (smallest MC SE 1.4e6; ferx-core
-  # 37d3bbb, macOS arm64). Seed 3, used before ferx-core #947 rekeyed the
-  # adaptive eta stream, now has one.
-  res <- ferx_simulate_adaptive(model, ex$data, n_sim = 4L, seed = 2L,
+  res <- ferx_simulate_adaptive(model, ex$data, n_sim = 4L, seed = 8L,
                                 n_reps = 2L, decompose = TRUE)
   m <- res$metrics
   expect_true(any(m$DISCONTINUED) && nrow(m) == 5L * 4L * 2L)
