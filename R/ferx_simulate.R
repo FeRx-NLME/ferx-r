@@ -229,7 +229,8 @@
 #'     \item{\code{OBSERVED}}{Event indicator for a time-to-event row only -
 #'       1 = the event fired before \code{horizon}, 0 = administratively
 #'       right-censored at it - and \code{NA} on every other row. It is
-#'       \strong{not} the input \code{DV}: nothing in this frame echoes the
+#'       \strong{not} the input \code{DV}: apart from the first state of a
+#'       discrete-time Markov chain (below), nothing in this frame echoes the
 #'       data file's observations, since simulation is what produces that
 #'       column. Compare against the observed data by joining \code{data} on
 #'       ID/TIME yourself.}
@@ -249,10 +250,19 @@
 #'   \code{[binary_model]} endpoint the categorical row on the binary CMT carries
 #'   the simulated 0/1 outcome in \code{DV_SIM} (coded as the input CSV codes DV),
 #'   with \code{IPRED} and \code{OBSERVED} both \code{NA}; select it by its CMT.
+#'   A discrete-time Markov endpoint (\code{[markov_model] type = dtmm}) gives
+#'   one row per state record on its CMT, with the state code in \code{DV_SIM}
+#'   and \code{IPRED} and \code{OBSERVED} \code{NA}. Each subject's first
+#'   record keeps its state from \code{data}, as the likelihood conditions on
+#'   it; every later state is drawn given the state simulated before it. A
+#'   record whose transition probabilities are not a valid probability matrix
+#'   has no row (the next one draws from the last simulated state), and a
+#'   warning names the subject. A continuous-time Markov endpoint is refused.
 #'
 #'   Within each replicate (\code{SIM}), rows are grouped by subject, in the
 #'   order of \code{data}. Within a subject the continuous rows come first, in
-#'   the order of \code{data}, then the time-to-event, binary and count rows, so
+#'   the order of \code{data}, then the time-to-event, binary, count and
+#'   discrete-time Markov rows, so
 #'   on a model with more than one kind of endpoint the frame is \strong{not} in
 #'   the row order of \code{data}. To put simulated values back into
 #'   \code{data}, take one \code{SIM} at a time and match on \code{ID},

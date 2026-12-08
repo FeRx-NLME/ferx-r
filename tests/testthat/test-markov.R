@@ -64,30 +64,78 @@ test_that("a 2-state DTMM at NONMEM's estimates reproduces its OFV (#788)", {
   expect_true(all(fit$subject_summary$n_obs_discrete == 0L))
 })
 
-test_that("simulate and predict refuse a Markov model with a coded error (#788)", {
-  # The engine has no Markov simulation or prediction yet (ferx-core #820 for
-  # the CTMM). A refusal is the right answer until it does; this reddens if a
-  # pin bump turns it into empty output or starts simulating, which is when
-  # the R side needs checking.
-  cases <- list(
-    ctmm = c("ctmm_2state.ferx", "ctmm_2state.csv"),
-    dtmm = c("dtmm_2state_at_nonmem.ferx", "dtmm_2state.csv")
+test_that("simulate and predict refuse a CTMM with a coded error (#788)", {
+  # The engine has no CTMM simulation or prediction yet (ferx-core #820). A
+  # refusal is the right answer until it does; this reddens if a pin bump
+  # turns it into empty output or starts simulating, which is when the R side
+  # needs checking.
+  model <- markov_fixture("ctmm_2state.ferx")
+  data <- markov_fixture("ctmm_2state.csv")
+  fit <- ferx_fit(model, data, verbose = FALSE)
+  calls <- list(
+    simulate = function() ferx_simulate(model, data, n_sim = 1L),
+    simulate_fit = function() ferx_simulate(model, data, n_sim = 1L, fit = fit),
+    predict = function() ferx_predict(model, data)
   )
-  for (k in names(cases)) {
-    model <- markov_fixture(cases[[k]][[1L]])
-    data <- markov_fixture(cases[[k]][[2L]])
-    fit <- ferx_fit(model, data, verbose = FALSE)
-    calls <- list(
-      simulate = function() ferx_simulate(model, data, n_sim = 1L),
-      simulate_fit = function() ferx_simulate(model, data, n_sim = 1L, fit = fit),
-      predict = function() ferx_predict(model, data)
-    )
-    for (call in names(calls)) {
-      err <- expect_error(calls[[call]](), class = "ferx_engine_error",
-                          info = paste(k, call))
-      expect_identical(err$code, "E_CTMM_UNSUPPORTED", info = paste(k, call))
+  for (call in names(calls)) {
+    err <- expect_error(calls[[call]](), class = "ferx_engine_error", info = call)
+    expect_identical(err$code, "E_CTMM_UNSUPPORTED", info = call)
+  }
+})
+
+test_that("ferx_simulate() draws a DTMM chain; ferx_predict() refuses it (#843)", {
+  # ferx-core #3319: each subject's first DTMM record keeps its data state and
+  # every later state is drawn given the state simulated before it. A row
+  # carries the state code in DV_SIM; its prediction is a probability row, not
+  # a scalar, so IPRED is NA. Mutations that redden this: the first record
+  # drawn instead of conditioned on (first-state check), the data echoed
+  # instead of drawn (the later-state check), a state code outside the
+  # declared ones (the code check).
+  model <- markov_fixture("dtmm_2state_at_nonmem.ferx")
+  data <- markov_fixture("dtmm_2state.csv")
+  dat <- read.csv(data, colClasses = c(ID = "character"))
+  obs <- dat[dat$MDV == 0L, ]
+  first <- !duplicated(obs$ID)
+  fit <- ferx_fit(model, data, verbose = FALSE)
+  sims <- list(
+    plain = ferx_simulate(model, data, n_sim = 2L, seed = 1L),
+    fit = ferx_simulate(model, data, n_sim = 2L, seed = 1L, fit = fit)
+  )
+  for (k in names(sims)) {
+    sim <- sims[[k]]
+    expect_identical(nrow(sim), 2L * nrow(obs), info = k)
+    expect_true(all(is.na(sim$IPRED)) && all(is.na(sim$OBSERVED)), info = k)
+    expect_true(all(sim$CMT == 5L), info = k)
+    expect_true(all(sim$DV_SIM %in% c(0, 1)), info = k)
+    for (s in 1:2) {
+      one <- sim[sim$SIM == s, ]
+      expect_identical(one$ID, obs$ID, info = paste(k, s))
+      expect_equal(one$TIME, obs$TIME, info = paste(k, s))
+      expect_identical(one$DV_SIM[first], as.numeric(obs$DV[first]),
+                       info = paste(k, s))
+      expect_false(identical(one$DV_SIM[!first], as.numeric(obs$DV[!first])),
+                   info = paste(k, s))
     }
   }
+
+  # A chain, not one-step draws: with both transition probabilities 1 the
+  # simulated path alternates from each subject's first state. A sampler that
+  # drew each state from the previous *observed* state would instead give the
+  # flipped observed sequence, which differs on 377 of the 886 records.
+  lines <- sub("= inv_logit\\((.*)\\)$", "= 1 + 0 * (\\1)", readLines(model))
+  expect_identical(sum(grepl("= 1 + 0 * (", lines, fixed = TRUE)), 2L)
+  switching <- tempfile(fileext = ".ferx")
+  on.exit(unlink(switching), add = TRUE)
+  writeLines(lines, switching)
+  sim <- ferx_simulate(switching, data, n_sim = 1L, seed = 1L)
+  k <- ave(seq_len(nrow(obs)), obs$ID, FUN = seq_along) - 1L
+  start <- ave(as.numeric(obs$DV), obs$ID, FUN = function(v) v[[1L]])
+  expect_identical(sim$DV_SIM, (start + k) %% 2)
+
+  # predict() returns continuous predictions only, and a DTMM-only population
+  # has none.
+  err <- expect_error(ferx_predict(model, data), class = "ferx_engine_error")
+  expect_identical(err$code, "E_DTMM_UNSUPPORTED")
 })
 
 test_that("a Markov fit survives ferx_save_fit()/ferx_load_fit() (#788)", {
