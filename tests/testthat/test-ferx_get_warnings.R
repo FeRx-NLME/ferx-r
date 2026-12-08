@@ -2109,3 +2109,32 @@ test_that("the #777 review's guidance refinements hold (S-singular arms, kmmc fl
   expect_match(ferx:::.ferx_vpc_warning_guidance(floor),
                "lower min_at_risk, raise n_sim", fixed = TRUE)
 })
+
+test_that("lower_optimum_probe guidance follows the code its message starts with", {
+  # ferx-core #3366 gives one category two codes: W_LOWER_OPTIMUM_FOUND
+  # (Critical, the reported estimates are a local optimum) and
+  # W_LOWER_OPTIMUM_NOT_FOUND (Info). Messages abridged from
+  # src/api/lower_optimum_probe.rs at the pinned revision.
+  g <- function(msg) ferx:::.ferx_warning_guidance("lower_optimum_probe",
+                                                   message = msg)
+  found <- g(paste0(
+    "W_LOWER_OPTIMUM_FOUND: the fit converged with a near-singular omega ",
+    "correlation (rho(ETA_CL, ETA_V) = 0.9950), so ferx refit once from the ",
+    "final theta and sigma with the initial omega. That refit reached OFV ",
+    "2685.9100, 0.76 below the reported 2686.6700, so the reported estimates ",
+    "are a local optimum."))
+  expect_match(found, "local optimum", fixed = TRUE)
+  expect_match(found, "n_starts = 4L", fixed = TRUE)
+  expect_match(found, "details (refit)", fixed = TRUE)
+  expect_false(grepl("informational", found, ignore.case = TRUE))
+
+  not_found <- g(paste0(
+    "W_LOWER_OPTIMUM_NOT_FOUND: the fit converged with a near-singular omega ",
+    "correlation (rho(ETA_CL, ETA_V) = 0.9950), so ferx refit once from the ",
+    "final theta and sigma with the initial omega. That refit reached OFV ",
+    "2686.6000 against the reported 2686.6700, not more than 0.5 lower, so it ",
+    "found no lower optimum."))
+  expect_match(not_found, "informational", fixed = TRUE)
+  expect_match(not_found, "No action needed", fixed = TRUE)
+  expect_false(grepl("local optimum|refit from|n_starts", not_found))
+})
