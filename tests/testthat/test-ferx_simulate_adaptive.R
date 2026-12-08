@@ -645,7 +645,7 @@ test_that("fit = simulates at the fitted estimates, not the initial values", {
 
   run <- function(model, fit = NULL) {
     .quiet_design_dv(
-      ferx_simulate_adaptive(model, data, n_sim = 2L, seed = 7L, fit = fit)
+      ferx_simulate_adaptive(model, data, n_sim = 2L, seed = 17L, fit = fit)
     )
   }
   at_fit <- run(model, fit)
@@ -659,6 +659,10 @@ test_that("fit = simulates at the fitted estimates, not the initial values", {
   }
   expect_false(isTRUE(all.equal(at_fit$trajectories$IPRED,
                                 at_init$trajectories$IPRED)))
+  # The dose ladder is discrete, so the doses differ only where a decision's
+  # signal falls on opposite sides of `signal < 2` at the two parameter sets.
+  # Seed 17 puts 9 of the 18 doses there (ferx-core 37d3bbb, macOS arm64); seed
+  # 7, used before ferx-core #947 rekeyed the adaptive eta stream, now puts none.
   expect_false(isTRUE(all.equal(at_fit$doses$AMT, at_init$doses$AMT)))
 })
 

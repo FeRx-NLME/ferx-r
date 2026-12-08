@@ -377,7 +377,12 @@ test_that("partly missing metrics: summary over present runs, skipped pairs coun
   ex <- ferx_example("adaptive_tdm")
   model <- .write_ipred_model(c("  when signal > 11 : stop",
                                 "  when signal < 10 : increase 25%"))
-  res <- ferx_simulate_adaptive(model, ex$data, n_sim = 4L, seed = 3L,
+  # CUM_DOSE is discrete (a 25% dose ladder), so at n_sim = 4 a subject whose
+  # draws tie has a jackknife MC SE of exactly 0 and fails the `> 0` check
+  # below. Seed 2 has no such subject (smallest MC SE 1.4e6; ferx-core
+  # 37d3bbb, macOS arm64). Seed 3, used before ferx-core #947 rekeyed the
+  # adaptive eta stream, now has one.
+  res <- ferx_simulate_adaptive(model, ex$data, n_sim = 4L, seed = 2L,
                                 n_reps = 2L, decompose = TRUE)
   m <- res$metrics
   expect_true(any(m$DISCONTINUED) && nrow(m) == 5L * 4L * 2L)

@@ -754,12 +754,14 @@
 #'       fixed while the sampler warms up (default 20). Guards against Omega
 #'       collapse on sparse data. Set to \code{0} to disable.}
 #'     \item{\code{saem_px}}{(default \code{FALSE}) Parameter-expanded SAEM
-#'       (PX-SAEM, ferx-core #3495): after each Omega update, every
-#'       mu-referenced diagonal eta is rescaled by the factor the data choose
-#'       at the current draws, so Omega converges at the data's rate instead
-#'       of EM's. Helps Omega under high missing information (strong
-#'       shrinkage) at roughly 1.3-2x the fit time. Block-Omega etas, IOV,
-#'       mixture and FREM models are left unexpanded, with a warning.}
+#'       (PX-SAEM, ferx-core #3495). Once \code{omega_burnin} is over, each
+#'       iteration rescales every eligible eta by the factor the data choose at
+#'       the current draws, just before the Omega update, so Omega moves at the
+#'       data's rate instead of EM's. Helps Omega under high missing information
+#'       (strong shrinkage); fit time can roughly double. An eta is eligible when
+#'       it is mu-referenced, not FIX and has no free covariance in Omega; the
+#'       others are left unexpanded with a warning, and IOV, mixture and FREM
+#'       models ignore the setting.}
 #'     \item{\code{seed} / \code{saem_seed}}{RNG seed for the SAEM
 #'       Metropolis-Hastings sampler (default 12345). Independent of
 #'       \code{multi_start_seed}.}
