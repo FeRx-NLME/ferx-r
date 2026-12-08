@@ -55,7 +55,7 @@ Each line declares one derived column. Three forms are supported:
 
   # 2. Aggregation: scalar per subject, repeated across all rows
   CMAX   = max(IPRED)                   # subject-level Cmax
-  CMIN   = min(IPRED, TAD < 1e-10)     # trough (optional filter)
+  CMIN   = min(IPRED, TIME > 12)       # trough after 12 h (optional filter)
   TMAX   = tmax(IPRED)                  # TIME at peak IPRED
 
   # 3. Numeric integration: trapezoidal over a time window
@@ -143,7 +143,7 @@ rows where the filter is `true` contribute to the aggregate:
 ```
 [derived]
   CMAX_D1  = max(IPRED, TAFD < 24)          # Cmax on day 1
-  CMIN_TAU = min(IPRED, TAD < 1e-10)        # trough concentration
+  CMIN_D14 = min(IPRED, TAFD >= 312)        # trough on day 14
   TMAX     = tmax(IPRED)                    # time of overall Cmax
 ```
 

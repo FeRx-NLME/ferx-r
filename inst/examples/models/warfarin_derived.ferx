@@ -34,9 +34,7 @@
   # Subject-level aggregates (one scalar per subject, repeated across rows)
   CMAX       = max(IPRED)
   TMAX       = tmax(IPRED)
-  # Trough per 24-h window, read off the model on a 0.1-h grid (does not
-  # depend on whether a sample is listed before or after its dose)
-  CTROUGH    = min(IPRED, window=24, anchor=0, step=0.1)
+  CTROUGH    = min(IPRED, TIME > 12)
   CMAX_D1    = max(IPRED, TAFD < 24)
   CMAX_D14   = max(IPRED, TAFD >= 312 && TAFD < 336)
 

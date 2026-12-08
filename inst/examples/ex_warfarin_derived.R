@@ -26,6 +26,7 @@ unique(fit$sdtab[, c("ID", "CMAX", "TMAX", "AUC_0_72")])
 # It changes across intervals (different accumulated AUC per window).
 fit$sdtab[fit$sdtab$ID == 1, c("TIME", "AUC_TAU")]
 
-# CTROUGH is the model's minimum over each 24-h window, read on a grid, so it
-# does not depend on the record order at a dose time (ferx-core #3422).
+# CTROUGH is the lowest IPRED after the first 12 h; it filters on TIME, not
+# TAD, so it does not depend on the record order at a dose time
+# (ferx-core #3422).
 fit$sdtab[fit$sdtab$ID == 1, c("TIME", "CTROUGH")]
