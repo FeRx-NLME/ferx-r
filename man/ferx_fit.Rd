@@ -796,9 +796,10 @@ fixed while the sampler warms up (default 20). Guards against Omega
 collapse on sparse data. Set to \code{0} to disable.}
 \item{\code{saem_px}}{(default \code{FALSE}) Parameter-expanded SAEM
 (PX-SAEM, ferx-core #3495). Once \code{omega_burnin} is over, each
-iteration rescales every eligible eta by the factor the data choose at
-the current draws, just before the Omega update, so Omega moves at the
-data's rate instead of EM's. Helps Omega under high missing information
+iteration tries to rescale every eligible eta by the factor the data
+choose at the current draws, just before the Omega update, so Omega
+moves at the data's rate instead of EM's (the step is skipped when the
+data's curvature in the scale is not positive or not finite). Helps Omega under high missing information
 (strong shrinkage); fit time can roughly double. An eta is eligible when
 it is mu-referenced, not FIX and has no free covariance in Omega; the
 others are left unexpanded with a warning, and IOV, mixture and FREM

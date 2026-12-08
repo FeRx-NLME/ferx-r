@@ -85,9 +85,9 @@ error are still drawn, so without either its replicates are identical.
 Rows are matched to the data's subjects by \code{ID}; a row whose
 subject is not in the data is ignored. A row gives every eta of the
 model - there is no partial row, since under a block omega the missing
-eta would need a conditional draw. Each supplied subject still consumes
-its eta draw, so the drawn subjects get the etas the same \code{seed}
-gives without \code{etas}. Works with and without \code{fit}. Refused,
+eta would need a conditional draw. Each subject's eta draw comes from a
+stream keyed by its \code{ID}, so the drawn subjects get the etas the
+same \code{seed} gives without \code{etas}. Works with and without \code{fit}. Refused,
 coded \code{E_SUPPLIED_ETAS}: eta columns that are not the model's
 names in its order, a repeated \code{ID}, a non-finite value, and a
 \code{[mixture]} model (each subject's eta was estimated under its own

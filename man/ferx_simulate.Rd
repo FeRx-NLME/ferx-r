@@ -164,7 +164,9 @@ one row per state record on its CMT, with the state code in \code{DV_SIM}
 and \code{IPRED} and \code{OBSERVED} \code{NA}. Each subject's first
 record keeps its state from \code{data}, as the likelihood conditions on
 it; every later state is drawn given the state simulated before it. A
-continuous-time Markov endpoint is refused.
+record whose transition probabilities are not a valid probability matrix
+has no row (the next one draws from the last simulated state), and a
+warning names the subject. A continuous-time Markov endpoint is refused.
 
 Within each replicate (\code{SIM}), rows are grouped by subject, in the
 order of \code{data}. Within a subject the continuous rows come first, in

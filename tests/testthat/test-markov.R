@@ -118,6 +118,20 @@ test_that("ferx_simulate() draws a DTMM chain; ferx_predict() refuses it (#843)"
     }
   }
 
+  # A chain, not one-step draws: with both transition probabilities 1 the
+  # simulated path alternates from each subject's first state. A sampler that
+  # drew each state from the previous *observed* state would instead give the
+  # flipped observed sequence, which differs on 377 of the 886 records.
+  lines <- sub("= inv_logit\\((.*)\\)$", "= 1 + 0 * (\\1)", readLines(model))
+  expect_identical(sum(grepl("= 1 + 0 * (", lines, fixed = TRUE)), 2L)
+  switching <- tempfile(fileext = ".ferx")
+  on.exit(unlink(switching), add = TRUE)
+  writeLines(lines, switching)
+  sim <- ferx_simulate(switching, data, n_sim = 1L, seed = 1L)
+  k <- ave(seq_len(nrow(obs)), obs$ID, FUN = seq_along) - 1L
+  start <- ave(as.numeric(obs$DV), obs$ID, FUN = function(v) v[[1L]])
+  expect_identical(sim$DV_SIM, (start + k) %% 2)
+
   # predict() returns continuous predictions only, and a DTMM-only population
   # has none.
   err <- expect_error(ferx_predict(model, data), class = "ferx_engine_error")
