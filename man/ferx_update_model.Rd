@@ -31,8 +31,14 @@ is not the fit's optimum is never returned silently.
 \details{
 The edit is the engine's own (\code{ModelEdit::SeedInits} in ferx-core),
 the one every search uses to write its \code{final.ferx}. Only the numbers
-in the \code{[parameters]} block change:
+in the \code{[parameters]} block and the coefficients of the
+\code{[covariate_model]} relations change:
 \itemize{
+\item each \code{[covariate_model]} coefficient with no \code{theta}
+line of its own is written into its relation's \code{=>} clause as
+\code{NAME(estimate)}, keeping the form's default bounds, or the bounds
+the clause states (#821). A coefficient fixed with \code{fix = v} is
+left as written;
 \item each \code{theta} init takes the fitted value; its bounds are kept;
 \item each \code{omega} / \code{kappa} takes the fitted variance, or its
 square root on a declaration marked \code{(sd)};

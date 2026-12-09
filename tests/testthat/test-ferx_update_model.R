@@ -449,3 +449,57 @@ test_that("a [mixture] fit without recorded overrides warns and leaves them (#67
   expect_true("  omega(2) ETA_CL ~ 0.10   # class-2 IIV" %in%
                 strsplit(text, "\n", fixed = TRUE)[[1]])
 })
+
+# A `[covariate_model]` power relation of CL on WT whose coefficient has no
+# `[parameters]` line, centred on `center` (a literal, or a statistic the fit
+# resolves on its data).
+covariate_update_model <- function(center) {
+  write_test_model(list(
+    parameters = c(
+      "  theta TVCL(4.0, 0.1, 100.0)",
+      "  theta TVV1(40.0, 1.0, 500.0)",
+      "  theta TVQ(8.0, 0.1, 100.0)",
+      "  theta TVV2(80.0, 1.0, 500.0)",
+      "  theta TVKA(1.0, 0.01, 10.0)",
+      "  omega ETA_CL ~ 0.15",
+      "  omega ETA_V1 ~ 0.15",
+      "  sigma PROP_ERR ~ 0.04 (sd)"
+    ),
+    individual_parameters = c(
+      "  CL = TVCL * exp(ETA_CL)",
+      "  V1 = TVV1 * exp(ETA_V1)",
+      "  Q  = TVQ",
+      "  V2 = TVV2",
+      "  KA = TVKA"
+    ),
+    covariates = "  WT continuous",
+    covariate_model = sprintf("  CL ~ WT power(center = %s)", center),
+    structural_model = "  pk two_cpt_oral(cl=CL, v1=V1, q=Q, v2=V2, ka=KA)",
+    error_model = "  DV ~ proportional(PROP_ERR)"
+  ))
+}
+
+for (center in c("70", "median")) {
+  test_that(sprintf("a [covariate_model] coefficient takes its fitted value, center = %s (#821)", center), {
+    skip_on_cran()
+    data <- ferx_example("two_cpt_oral_cov")$data
+    fit <- ferx_fit(covariate_update_model(center), data, method = "focei",
+                    verbose = FALSE, covariance = FALSE,
+                    settings = list(maxiter = 30L))
+    est <- fit$theta[["THETA_CL_WT"]]
+    out <- tempfile(fileext = ".ferx")
+    on.exit(unlink(out), add = TRUE)
+    ferx_update_model(fit, out)
+    line <- grep("CL ~ WT power", readLines(out), value = TRUE)
+    # Before #821 the relation was written back with no `=>` clause, so the
+    # coefficient restarted at the form's default.
+    written <- sub(".*=> THETA_CL_WT\\(([^),]+).*", "\\1", line)
+    expect_false(identical(written, line))
+    expect_identical(as.numeric(written), est)
+
+    refit <- ferx_fit(out, data, method = "focei", verbose = FALSE,
+                      covariance = FALSE, settings = list(maxiter = 0L))
+    expect_equal(refit$ofv, fit$ofv, tolerance = 1e-6)
+    expect_equal(refit$theta, fit$theta, tolerance = 1e-10)
+  })
+}

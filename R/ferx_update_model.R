@@ -9,8 +9,14 @@
 #'
 #' The edit is the engine's own (\code{ModelEdit::SeedInits} in ferx-core),
 #' the one every search uses to write its \code{final.ferx}. Only the numbers
-#' in the \code{[parameters]} block change:
+#' in the \code{[parameters]} block and the coefficients of the
+#' \code{[covariate_model]} relations change:
 #' \itemize{
+#'   \item each \code{[covariate_model]} coefficient with no \code{theta}
+#'     line of its own is written into its relation's \code{=>} clause as
+#'     \code{NAME(estimate)}, keeping the form's default bounds, or the bounds
+#'     the clause states (#821). A coefficient fixed with \code{fix = v} is
+#'     left as written;
 #'   \item each \code{theta} init takes the fitted value; its bounds are kept;
 #'   \item each \code{omega} / \code{kappa} takes the fitted variance, or its
 #'     square root on a declaration marked \code{(sd)};
@@ -132,7 +138,16 @@ ferx_update_model <- function(fit, path = NULL, overwrite = FALSE) {
     mixture_overrides  = as.numeric(fit$mixture_overrides %||% numeric()),
     # Their source when the fit records none (a .fitrx saved before #655):
     # the engine reads them from the packed estimate (#675, #803 review).
-    packed_estimate    = as.numeric(fit$packed_estimate %||% numeric())
+    packed_estimate    = as.numeric(fit$packed_estimate %||% numeric()),
+    # The fit's own `[covariate_model]` statistics, so a relation with a
+    # symbolic centre declares the coefficients written back (#821). A fit
+    # whose level layout could not be made still has its estimates written:
+    # only a symbolic centre needs the bindings.
+    fit_bindings       = if (is.null(fit$unavailable_theta_levels)) {
+      .ferx_fit_binding_args(fit)$fit_bindings
+    } else {
+      list()
+    }
   )
   for (note in res$notes) warning("ferx_update_model: ", note, call. = FALSE)
   res$text
