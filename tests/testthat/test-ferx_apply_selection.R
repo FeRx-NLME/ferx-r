@@ -1034,3 +1034,27 @@ test_that("standard columns stay case-insensitive (#846)", {
   expect_equal(ss$preview$n_obs_excluded, 0)
   expect_equal(ss$fit$n_obs_excluded, 0)
 })
+
+# A standard column the data does not have reads the engine reader's default,
+# so a condition on it fires on every record where the default matches. Each
+# condition is paired with `TIME > 24`, so it excludes some observations but
+# not all of them (#847 review, 3). Before the fix the preview excluded none.
+absent_standard_cases <- list(
+  SS   = "SS == 0 && TIME > 24",
+  MDV  = "MDV == 0 && TIME > 24",
+  CENS = "CENS == 0 && TIME > 24",
+  CMT  = "CMT == 1 && TIME > 24",
+  # Inferred from AMT: the observations have none, so they read EVID 0.
+  EVID = "EVID == 0 && TIME > 24"
+)
+for (col in names(absent_standard_cases)) {
+  test_that(sprintf("a condition on an absent %s reads the engine's default (#847)", col), {
+    skip_on_cran()
+    d <- example_rows()
+    d[[col]] <- NULL
+    data <- normalizePath(write_nonmem_csv(d))
+    pair <- case_sel_pair(data, absent_standard_cases[[col]])
+    expect_identical(pair$preview, pair$fit)
+    expect_gt(pair$preview$n_obs_excluded, 0)
+  })
+}

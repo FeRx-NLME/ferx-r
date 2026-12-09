@@ -13,7 +13,10 @@
 #' headers matching only by case (\code{Bw} and \code{bW} for \code{BW}) are
 #' an error naming \code{E_FILTER_AMBIGUOUS_COLUMN}. A condition on a
 #' covariate column the data does not have never matches, and both warn
-#' (\code{W_FILTER_COLUMN_ABSENT}), naming the column as written. A condition that
+#' (\code{W_FILTER_COLUMN_ABSENT}), naming the column as written. A standard
+#' column the data does not have reads the engine's default: \code{SS},
+#' \code{MDV} and \code{CENS} 0, \code{CMT} 1, and \code{EVID} 1 where
+#' \code{AMT} is non-zero, else 0. A condition that
 #' never matches does opposite things under the two filters: an \code{ignore}
 #' on it excludes no record, but an \code{accept} on it excludes
 #' \strong{every} record, since no record passes it. Use \code{ferx_apply_selection()} to inspect which records will
@@ -175,8 +178,10 @@ ferx_apply_selection <- function(data, ignore = NULL, accept = NULL,
   .eval_expr <- function(parts, df) {
     if (is.null(parts)) return(rep(FALSE, nrow(df)))
     Reduce("&", lapply(parts, function(p) {
-      if (is.na(p$idx)) return(rep(FALSE, nrow(df)))
-      .cmp(df[[p$idx]], p$op, p$rhs)
+      if (!is.na(p$idx)) return(.cmp(df[[p$idx]], p$op, p$rhs))
+      absent <- .ferx_absent_standard_column(p$col, df)
+      if (is.null(absent)) return(rep(FALSE, nrow(df)))
+      .cmp(absent, p$op, p$rhs)
     }))
   }
 
@@ -445,6 +450,27 @@ print.ferx_data <- function(x, n = 6L, ...) {
 # written, else the single header `col` is the all-upper- or all-lower-case
 # spelling of, so `BW` reads `bw` or `Bw` but `Bw` reads only `Bw`; two such
 # headers are refused, naming E_FILTER_AMBIGUOUS_COLUMN as the engine does.
+# The value a `[data_selection]` condition reads for a standard column the data
+# does not have: the one ferx-core's reader puts in the filter's row context
+# (`io/datareader.rs`). `SS`, `MDV` and `CENS` read 0, `CMT` the default
+# compartment 1 (`DEFAULT_CMT`), and `EVID` is inferred from `AMT`: a finite,
+# non-zero `AMT` is a dose (`effective_evid`). NULL for the rest, which never
+# match: `AMT`, `RATE`, `II` and `DV` read as missing, `ADDL` is not a filter
+# target, and `ID` and `TIME` are required (#847 review, 3).
+.ferx_absent_standard_column <- function(col, df) {
+  n <- nrow(df)
+  switch(tolower(col),
+    ss = , mdv = , cens = rep(0, n),
+    cmt = rep(1, n),
+    evid = {
+      i <- match("amt", tolower(names(df)))
+      amt <- if (is.na(i)) rep(0, n) else suppressWarnings(as.numeric(df[[i]]))
+      as.numeric(is.finite(amt) & amt != 0)
+    },
+    NULL
+  )
+}
+
 .ferx_filter_column <- function(headers, col, key, source) {
   if (tolower(col) %in% .ferx_standard_columns) {
     return(match(tolower(col), tolower(headers)))
