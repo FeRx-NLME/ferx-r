@@ -1059,7 +1059,8 @@
 #'       multivariate-normal proposal itself.}
 #'     \item{\code{sir_keep_samples}}{(default \code{FALSE}) Retain the resampled
 #'       parameter vectors, which \code{\link{ferx_simulate_with_uncertainty}}
-#'       requires.}
+#'       requires and \code{\link{ferx_sir_samples}} returns as a data
+#'       frame.}
 #'     \item{\code{sir_scale}}{(default \code{"packed"}) The scale SIR's
 #'       target is flat on: \code{"packed"} (the optimizer's scale, log-sd for
 #'       a variance) or \code{"natural"} (the reported scale, the PsN SIR
@@ -1459,6 +1460,20 @@
 #'     variances, one row per kappa named by \code{kappa_names}, columns
 #'     \code{lower} and \code{upper} (NULL if SIR not run or the model has
 #'     no IOV)}
+#'   \item{sir_resamples, sir_resamples_n, sir_resamples_dim}{The kept SIR
+#'     draws (with \code{sir_keep_samples = TRUE}), flat and row-major on the
+#'     packed scale, their count and their width; NULL when none were kept.
+#'     \code{\link{ferx_sir_samples}} returns them labelled, on the packed or
+#'     the reported scale.}
+#'   \item{sir_resamples_columns}{Data frame describing each column of
+#'     \code{sir_resamples} as the engine does (ferx-core #1863):
+#'     \code{name} (the engine's coordinate name, e.g. \code{ETA_V~ETA_CL}),
+#'     \code{block} (\code{"theta"}, \code{"omega"}, \code{"sigma"},
+#'     \code{"kappa"}, \code{"mixture"} or \code{"sigma_offdiag"}) and
+#'     \code{packing} (\code{"log"}, \code{"identity"},
+#'     \code{"log_chol_diag"}, \code{"chol_offdiag"} or \code{"fisher_z"}).
+#'     NULL when no draws were kept, or for a bundle written before the
+#'     engine recorded it.}
 #'   \item{importance_sampling}{Importance-sampling marginal log-likelihood
 #'     diagnostics, populated when the method chain ends with an
 #'     \code{"imp"} or \code{"impmap"} stage, or when a SAEM fit's

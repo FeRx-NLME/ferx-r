@@ -9174,6 +9174,7 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
             }
             _ => (Vec::new(), 0i32, 0i32),
         };
+    let sir_resamples_columns = sir_resamples_columns_to_r(result.sir_resamples_columns.as_deref());
 
     // Importance Sampling (IMP) diagnostics. Surfaced as a nested named list
     // when the chain ended with an `imp` stage; NULL otherwise. The flat
@@ -9824,6 +9825,7 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
         sir_resamples = sir_resamples_flat,
         sir_resamples_n = sir_resamples_n,
         sir_resamples_dim = sir_resamples_dim,
+        sir_resamples_columns = sir_resamples_columns,
         importance_sampling = importance_sampling,
         impmap_trace = impmap_trace,
         bayes = bayes,
@@ -12670,6 +12672,87 @@ fn posthoc_step_threads(threads: i32) -> (Option<usize>, i32) {
         let n = ferx_core::PoolPlan::from_budget(0, 1).threads_per_fit();
         (None, n as i32)
     }
+}
+
+/// `FitResult::sir_resamples_columns` (ferx-core #1863) as R columns, one row per
+/// column of `fit$sir_resamples`: the engine's coordinate `name`, its `block` and its
+/// `packing`, the last two spelled as `.fitrx` spells them. NULL when the fit has
+/// none: no kept draws, or a bundle written before #1863.
+fn sir_resamples_columns_to_r(
+    columns: Option<&[ferx_core::estimation::parameterization::PackedColumn]>,
+) -> Robj {
+    let Some(columns) = columns.filter(|c| !c.is_empty()) else { return r_null() };
+    let wire = |v: serde_json::Result<serde_json::Value>| {
+        v.ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+    };
+    list!(
+        name = columns.iter().map(|c| c.name.clone()).collect::<Vec<String>>(),
+        block = columns.iter().map(|c| wire(serde_json::to_value(c.block))).collect::<Vec<String>>(),
+        packing = columns.iter().map(|c| wire(serde_json::to_value(c.packing))).collect::<Vec<String>>()
+    )
+    .into()
+}
+
+/// A fit's kept SIR draws, read from its bundle, labelled and on the scale asked for
+/// (ferx-r #848).
+///
+/// The labels are `cov_matrix`'s ([`packed_parameter_entries`]), from the bundle's own
+/// model. On the reported scale each draw is unpacked with core's `unpack_params`, the
+/// back-transform SIR's intervals are computed with: theta as declared, Omega and kappa
+/// variances and covariances, sigma as the fit stores it, `block_sigma` correlations as
+/// rho. On the packed scale the draws are returned as stored.
+///
+/// @param bundle The fit's bundle.
+/// @param reported TRUE for the reported scale, FALSE for the packed one.
+/// @return A list: `labels`, one per column; `values`, the draws row-major; `n`, the
+///   number of draws.
+/// @export
+#[extendr]
+fn ferx_rust_sir_samples(bundle: Raw, reported: bool) -> List {
+    entry(move || {
+        use ferx_core::estimation::parameterization::{coordinate_columns, unpack_params};
+        let bytes = bundle.as_slice();
+        let prepared = prepare_bundle(bytes)?;
+        let for_core = prepared.bytes.as_deref().unwrap_or(bytes);
+        let loaded = ferx_core::io::fitrx::load_fit_from_bytes_without_population(for_core)
+            .map_err(|e| format!("cannot read this fit's bundle: {e}"))?;
+        let fit = loaded.fit;
+        check_loaded_fit(&fit)?;
+        let draws = fit
+            .sir_resamples_packed
+            .as_ref()
+            .filter(|d| !d.is_empty())
+            .ok_or("the fit kept no SIR draws: run SIR with `sir_keep_samples = TRUE`")?;
+        let parsed = loaded_model(&fit, &loaded.model_source)
+            .ok_or("cannot read the fit's model from its bundle, which the draws' labels need")?;
+        let model = &parsed.model;
+        let template = &model.default_params;
+        let columns = coordinate_columns(template);
+        // The descriptor the engine wrote with the draws says how they were packed;
+        // the model's layout must be that one, or the labels and the back-transform
+        // would be another model's.
+        let layout_matches = fit.sir_resamples_columns.as_ref().is_none_or(|c| *c == columns);
+        if !layout_matches || draws[0].len() != columns.len() {
+            return Err(format!(
+                "the fit's SIR draws have {} columns that do not match its model's {} \
+                 packed parameters",
+                draws[0].len(),
+                columns.len()
+            ));
+        }
+        let labels: Vec<String> =
+            packed_parameter_entries(model, template).into_iter().map(|(l, _)| l).collect();
+        let mut values = Vec::with_capacity(draws.len() * labels.len());
+        for draw in draws {
+            if reported {
+                let p = unpack_params(draw, template);
+                values.extend(packed_parameter_entries(model, &p).into_iter().map(|(_, v)| v));
+            } else {
+                values.extend_from_slice(draw);
+            }
+        }
+        Ok(list!(labels = labels, values = values, n = draws.len() as i32))
+    })
 }
 
 /// Standalone SIR: run Sampling Importance Resampling against an existing fit and
@@ -18000,6 +18083,7 @@ extendr_module! {
     fn ferx_rust_vpc_cif_from_fit;
     fn ferx_rust_npde_from_fit;
     fn ferx_rust_sir;
+    fn ferx_rust_sir_samples;
     fn ferx_rust_covariance;
     fn ferx_rust_settings_record;
     fn ferx_rust_unstated_selection;

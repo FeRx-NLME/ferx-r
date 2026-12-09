@@ -119,7 +119,9 @@
 #'   (the seed this run resampled with: `sir_seed`, or 12345 when it is
 #'   `NULL`), `sir_settings` (the settings this run used; see [ferx_fit()]),
 #'   `n_threads_used` (the width this run ran on), and (when the run kept
-#'   them) `sir_resamples` / `sir_resamples_n` / `sir_resamples_dim`.
+#'   them) `sir_resamples` / `sir_resamples_n` / `sir_resamples_dim` and
+#'   `sir_resamples_columns`, which [ferx_sir_samples()] returns as a labelled
+#'   data frame.
 #'   Any warnings the SIR step emitted are appended to `fit$warnings` and to
 #'   `fit$warnings_structured` under the `sir` category - in particular the
 #'   proposal diagnostics: a covariance that is rank-deficient beyond its
@@ -174,8 +176,8 @@
 #' }
 #'
 #' @seealso [ferx_fit()] for the inline SIR option (`sir = TRUE`),
-#'   [ferx_simulate_with_uncertainty()] for downstream consumption of the
-#'   retained resamples.
+#'   [ferx_sir_samples()] for the retained resamples as a labelled data frame,
+#'   [ferx_simulate_with_uncertainty()] for downstream consumption of them.
 #' @family fitting
 #' @export
 ferx_sir <- function(fit,
@@ -326,4 +328,76 @@ ferx_sir <- function(fit,
     )
   }
   new_fit
+}
+
+#' SIR resamples as a data frame
+#'
+#' The parameter vectors a SIR run resampled, one row per resample and one
+#' column per estimated parameter, read from the fit's bytes. The draws are
+#' kept only when SIR ran with `sir_keep_samples = TRUE` (in [ferx_sir()], or
+#' `settings = list(sir_keep_samples = TRUE)` in [ferx_fit()]).
+#'
+#' Columns follow the order and the labels of `fit$cov_matrix`: the thetas,
+#' the Omega elements, the sigmas, the IOV kappa elements, the `[mixture]`
+#' overrides and the `block_sigma` correlations. A variance is the bare
+#' declared name (`ETA_CL`, `EPS_PROP`, `KAPPA_CL`), a covariance or
+#' correlation is `ETA_V ~ ETA_CL`; unnamed parameters fall back to `THETA1`,
+#' `OMEGA(2,1)`, `SIGMA(1)`, `KAPPA1`, and a mixture override is
+#' `ETA_CL (class 2)`.
+#'
+#' On the `"reported"` scale each draw is back-transformed as the engine
+#' computes the SIR intervals from it: thetas as declared, Omega and kappa
+#' variances and covariances (\eqn{\Omega = L L^T} of the packed Cholesky
+#' factor), sigma on the scale `fit$sigma` reports, and `block_sigma`
+#' correlations as rho. The 2.5% and 97.5% quantiles of a column under R's
+#' default `quantile(type = 7)` are then the matching row of `fit$sir_ci_theta`,
+#' `fit$sir_ci_omega`, `fit$sir_ci_sigma` or `fit$sir_ci_kappa`. On the
+#' `"packed"` scale the draws are the optimizer's coordinates as stored in
+#' `fit$sir_resamples` (log theta for a theta with a non-negative lower bound,
+#' log Cholesky diagonal, log sigma, Fisher-z rho); `fit$sir_resamples_columns`
+#' says how each column is packed.
+#'
+#' SIR resamples with replacement, so a proposal draw can appear in several
+#' rows.
+#'
+#' @param fit A `ferx_fit` object from [ferx_fit()], [ferx_sir()] or
+#'   [ferx_load_fit()].
+#' @param scale `"reported"` (the default) or `"packed"`; see Details.
+#'
+#' @return A data frame with `fit$sir_resamples_n` rows, one numeric column
+#'   per estimated parameter, in resample order. A fit that kept no draws is
+#'   refused with an error of class `ferx_no_sir_samples_error`, and a fit
+#'   without a bundle with one of class `ferx_no_bundle_error`.
+#'
+#' @examples
+#' \dontrun{
+#' ex  <- ferx_example("warfarin")
+#' fit <- ferx_fit(ex$model, ex$data, covariance = TRUE)
+#' fit <- ferx_sir(fit, sir_seed = 42, sir_keep_samples = TRUE)
+#' draws <- ferx_sir_samples(fit)
+#' head(draws)
+#' cor(draws)
+#' t(sapply(draws[names(fit$theta)], quantile, c(0.025, 0.975)))
+#' fit$sir_ci_theta
+#' }
+#'
+#' @seealso [ferx_sir()], [ferx_simulate_with_uncertainty()].
+#' @family fitting
+#' @export
+ferx_sir_samples <- function(fit, scale = c("reported", "packed")) {
+  if (!inherits(fit, "ferx_fit")) {
+    stop("`fit` must be a ferx_fit object (from ferx_fit() or ferx_load_fit()).")
+  }
+  scale <- match.arg(scale)
+  if (length(fit$sir_resamples) == 0L) {
+    stop(errorCondition(paste0(
+      "ferx_sir_samples: the fit kept no SIR draws. Run SIR with ",
+      "`sir_keep_samples = TRUE`: `ferx_sir(fit, sir_keep_samples = TRUE)`, or ",
+      "`ferx_fit(..., sir = TRUE, settings = list(sir_keep_samples = TRUE))`."
+    ), class = "ferx_no_sir_samples_error"))
+  }
+  out <- ferx_rust_sir_samples(.ferx_fit_bundle(fit, "ferx_sir_samples"),
+                               scale == "reported")
+  m <- matrix(out$values, nrow = out$n, byrow = TRUE)
+  stats::setNames(as.data.frame(m), out$labels)
 }

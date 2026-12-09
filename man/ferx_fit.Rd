@@ -1100,7 +1100,8 @@ proposal, and \code{Inf} (or \code{"normal"}) is the
 multivariate-normal proposal itself.}
 \item{\code{sir_keep_samples}}{(default \code{FALSE}) Retain the resampled
 parameter vectors, which \code{\link{ferx_simulate_with_uncertainty}}
-requires.}
+requires and \code{\link{ferx_sir_samples}} returns as a data
+frame.}
 \item{\code{sir_scale}}{(default \code{"packed"}) The scale SIR's
 target is flat on: \code{"packed"} (the optimizer's scale, log-sd for
 a variance) or \code{"natural"} (the reported scale, the PsN SIR
@@ -1210,7 +1211,7 @@ bundle written before it existed.}
 \item{interaction}{Logical; the interaction flag the fitted objective
 ran under. \code{TRUE} for FOCEI and \code{FALSE} for FOCE; SAEM, VI and
 Gauss-Newton inherit it from the options they ran under.
-\code{\link[=ferx_covariance]{ferx_covariance()}} and \code{\link[=ferx_sir]{ferx_sir()}} hand it back to the engine.}
+\code{\link{ferx_covariance}()} and \code{\link{ferx_sir}()} hand it back to the engine.}
 \item{n_iterations}{Number of outer iterations run}
 \item{ofv}{Objective function value (-2 log-likelihood). The
 \emph{penalized} objective when the model declares a \code{prior(...)}
@@ -1507,6 +1508,20 @@ with columns \code{lower} and \code{upper} (NULL if SIR not run)}
 variances, one row per kappa named by \code{kappa_names}, columns
 \code{lower} and \code{upper} (NULL if SIR not run or the model has
 no IOV)}
+\item{sir_resamples, sir_resamples_n, sir_resamples_dim}{The kept SIR
+draws (with \code{sir_keep_samples = TRUE}), flat and row-major on the
+packed scale, their count and their width; NULL when none were kept.
+\code{\link{ferx_sir_samples}} returns them labelled, on the packed or
+the reported scale.}
+\item{sir_resamples_columns}{Data frame describing each column of
+\code{sir_resamples} as the engine does (ferx-core #1863):
+\code{name} (the engine's coordinate name, e.g. \code{ETA_V~ETA_CL}),
+\code{block} (\code{"theta"}, \code{"omega"}, \code{"sigma"},
+\code{"kappa"}, \code{"mixture"} or \code{"sigma_offdiag"}) and
+\code{packing} (\code{"log"}, \code{"identity"},
+\code{"log_chol_diag"}, \code{"chol_offdiag"} or \code{"fisher_z"}).
+NULL when no draws were kept, or for a bundle written before the
+engine recorded it.}
 \item{importance_sampling}{Importance-sampling marginal log-likelihood
 diagnostics, populated when the method chain ends with an
 \code{"imp"} or \code{"impmap"} stage, or when a SAEM fit's
@@ -1656,12 +1671,12 @@ method. Prefer \code{gradient_used} for display.}
 optimizer's gradient method.}
 \item{ferx_version}{ferx-core library version string.}
 \item{bundle}{The fit's \code{.fitrx} bundle as a raw vector, as ferx-core
-serialized it. These bytes are the fit: \code{\link{ferx_save_fit}} writes
-them, and \code{\link{ferx_covariance}}, \code{\link{ferx_sir}} and
-\code{\link{ferx_calc_npde}} read them and return a new fit with new ones,
-so a change made to the list by hand reaches none of these.
-\code{ferx_load_fit()} sets it to the file's bytes. Roughly doubles the size
-of a fit saved with \code{saveRDS()}.}
+  serialized it. These bytes are the fit: \code{\link{ferx_save_fit}} writes
+  them, and \code{\link{ferx_covariance}}, \code{\link{ferx_sir}} and
+  \code{\link{ferx_calc_npde}} read them and return a new fit with new ones,
+  so a change made to the list by hand reaches none of these.
+  \code{ferx_load_fit()} sets it to the file's bytes. Roughly doubles the size
+  of a fit saved with \code{saveRDS()}.}
 \item{model_text}{Verbatim content of the \code{.ferx} model file as a
 character string. \code{NULL} for in-memory fits that were never
 associated with a file, or for fits produced by older engine versions.
@@ -2889,16 +2904,17 @@ starting values before a full run.
 \item \code{\link{plot.ferx_fit}} - convergence trace plot.
 }
 
-Other fitting:
-\code{\link[=ferx_bootstrap]{ferx_bootstrap()}},
-\code{\link[=ferx_bootstrap_summarize]{ferx_bootstrap_summarize()}},
-\code{\link[=ferx_check_init]{ferx_check_init()}},
-\code{\link[=ferx_coef]{ferx_coef()}},
-\code{\link[=ferx_collect]{ferx_collect()}},
-\code{\link[=ferx_covariance]{ferx_covariance()}},
-\code{\link[=ferx_inits_from_nca]{ferx_inits_from_nca()}},
-\code{\link[=ferx_sir]{ferx_sir()}},
-\code{\link[=ferx_stop]{ferx_stop()}},
-\code{\link[=print.ferx_job]{print.ferx_job()}}
+Other fitting: 
+\code{\link{ferx_bootstrap}()},
+\code{\link{ferx_bootstrap_summarize}()},
+\code{\link{ferx_check_init}()},
+\code{\link{ferx_coef}()},
+\code{\link{ferx_collect}()},
+\code{\link{ferx_covariance}()},
+\code{\link{ferx_inits_from_nca}()},
+\code{\link{ferx_sir}()},
+\code{\link{ferx_sir_samples}()},
+\code{\link{ferx_stop}()},
+\code{\link{print.ferx_job}()}
 }
 \concept{fitting}

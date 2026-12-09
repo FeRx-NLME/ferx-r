@@ -123,6 +123,12 @@ ferx_rust_sir <- function(bundle, model_path, data_path, sir_settings, threads, 
 
 #' @title Internal Rust backend binding
 #' @keywords internal
+ferx_rust_sir_samples <- function(bundle, reported) {
+  .Call("wrap__ferx_rust_sir_samples", bundle, reported)
+}
+
+#' @title Internal Rust backend binding
+#' @keywords internal
 ferx_rust_covariance <- function(bundle, model_path, data_path, scoring_settings, covariance_method, step_settings_keys, step_settings_values, threads, verbose) {
   .Call("wrap__ferx_rust_covariance", bundle, model_path, data_path, scoring_settings, covariance_method, as.character(step_settings_keys), as.character(step_settings_values), as.integer(threads), verbose)
 }

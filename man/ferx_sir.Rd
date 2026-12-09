@@ -76,7 +76,9 @@ variance, named by \code{kappa_names}; NULL without IOV), \code{sir_seed_used}
 (the seed this run resampled with: \code{sir_seed}, or 12345 when it is
 \code{NULL}), \code{sir_settings} (the settings this run used; see \code{\link[=ferx_fit]{ferx_fit()}}),
 \code{n_threads_used} (the width this run ran on), and (when the run kept
-them) \code{sir_resamples} / \code{sir_resamples_n} / \code{sir_resamples_dim}.
+them) \code{sir_resamples} / \code{sir_resamples_n} / \code{sir_resamples_dim} and
+\code{sir_resamples_columns}, which \code{\link[=ferx_sir_samples]{ferx_sir_samples()}} returns as a labelled
+data frame.
 Any warnings the SIR step emitted are appended to \code{fit$warnings} and to
 \code{fit$warnings_structured} under the \code{sir} category - in particular the
 proposal diagnostics: a covariance that is rank-deficient beyond its
@@ -206,8 +208,8 @@ head(sims)
 }
 \seealso{
 \code{\link[=ferx_fit]{ferx_fit()}} for the inline SIR option (\code{sir = TRUE}),
-\code{\link[=ferx_simulate_with_uncertainty]{ferx_simulate_with_uncertainty()}} for downstream consumption of the
-retained resamples.
+\code{\link[=ferx_sir_samples]{ferx_sir_samples()}} for the retained resamples as a labelled data frame,
+\code{\link[=ferx_simulate_with_uncertainty]{ferx_simulate_with_uncertainty()}} for downstream consumption of them.
 
 Other fitting:
 \code{\link[=ferx_bootstrap]{ferx_bootstrap()}},
@@ -218,6 +220,7 @@ Other fitting:
 \code{\link[=ferx_covariance]{ferx_covariance()}},
 \code{\link[=ferx_fit]{ferx_fit()}},
 \code{\link[=ferx_inits_from_nca]{ferx_inits_from_nca()}},
+\code{\link[=ferx_sir_samples]{ferx_sir_samples()}},
 \code{\link[=ferx_stop]{ferx_stop()}},
 \code{\link[=print.ferx_job]{print.ferx_job()}}
 }
