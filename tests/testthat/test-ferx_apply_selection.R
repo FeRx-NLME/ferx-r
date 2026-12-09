@@ -952,21 +952,27 @@ case_sel_pair <- function(data, ignore) {
        fit = sel794_fit(ex$model, data, ignore = ignore)$exclusions)
 }
 
-test_that("BW and bw headers: each condition reads the header spelt as written (#846)", {
-  skip_on_cran()
-  data <- case_sel_data(c("BW", "bw"))
-  upper <- case_sel_pair(data, "BW >= 30")
-  lower <- case_sel_pair(data, "bw >= 30")
-  expect_identical(upper$preview, upper$fit)
-  expect_identical(lower$preview, lower$fit)
-  d <- utils::read.csv(data, na.strings = ".")
-  expect_identical(nrow(ferx_apply_selection(data, ignore = "BW >= 30")),
-                   sum(d$BW < 30))
-  expect_identical(nrow(ferx_apply_selection(data, ignore = "bw >= 30")),
-                   sum(d$bw < 30))
-  # The two columns differ, so reading the same one for both would not.
-  expect_false(sum(d$BW < 30) == sum(d$bw < 30))
-})
+# Both header orders: the old first-match rule read the first header for both
+# conditions, so c("bw", "BW") fails without the fix on "BW >= 30" and
+# c("BW", "bw") on "bw >= 30".
+for (headers in list(c("BW", "bw"), c("bw", "BW"))) {
+  test_that(sprintf("headers %s: each condition reads the header spelt as written (#846)",
+                    paste(headers, collapse = ",")), {
+    skip_on_cran()
+    data <- case_sel_data(headers)
+    upper <- case_sel_pair(data, "BW >= 30")
+    lower <- case_sel_pair(data, "bw >= 30")
+    expect_identical(upper$preview, upper$fit)
+    expect_identical(lower$preview, lower$fit)
+    d <- utils::read.csv(data, na.strings = ".")
+    expect_identical(nrow(ferx_apply_selection(data, ignore = "BW >= 30")),
+                     sum(d$BW < 30))
+    expect_identical(nrow(ferx_apply_selection(data, ignore = "bw >= 30")),
+                     sum(d$bw < 30))
+    # The two columns differ, so reading the same one for both would not.
+    expect_false(sum(d$BW < 30) == sum(d$bw < 30))
+  })
+}
 
 test_that("an all-upper or all-lower name reads its single case variant (#846)", {
   skip_on_cran()
@@ -992,18 +998,21 @@ test_that("a mixed-case name reads only its own spelling, else warns absent (#84
   expect_identical(nrow(sel), nrow(utils::read.csv(data)))
 })
 
-test_that("two headers matching a name only by case are refused (#846)", {
-  skip_on_cran()
-  data <- case_sel_data(c("Bw", "bW"))
-  ex <- ferx_example("warfarin")
-  expect_error(ferx_apply_selection(data, ignore = "BW >= 30"),
-               "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
-  expect_error(sel794_fit(ex$model, data, ignore = "BW >= 30"),
-               "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
-  # Refused whether or not the clause would fire.
-  expect_error(ferx_apply_selection(data, accept = "BW < 1000"),
-               "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
-})
+for (headers in list(c("Bw", "bW"), c("bW", "Bw"))) {
+  test_that(sprintf("headers %s: two headers matching BW only by case are refused (#846)",
+                    paste(headers, collapse = ",")), {
+    skip_on_cran()
+    data <- case_sel_data(headers)
+    ex <- ferx_example("warfarin")
+    expect_error(ferx_apply_selection(data, ignore = "BW >= 30"),
+                 "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
+    expect_error(sel794_fit(ex$model, data, ignore = "BW >= 30"),
+                 "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
+    # Refused whether or not the clause would fire.
+    expect_error(ferx_apply_selection(data, accept = "BW < 1000"),
+                 "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
+  })
+}
 
 test_that("standard columns stay case-insensitive (#846)", {
   skip_on_cran()
