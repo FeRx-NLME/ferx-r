@@ -649,11 +649,18 @@ test_that("every category in the guidance table returns guidance", {
   }
 })
 
-# The one file `rel` names under either source root of `.core_src_at_pin()`,
-# or NA when neither has it.
+# The file the path parts in `...` name under either source root of
+# `.core_src_at_pin()`. Neither having it fails the test rather than skipping
+# it: core is materialised, so the file moved, and a guard that then skipped is
+# how #3089's split of `types.rs` went unnoticed (#847 review, 4).
 .core_file <- function(roots, ...) {
   p <- file.path(roots, ...)
-  p[file.exists(p)][1L]
+  hit <- p[file.exists(p)]
+  if (!length(hit)) {
+    stop("ferx-core at the pin has no ", file.path(...), " under ",
+         paste(roots, collapse = " or "), ": it moved, update the guard")
+  }
+  hit[[1L]]
 }
 
 test_that(".ferx_warning_guidance matches ferx-core's WarningCode vocabulary", {
@@ -667,7 +674,6 @@ test_that(".ferx_warning_guidance matches ferx-core's WarningCode vocabulary", {
   core_src <- .core_src_at_pin()
   skip_if(is.null(core_src), "cannot materialise ferx-core at the pinned revision")
   types_rs <- .core_file(core_src, "types.rs")
-  skip_if(is.na(types_rs), "ferx-core at the pin has no types.rs")
 
   src <- readLines(types_rs, warn = FALSE)
   hits <- regmatches(src, regexpr('WarningCode::[A-Za-z]+ => "[a-z_]+"', src))
@@ -1654,7 +1660,6 @@ test_that("the ODE tolerance-settlement tokens are still in the engine", {
   core_src <- .core_src_at_pin()
   skip_if(is.null(core_src), "cannot materialise ferx-core at the pinned revision")
   f <- .core_file(core_src, "estimation", "ode_tolerance_check.rs")
-  skip_if(is.na(f), "ferx-core at the pin has no ode_tolerance_check.rs")
   ln <- readLines(f, warn = FALSE)
   expect_true(any(grepl('"W_ODE_OFV_NOT_SETTLED"', ln, fixed = TRUE)))
   expect_true(any(grepl('"W_ODE_OFV_SETTLEMENT_UNCHECKED"', ln, fixed = TRUE)))
@@ -1749,7 +1754,6 @@ test_that("the ode_solver phrases the guidance keys on are still in the engine",
   core_src <- .core_src_at_pin()
   skip_if(is.null(core_src), "cannot materialise ferx-core at the pinned revision")
   postfit <- .core_file(core_src, "api", "postfit.rs")
-  skip_if(is.na(postfit), "ferx-core at the pin has no api/postfit.rs")
 
   ln <- readLines(postfit, warn = FALSE)
   start <- grep("fn ode_solver_diagnostics_warning(", ln, fixed = TRUE)
