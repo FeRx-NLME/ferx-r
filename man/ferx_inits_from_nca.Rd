@@ -150,6 +150,7 @@ Other fitting:
 \code{\link[=ferx_covariance]{ferx_covariance()}},
 \code{\link[=ferx_fit]{ferx_fit()}},
 \code{\link[=ferx_sir]{ferx_sir()}},
+\code{\link[=ferx_sir_samples]{ferx_sir_samples()}},
 \code{\link[=ferx_stop]{ferx_stop()}},
 \code{\link[=print.ferx_job]{print.ferx_job()}}
 }
