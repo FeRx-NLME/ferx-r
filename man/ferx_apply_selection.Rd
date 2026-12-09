@@ -102,8 +102,8 @@ case; a covariate column by the header spelt as written, else by the single
 header it is the all-upper- or all-lower-case spelling of, so \code{BW}
 reads a \code{bw} column but \code{Bw} reads only a \code{Bw} one. Two
 headers matching only by case (\code{Bw} and \code{bW} for \code{BW}) are
-an error naming \code{E_FILTER_AMBIGUOUS_COLUMN}. A condition on a column
-the data does not have never matches, and both warn
+an error naming \code{E_FILTER_AMBIGUOUS_COLUMN}. A condition on a
+covariate column the data does not have never matches, and both warn
 (\code{W_FILTER_COLUMN_ABSENT}), naming the column as written. A condition that
 never matches does opposite things under the two filters: an \code{ignore}
 on it excludes no record, but an \code{accept} on it excludes

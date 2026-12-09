@@ -1019,8 +1019,18 @@ test_that("standard columns stay case-insensitive (#846)", {
   data <- case_sel_data(character(0))
   upper <- case_sel_pair(data, "TIME > 24")
   lower <- case_sel_pair(data, "time > 24")
+  # A mixed-case spelling, which the covariate rule would read only from a
+  # `Time` header: a standard column reads `TIME` in any case (#847 review, 2).
+  mixed <- case_sel_pair(data, "Time > 24")
   expect_identical(upper$preview, upper$fit)
-  expect_identical(lower$preview$n_obs_excluded, upper$preview$n_obs_excluded)
-  expect_identical(lower$fit$n_obs_excluded, upper$fit$n_obs_excluded)
   expect_gt(upper$preview$n_obs_excluded, 0)
+  for (other in list(lower, mixed)) {
+    expect_identical(other$preview$n_obs_excluded, upper$preview$n_obs_excluded)
+    expect_identical(other$fit$n_obs_excluded, upper$fit$n_obs_excluded)
+  }
+  # A standard column the data does not have is not reported absent: the
+  # engine reads its default (`SS` false), so nothing is excluded either way.
+  expect_no_warning(ss <- case_sel_pair(data, "SS == 1"))
+  expect_equal(ss$preview$n_obs_excluded, 0)
+  expect_equal(ss$fit$n_obs_excluded, 0)
 })
