@@ -769,9 +769,9 @@
 #'     \item{\code{saem_step_exponent}}{(default \code{0.6}) The exponent
 #'       \eqn{\alpha} of the convergence-phase step \eqn{(k - K_1)^{-\alpha}},
 #'       in \code{(0.5, 1]} (ferx-core #3433). \code{1} restores the classical
-#'       \eqn{1/(k - K_1)} step SAEM used before ferx-core #3433, which keeps
-#'       the noise of the state exploration ended in for longer when a
-#'       variance is weakly identified.}
+#'       \eqn{1/(k - K_1)} step SAEM used before ferx-core #3433. That step
+#'       keeps the noise of the state where exploration ended for longer when
+#'       a variance is weakly identified.}
 #'     \item{\code{seed} / \code{saem_seed}}{RNG seed for the SAEM
 #'       Metropolis-Hastings sampler (default 12345). Independent of
 #'       \code{multi_start_seed}.}
