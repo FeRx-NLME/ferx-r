@@ -7571,7 +7571,8 @@ fn ferx_rust_update_model(
             &fit_bindings_from_r(&fit_bindings)?,
             &fit.theta,
             &theta_names,
-        )?;
+            &mut notes,
+        );
         fit.theta_names = theta_names;
         fit.eta_names = eta_names;
         fit.sigma_names = sigma_names;
@@ -7589,26 +7590,37 @@ fn ferx_rust_update_model(
 /// form's default. Built as core's `covariate_relation_estimates` builds them,
 /// from the model's relations and the fit's theta by name. A relation with a
 /// symbolic centre declares its theta only once bound, so the model is first
-/// laid out on the fit's own statistics (`bind_layout_from_fit`).
+/// laid out on the fit's own statistics (`bind_layout_from_fit`). A fit
+/// without them (a bundle saved before they were recorded, or one whose level
+/// layout could not be made) keeps every coefficient as written, with a note,
+/// as before #821: the rest of the model is still updated (#847 review, 1).
 fn covariate_relations_from_fit(
     mut parsed: ParsedModel,
     model_text: &str,
     fitted: &DataBindings,
     theta: &[f64],
     theta_names: &[String],
-) -> std::result::Result<Vec<CovariateRelationEstimate>, String> {
+    notes: &mut Vec<String>,
+) -> Vec<CovariateRelationEstimate> {
     if needs_covariate_stats(&parsed) {
-        bind_layout_from_fit(&mut parsed, model_text, fitted)
-            .map_err(|e| e.refusal("ferx_update_model: "))?;
+        if let Err(e) = bind_layout_from_fit(&mut parsed, model_text, fitted) {
+            let reason = match e {
+                BindError::Engine(e) => e.to_string(),
+                BindError::Glue(s) => s,
+            };
+            notes.push(format!(
+                "[covariate_model] coefficients left as written: {reason}"
+            ));
+            return Vec::new();
+        }
     }
     let Some(spec) = parsed.model.covariate_model.as_ref() else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let estimate = |name: &str| {
         theta_names.iter().position(|n| n == name).and_then(|i| theta.get(i).copied())
     };
-    Ok(spec
-        .relations
+    spec.relations
         .iter()
         .map(|rel| CovariateRelationEstimate {
             parameter: rel.parameter.clone(),
@@ -7630,7 +7642,7 @@ fn covariate_relations_from_fit(
                 })
                 .collect(),
         })
-        .collect())
+        .collect()
 }
 
 /// A model line split as ferx-core's editor splits it (`edit::code_of`, which

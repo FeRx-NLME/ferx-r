@@ -38,7 +38,11 @@ in the \code{[parameters]} block and the coefficients of the
 line of its own is written into its relation's \code{=>} clause as
 \code{NAME(estimate)}, keeping the form's default bounds, or the bounds
 the clause states (#821). A coefficient fixed with \code{fix = v} is
-left as written;
+left as written. So is every coefficient, with a warning, when a
+relation's symbolic centre or levels (\code{center = median},
+\code{ref = mode}, \code{levels = auto}) cannot be bound to the fit's
+own statistics: a fit saved before they were recorded, or one whose
+level layout could not be made;
 \item each \code{theta} init takes the fitted value; its bounds are kept;
 \item each \code{omega} / \code{kappa} takes the fitted variance, or its
 square root on a declaration marked \code{(sd)};

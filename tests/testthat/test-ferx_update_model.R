@@ -450,10 +450,10 @@ test_that("a [mixture] fit without recorded overrides warns and leaves them (#67
                 strsplit(text, "\n", fixed = TRUE)[[1]])
 })
 
-# A `[covariate_model]` power relation of CL on WT whose coefficient has no
-# `[parameters]` line, centred on `center` (a literal, or a statistic the fit
-# resolves on its data).
-covariate_update_model <- function(center) {
+# A `[covariate_model]` relation whose coefficients have no `[parameters]`
+# line: `covariate` is the [covariates] line and `relation` the
+# [covariate_model] line, with no `=>` clause.
+covariate_update_model <- function(covariate, relation) {
   write_test_model(list(
     parameters = c(
       "  theta TVCL(4.0, 0.1, 100.0)",
@@ -472,30 +472,66 @@ covariate_update_model <- function(center) {
       "  V2 = TVV2",
       "  KA = TVKA"
     ),
-    covariates = "  WT continuous",
-    covariate_model = sprintf("  CL ~ WT power(center = %s)", center),
+    covariates = paste0("  ", covariate),
+    covariate_model = paste0("  ", relation),
     structural_model = "  pk two_cpt_oral(cl=CL, v1=V1, q=Q, v2=V2, ka=KA)",
     error_model = "  DV ~ proportional(PROP_ERR)"
   ))
 }
 
-for (center in c("70", "median")) {
-  test_that(sprintf("a [covariate_model] coefficient takes its fitted value, center = %s (#821)", center), {
+# The bundled two_cpt_oral_cov data with a categorical `GRP` cycling 1, 2, 2,
+# 3 over the subjects, so the mode (2) is neither end of the level set.
+covariate_update_data <- function() {
+  rows <- utils::read.csv(ferx_example("two_cpt_oral_cov")$data)
+  ids <- sort(unique(rows$ID))
+  grp <- stats::setNames(rep(c(1, 2, 2, 3), length.out = length(ids)), ids)
+  rows$GRP <- grp[as.character(rows$ID)]
+  path <- tempfile(fileext = ".csv")
+  utils::write.csv(rows, path, row.names = FALSE, quote = FALSE, na = ".")
+  path
+}
+
+covariate_update_cases <- list(
+  "power, center = 70"     = c("WT continuous", "CL ~ WT power(center = 70)"),
+  "power, center = median" = c("WT continuous", "CL ~ WT power(center = median)"),
+  # The level path: `levels = auto` takes the theta count from the fit's level
+  # set and `ref = mode` the reference, so each coefficient is written with
+  # its `level = v` (#847 review, 5).
+  "categorical, ref = mode" = c("GRP categorical(levels = auto)",
+                                "CL ~ GRP categorical(ref = mode)")
+)
+
+for (case in names(covariate_update_cases)) {
+  test_that(sprintf("each [covariate_model] coefficient takes its fitted value, %s (#821)", case), {
     skip_on_cran()
-    data <- ferx_example("two_cpt_oral_cov")$data
-    fit <- ferx_fit(covariate_update_model(center), data, method = "focei",
-                    verbose = FALSE, covariance = FALSE,
+    spec <- covariate_update_cases[[case]]
+    data <- covariate_update_data()
+    on.exit(unlink(data), add = TRUE)
+    fit <- ferx_fit(covariate_update_model(spec[1], spec[2]), data,
+                    method = "focei", verbose = FALSE, covariance = FALSE,
                     settings = list(maxiter = 30L))
-    est <- fit$theta[["THETA_CL_WT"]]
+    coefs <- grep("^THETA_CL_", names(fit$theta), value = TRUE)
+    expect_gte(length(coefs), 1L)
     out <- tempfile(fileext = ".ferx")
     on.exit(unlink(out), add = TRUE)
     ferx_update_model(fit, out)
-    line <- grep("CL ~ WT power", readLines(out), value = TRUE)
-    # Before #821 the relation was written back with no `=>` clause, so the
+    line <- grep("^\\s*CL ~ ", readLines(out), value = TRUE)
+    # Before #821 the relation was written back with no `=>` clause, so each
     # coefficient restarted at the form's default.
-    written <- sub(".*=> THETA_CL_WT\\(([^),]+).*", "\\1", line)
-    expect_false(identical(written, line))
-    expect_identical(as.numeric(written), est)
+    for (nm in coefs) {
+      written <- regmatches(line, regexec(paste0(nm, "\\(([^),]+)"), line))[[1]]
+      expect_length(written, 2L)
+      expect_identical(as.numeric(written[2]), fit$theta[[nm]], label = nm)
+    }
+    # Each level coefficient names its level (`THETA_CL_GRP_3(..., level = 3)`).
+    # A refit binds the levels by position either way, so only the text shows
+    # a lost `level = v`.
+    if (startsWith(case, "categorical")) {
+      for (nm in coefs) {
+        expect_match(line, sprintf("%s\\([^)]*, level = %s\\)", nm, sub(".*_", "", nm)),
+                     label = nm)
+      }
+    }
 
     refit <- ferx_fit(out, data, method = "focei", verbose = FALSE,
                       covariance = FALSE, settings = list(maxiter = 0L))
@@ -503,3 +539,40 @@ for (center in c("70", "median")) {
     expect_equal(refit$theta, fit$theta, tolerance = 1e-10)
   })
 }
+
+# A fit without the statistics a symbolic centre binds to (an older bundle with
+# no `covariate_stats`, or one whose level layout could not be made, for which
+# R passes no bindings) keeps the relation as written, with a warning, and
+# still has its [parameters] block updated, as before #821 (#847 review, 1).
+test_that("ferx_update_model keeps the coefficients of an unbindable relation as written (#821)", {
+  skip_on_cran()
+  data <- covariate_update_data()
+  on.exit(unlink(data), add = TRUE)
+  model <- covariate_update_model("WT continuous", "CL ~ WT power(center = median)")
+  fit <- ferx_fit(model, data, method = "focei", verbose = FALSE,
+                  covariance = FALSE, settings = list(maxiter = 2L))
+  written <- grep("^\\s*CL ~ ", readLines(model), value = TRUE)
+  stripped <- list(
+    "no covariate_stats" = function(f) {
+      f$covariate_stats <- NULL
+      f
+    },
+    "unavailable_theta_levels" = function(f) {
+      f$unavailable_theta_levels <- list(code = "E_TEST", message = "test")
+      f
+    }
+  )
+  for (why in names(stripped)) {
+    out <- tempfile(fileext = ".ferx")
+    on.exit(unlink(out), add = TRUE)
+    expect_warning(
+      ferx_update_model(stripped[[why]](unsealed_fit(fit)), out),
+      "\\[covariate_model\\] coefficients left as written", label = why
+    )
+    lines <- readLines(out)
+    expect_identical(grep("^\\s*CL ~ ", lines, value = TRUE), written, label = why)
+    tvcl <- sub(".*TVCL\\(([^,]+),.*", "\\1", grep("theta TVCL", lines, value = TRUE))
+    # The [parameters] block is written with 15 significant digits.
+    expect_equal(as.numeric(tvcl), fit$theta[["TVCL"]], tolerance = 1e-12, label = why)
+  }
+})
