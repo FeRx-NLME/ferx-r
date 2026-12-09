@@ -7459,6 +7459,9 @@ fn default_fit_result(
 ///   (`fit$mixture_overrides`; empty for none).
 /// @param packed_estimate `fit$packed_estimate` (empty for none): the
 ///   overrides' source when `mixture_overrides` is empty (ferx-r #803 review).
+/// @param fit_bindings The fit's data-derived bindings
+///   (`.ferx_fit_binding_args()`): a `[covariate_model]` relation with a
+///   symbolic centre declares its coefficients only once bound (ferx-r #821).
 /// @return A list: `text`, the rendered model, and `notes`, one line per
 ///   declaration left as written that a refit would want seeded.
 /// @export
@@ -7480,6 +7483,7 @@ fn ferx_rust_update_model(
     residual_rho_pairs: Vec<i32>,
     mixture_overrides: Vec<f64>,
     packed_estimate: Vec<f64>,
+    fit_bindings: List,
 ) -> Robj {
     entry(move || {
         let parsed = ferx_core::parser::model_parser::parse_full_model(model_text)
@@ -7561,6 +7565,14 @@ fn ferx_rust_update_model(
             None,
             None,
         );
+        fit.covariate_relations = covariate_relations_from_fit(
+            parsed,
+            model_text,
+            &fit_bindings_from_r(&fit_bindings)?,
+            &fit.theta,
+            &theta_names,
+            &mut notes,
+        );
         fit.theta_names = theta_names;
         fit.eta_names = eta_names;
         fit.sigma_names = sigma_names;
@@ -7569,6 +7581,68 @@ fn ferx_rust_update_model(
         let rendered = restore_trailing_comments(&seeded, &text.render());
         Ok(list!(text = rendered, notes = notes).into())
     })
+}
+
+/// The fit's `[covariate_model]` coefficients, for `SeedInits` to write into
+/// each relation's `=>` clause (ferx-r #821): core fills
+/// `FitResult::covariate_relations` at fit time but does not keep them in the
+/// `.fitrx` bundle, so a skeleton without them left every coefficient at its
+/// form's default. Built as core's `covariate_relation_estimates` builds them,
+/// from the model's relations and the fit's theta by name. A relation with a
+/// symbolic centre declares its theta only once bound, so the model is first
+/// laid out on the fit's own statistics (`bind_layout_from_fit`). A fit
+/// without them (a bundle saved before they were recorded, or one whose level
+/// layout could not be made) keeps every coefficient as written, with a note,
+/// as before #821: the rest of the model is still updated (#847 review, 1).
+fn covariate_relations_from_fit(
+    mut parsed: ParsedModel,
+    model_text: &str,
+    fitted: &DataBindings,
+    theta: &[f64],
+    theta_names: &[String],
+    notes: &mut Vec<String>,
+) -> Vec<CovariateRelationEstimate> {
+    if needs_covariate_stats(&parsed) {
+        if let Err(e) = bind_layout_from_fit(&mut parsed, model_text, fitted) {
+            let reason = match e {
+                BindError::Engine(e) => e.to_string(),
+                BindError::Glue(s) => s,
+            };
+            notes.push(format!(
+                "[covariate_model] coefficients left as written: {reason}"
+            ));
+            return Vec::new();
+        }
+    }
+    let Some(spec) = parsed.model.covariate_model.as_ref() else {
+        return Vec::new();
+    };
+    let estimate = |name: &str| {
+        theta_names.iter().position(|n| n == name).and_then(|i| theta.get(i).copied())
+    };
+    spec.relations
+        .iter()
+        .map(|rel| CovariateRelationEstimate {
+            parameter: rel.parameter.clone(),
+            covariate: rel.covariate.clone(),
+            form: rel.form.label().to_string(),
+            center_source: rel.center.map(|c| c.label()),
+            center: rel.resolved_center,
+            expression: None,
+            thetas: rel
+                .thetas
+                .iter()
+                .map(|t| CovariateThetaEstimate {
+                    name: t.name.clone(),
+                    // A coefficient the fit does not name is left as written.
+                    estimate: estimate(&t.name).unwrap_or(f64::NAN),
+                    se: None,
+                    fixed: t.fixed,
+                    level: t.level,
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 /// A model line split as ferx-core's editor splits it (`edit::code_of`, which

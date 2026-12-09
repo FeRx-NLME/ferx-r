@@ -19,7 +19,8 @@ ferx_rust_update_model(
   residual_rho,
   residual_rho_pairs,
   mixture_overrides,
-  packed_estimate
+  packed_estimate,
+  fit_bindings
 )
 }
 \description{

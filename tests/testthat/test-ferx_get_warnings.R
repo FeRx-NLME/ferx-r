@@ -599,8 +599,11 @@ test_that("every category in the guidance table returns guidance", {
   NULL
 }
 
-# Materialise ferx-core's `src/` at the revision this package is PINNED to, and
-# return that directory (or NULL).
+# Materialise ferx-core's sources at the revision this package is PINNED to, and
+# return their directories (or NULL): the engine's `src/` and, since ferx-core
+# #3089 moved the model types, parser, readers and survival code there,
+# `crates/ferx-model/src/`. Every guard reads both, so a file moving between
+# the two crates cannot turn a guard into a skip.
 #
 # The sibling checkout's working tree is NOT the right source to check against:
 # `Cargo.toml` tracks `branch = "main"`, but CI builds the revision recorded in
@@ -633,17 +636,32 @@ test_that("every category in the guidance table returns guidance", {
       dir.create(dest, recursive = TRUE)
       tar <- file.path(tempdir(), paste0(substr(rev, 1, 12), ".tar"))
       ok <- suppressWarnings(system2("git", c("-C", repo, "archive", "--format=tar",
-                                              "-o", tar, rev, "src"),
+                                              "-o", tar, rev, "src",
+                                              "crates/ferx-model/src"),
                                      stdout = FALSE, stderr = FALSE))
       if (!identical(ok, 0L)) return(fail())
       untar(tar, exdir = dest)
     }
-    out <- file.path(dest, "src")
-    if (!dir.exists(out)) return(fail())
+    out <- file.path(dest, c("src", "crates/ferx-model/src"))
+    if (!all(dir.exists(out))) return(fail())
     cached <<- out
     out
   }
 })
+
+# The file the path parts in `...` name under either source root of
+# `.core_src_at_pin()`. Neither having it fails the test rather than skipping
+# it: core is materialised, so the file moved, and a guard that then skipped is
+# how #3089's split of `types.rs` went unnoticed (#847 review, 4).
+.core_file <- function(roots, ...) {
+  p <- file.path(roots, ...)
+  hit <- p[file.exists(p)]
+  if (!length(hit)) {
+    stop("ferx-core at the pin has no ", file.path(...), " under ",
+         paste(roots, collapse = " or "), ": it moved, update the guard")
+  }
+  hit[[1L]]
+}
 
 test_that(".ferx_warning_guidance matches ferx-core's WarningCode vocabulary", {
   # The real drift guard. Reads `WarningCode::as_str()` out of a sibling
@@ -655,8 +673,7 @@ test_that(".ferx_warning_guidance matches ferx-core's WarningCode vocabulary", {
   # machine, which per AGENTS.md always has ../ferx-core, and this fails there.
   core_src <- .core_src_at_pin()
   skip_if(is.null(core_src), "cannot materialise ferx-core at the pinned revision")
-  types_rs <- file.path(core_src, "types.rs")
-  skip_if(!file.exists(types_rs), "sibling ferx-core has no src/types.rs")
+  types_rs <- .core_file(core_src, "types.rs")
 
   src <- readLines(types_rs, warn = FALSE)
   hits <- regmatches(src, regexpr('WarningCode::[A-Za-z]+ => "[a-z_]+"', src))
@@ -1642,8 +1659,7 @@ test_that("the ODE tolerance-settlement tokens are still in the engine", {
   # guidance keys on to still be the engine's, at the pinned revision.
   core_src <- .core_src_at_pin()
   skip_if(is.null(core_src), "cannot materialise ferx-core at the pinned revision")
-  f <- file.path(core_src, "estimation", "ode_tolerance_check.rs")
-  skip_if(!file.exists(f), "ferx-core at the pin has no ode_tolerance_check.rs")
+  f <- .core_file(core_src, "estimation", "ode_tolerance_check.rs")
   ln <- readLines(f, warn = FALSE)
   expect_true(any(grepl('"W_ODE_OFV_NOT_SETTLED"', ln, fixed = TRUE)))
   expect_true(any(grepl('"W_ODE_OFV_SETTLEMENT_UNCHECKED"', ln, fixed = TRUE)))
@@ -1737,8 +1753,7 @@ test_that("the ode_solver phrases the guidance keys on are still in the engine",
   # developer machine, where this runs.
   core_src <- .core_src_at_pin()
   skip_if(is.null(core_src), "cannot materialise ferx-core at the pinned revision")
-  postfit <- file.path(core_src, "api", "postfit.rs")
-  skip_if(!file.exists(postfit), "ferx-core at the pin has no src/api/postfit.rs")
+  postfit <- .core_file(core_src, "api", "postfit.rs")
 
   ln <- readLines(postfit, warn = FALSE)
   start <- grep("fn ode_solver_diagnostics_warning(", ln, fixed = TRUE)

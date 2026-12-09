@@ -763,7 +763,15 @@
 #'       (strong shrinkage); fit time can roughly double. An eta is eligible when
 #'       it is mu-referenced, not FIX and has no free covariance in Omega; the
 #'       others are left unexpanded with a warning, and IOV, mixture and FREM
-#'       models ignore the setting.}
+#'       models ignore the setting. On the frailty RTTE anchor the 20-seed
+#'       mean omega^2 lands a little above the exact MLE 0.1608 at 400 + 200
+#'       iterations, and on it with \code{n_convergence = 2000}.}
+#'     \item{\code{saem_step_exponent}}{(default \code{0.6}) The exponent
+#'       \eqn{\alpha} of the convergence-phase step \eqn{(k - K_1)^{-\alpha}},
+#'       in \code{(0.5, 1]} (ferx-core #3433). \code{1} restores the classical
+#'       \eqn{1/(k - K_1)} step SAEM used before ferx-core #3433. That step
+#'       keeps the noise of the state where exploration ended for longer when
+#'       a variance is weakly identified.}
 #'     \item{\code{seed} / \code{saem_seed}}{RNG seed for the SAEM
 #'       Metropolis-Hastings sampler (default 12345). Independent of
 #'       \code{multi_start_seed}.}

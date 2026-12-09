@@ -5,9 +5,18 @@
 #' This is a \strong{preview} function: the canonical, engine-validated
 #' filtering happens in Rust at fit time. The R-side implementation is
 #' intentionally lenient: an unparseable expression, which Rust refuses at fit
-#' time, is silently treated as never matching. A condition on a column the data
-#' does not have never matches in either: Rust warns about it
-#' (\code{W_FILTER_COLUMN_ABSENT}), the preview is silent. A condition that
+#' time, is silently treated as never matching. A column is read as the engine
+#' reads it: a standard column (\code{TIME}, \code{DV}, \code{CMT}, ...) in any
+#' case; a covariate column by the header spelt as written, else by the single
+#' header it is the all-upper- or all-lower-case spelling of, so \code{BW}
+#' reads a \code{bw} column but \code{Bw} reads only a \code{Bw} one. Two
+#' headers matching only by case (\code{Bw} and \code{bW} for \code{BW}) are
+#' an error naming \code{E_FILTER_AMBIGUOUS_COLUMN}. A condition on a
+#' covariate column the data does not have never matches, and both warn
+#' (\code{W_FILTER_COLUMN_ABSENT}), naming the column as written. A standard
+#' column the data does not have reads the engine's default: \code{SS},
+#' \code{MDV} and \code{CENS} 0, \code{CMT} 1, and \code{EVID} 1 where
+#' \code{AMT} is non-zero, else 0. A condition that
 #' never matches does opposite things under the two filters: an \code{ignore}
 #' on it excludes no record, but an \code{accept} on it excludes
 #' \strong{every} record, since no record passes it. Use \code{ferx_apply_selection()} to inspect which records will
@@ -159,13 +168,20 @@ ferx_apply_selection <- function(data, ignore = NULL, accept = NULL,
     if (is.na(idx)) NULL else df[[idx]]
   }
 
-  .eval_expr <- function(expr_str, df) {
-    parts <- .parse_filter_expr(expr_str)
+  # Every clause parsed and its columns resolved to the headers they read,
+  # before any row: an ambiguous read is refused whether or not its clause
+  # would fire, as the engine's reader refuses it (core #3493).
+  ignore_parsed <- .ferx_resolve_clauses(ignore, "ignore", names(df_eval))
+  accept_parsed <- .ferx_resolve_clauses(accept, "accept", names(df_eval))
+  .ferx_warn_absent_columns(ignore_parsed, accept_parsed, names(df_eval))
+
+  .eval_expr <- function(parts, df) {
     if (is.null(parts)) return(rep(FALSE, nrow(df)))
     Reduce("&", lapply(parts, function(p) {
-      col_vals <- .get_col(df, p$col)
-      if (is.null(col_vals)) return(rep(FALSE, nrow(df)))
-      .cmp(col_vals, p$op, p$rhs)
+      if (!is.na(p$idx)) return(.cmp(df[[p$idx]], p$op, p$rhs))
+      absent <- .ferx_absent_standard_column(p$col, df)
+      if (is.null(absent)) return(rep(FALSE, nrow(df)))
+      .cmp(absent, p$op, p$rhs)
     }))
   }
 
@@ -188,16 +204,18 @@ ferx_apply_selection <- function(data, ignore = NULL, accept = NULL,
     fired_ignore <- unique(exclude_reason[mask])
   }
 
-  for (expr in ignore) {
-    mask <- .eval_expr(expr, df_eval) & include
+  for (i in seq_along(ignore)) {
+    expr <- ignore[[i]]
+    mask <- .eval_expr(ignore_parsed[[i]], df_eval) & include
     if (any(mask)) fired_ignore <- c(fired_ignore, paste0("ignore: ", expr))
     exclude_reason[mask & is.na(exclude_reason)] <- paste0("ignore: ", expr)
     include[mask] <- FALSE
   }
 
   fired_accept <- character(0)
-  for (expr in accept) {
-    mask <- !.eval_expr(expr, df_eval) & include
+  for (i in seq_along(accept)) {
+    expr <- accept[[i]]
+    mask <- !.eval_expr(accept_parsed[[i]], df_eval) & include
     if (any(mask)) fired_accept <- c(fired_accept, paste0("accept: ", expr))
     exclude_reason[mask & is.na(exclude_reason)] <- paste0("accept: ", expr)
     include[mask] <- FALSE
@@ -400,7 +418,7 @@ print.ferx_data <- function(x, n = 6L, ...) {
       # excludes every record) rather than silently doing a lexical
       # string comparison the Rust fit never performs.
       if (!is.numeric(rhs) && op %in% c(">=", "<=", ">", "<")) return(NULL)
-      result[[i]] <- list(col = tolower(lhs), op = op, rhs = rhs)
+      result[[i]] <- list(col = lhs, op = op, rhs = rhs)
       found <- TRUE
       break
     }
@@ -409,16 +427,109 @@ print.ferx_data <- function(x, n = 6L, ...) {
       # shorthand: a bare identifier `C` expands to `C == C` (drop rows whose
       # `C` column holds the literal label "C"). Mirrors ferx-core's parser
       # (src/io/filter_expr.rs); without this the preview returns no exclusions
-      # while the Rust fit drops the flagged rows. Case is preserved on the RHS
-      # so it matches the raw cell, with the column name lowercased for lookup.
+      # while the Rust fit drops the flagged rows. Case is preserved on both
+      # sides: the RHS matches the raw cell, and the column resolves as written.
       if (grepl("^[A-Za-z_][A-Za-z0-9_]*$", part)) {
-        result[[i]] <- list(col = tolower(part), op = "==", rhs = part)
+        result[[i]] <- list(col = part, op = "==", rhs = part)
       } else {
         return(NULL)
       }
     }
   }
   result
+}
+
+# The NONMEM columns the engine's reader handles itself (ferx-core
+# `Role::of`): a filter reads them case-insensitively.
+.ferx_standard_columns <- c("id", "time", "dv", "evid", "amt", "cmt", "rate",
+                            "mdv", "cens", "ii", "ss", "addl")
+
+# The index in `headers` of the column a filter's `col` reads, or NA when none
+# does: ferx-core's column rule (`columns::column_match`, #3493). A standard
+# column matches case-insensitively. A covariate reads the header spelt as
+# written, else the single header `col` is the all-upper- or all-lower-case
+# spelling of, so `BW` reads `bw` or `Bw` but `Bw` reads only `Bw`; two such
+# headers are refused, naming E_FILTER_AMBIGUOUS_COLUMN as the engine does.
+# The value a `[data_selection]` condition reads for a standard column the data
+# does not have: the one ferx-core's reader puts in the filter's row context
+# (`io/datareader.rs`). `SS`, `MDV` and `CENS` read 0, `CMT` the default
+# compartment 1 (`DEFAULT_CMT`), and `EVID` is inferred from `AMT`: a finite,
+# non-zero `AMT` is a dose (`effective_evid`). NULL for the rest, which never
+# match: `AMT`, `RATE`, `II` and `DV` read as missing, `ADDL` is not a filter
+# target, and `ID` and `TIME` are required (#847 review, 3).
+.ferx_absent_standard_column <- function(col, df) {
+  n <- nrow(df)
+  switch(tolower(col),
+    ss = , mdv = , cens = rep(0, n),
+    cmt = rep(1, n),
+    evid = {
+      i <- match("amt", tolower(names(df)))
+      amt <- if (is.na(i)) rep(0, n) else suppressWarnings(as.numeric(df[[i]]))
+      as.numeric(is.finite(amt) & amt != 0)
+    },
+    NULL
+  )
+}
+
+.ferx_filter_column <- function(headers, col, key, source) {
+  if (tolower(col) %in% .ferx_standard_columns) {
+    return(match(tolower(col), tolower(headers)))
+  }
+  idx <- match(col, headers)
+  if (!is.na(idx)) return(idx)
+  hits <- which(toupper(headers) == col | tolower(headers) == col)
+  if (length(hits) <= 1L) return(if (length(hits)) hits else NA_integer_)
+  ticked <- paste0("`", sort(headers[hits], method = "radix"), "`")
+  stop(sprintf(paste0(
+    "E_FILTER_AMBIGUOUS_COLUMN: [data_selection] %s condition \"%s\" reads ",
+    "`%s`, which matches the data columns %s and %s but none of them as ",
+    "written: a name reads the key spelt exactly as written, otherwise the ",
+    "single key it is the all-upper- or all-lower-case spelling of. Write one ",
+    "of them as it is spelt."),
+    key, source, col, paste(utils::head(ticked, -1L), collapse = ", "),
+    utils::tail(ticked, 1L)), call. = FALSE)
+}
+
+# Each of `exprs` parsed, every part carrying `idx`, the header it reads (NA
+# when none does); NULL for an expression that does not parse.
+.ferx_resolve_clauses <- function(exprs, key, headers) {
+  lapply(exprs, function(expr) {
+    parts <- .parse_filter_expr(expr)
+    if (is.null(parts)) return(NULL)
+    lapply(parts, function(p) {
+      p$idx <- .ferx_filter_column(headers, p$col, key, expr)
+      p
+    })
+  })
+}
+
+# The engine's W_FILTER_COLUMN_ABSENT, once per selection: the covariate
+# columns a condition reads that no header matches, named as written.
+.ferx_warn_absent_columns <- function(ignore_parsed, accept_parsed, headers) {
+  absent_in <- function(parsed) {
+    parts <- unlist(parsed, recursive = FALSE)
+    cols <- vapply(parts, function(p) {
+      if (is.na(p$idx) && !tolower(p$col) %in% .ferx_standard_columns) p$col
+      else NA_character_
+    }, "")
+    unique(cols[!is.na(cols)])
+  }
+  absent_ignore <- absent_in(ignore_parsed)
+  absent_accept <- absent_in(accept_parsed)
+  absent <- union(absent_ignore, absent_accept)
+  if (!length(absent)) return(invisible())
+  effects <- ""
+  if (length(absent_ignore)) effects <- paste0(effects, sprintf(
+    " The `ignore` conditions on %s never match, so they exclude nothing.",
+    paste(absent_ignore, collapse = ", ")))
+  if (length(absent_accept)) effects <- paste0(effects, sprintf(
+    " The `accept` conditions on %s never match, so they exclude every record.",
+    paste(absent_accept, collapse = ", ")))
+  warning(sprintf(paste0(
+    "W_FILTER_COLUMN_ABSENT: data-selection filter references column(s) not ",
+    "found in the data: %s.%s Check for a typo in the column name. Available ",
+    "columns: %s."), paste(absent, collapse = ", "), effects,
+    paste(headers, collapse = ", ")), call. = FALSE)
 }
 
 .cmp <- function(lhs, op, rhs) {
