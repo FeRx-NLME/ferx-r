@@ -96,9 +96,15 @@ approximating the semantics of the \code{[data_selection]} model block.
 This is a \strong{preview} function: the canonical, engine-validated
 filtering happens in Rust at fit time. The R-side implementation is
 intentionally lenient: an unparseable expression, which Rust refuses at fit
-time, is silently treated as never matching. A condition on a column the data
-does not have never matches in either: Rust warns about it
-(\code{W_FILTER_COLUMN_ABSENT}), the preview is silent. A condition that
+time, is silently treated as never matching. A column is read as the engine
+reads it: a standard column (\code{TIME}, \code{DV}, \code{CMT}, ...) in any
+case; a covariate column by the header spelt as written, else by the single
+header it is the all-upper- or all-lower-case spelling of, so \code{BW}
+reads a \code{bw} column but \code{Bw} reads only a \code{Bw} one. Two
+headers matching only by case (\code{Bw} and \code{bW} for \code{BW}) are
+an error naming \code{E_FILTER_AMBIGUOUS_COLUMN}. A condition on a column
+the data does not have never matches, and both warn
+(\code{W_FILTER_COLUMN_ABSENT}), naming the column as written. A condition that
 never matches does opposite things under the two filters: an \code{ignore}
 on it excludes no record, but an \code{accept} on it excludes
 \strong{every} record, since no record passes it. Use \code{ferx_apply_selection()} to inspect which records will

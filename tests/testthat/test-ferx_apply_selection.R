@@ -179,8 +179,12 @@ test_that("an unknown column never matches in the engine as in the preview (#776
   expect_equal(fit$exclusions$n_obs_excluded, 0)
   expect_error(fit_on(accept = "FOO == 1"), "E_NO_SCORED_OBSERVATIONS", fixed = TRUE)
   n <- nrow(utils::read.csv(ex$data))
-  expect_equal(nrow(ferx_apply_selection(ex$data, ignore = "FOO == 1")), n)
-  expect_equal(nrow(ferx_apply_selection(ex$data, accept = "FOO == 1")), 0L)
+  expect_warning(sel <- ferx_apply_selection(ex$data, ignore = "FOO == 1"),
+                 "W_FILTER_COLUMN_ABSENT", fixed = TRUE)
+  expect_equal(nrow(sel), n)
+  expect_warning(sel <- ferx_apply_selection(ex$data, accept = "FOO == 1"),
+                 "exclude every record", fixed = TRUE)
+  expect_equal(nrow(sel), 0L)
 })
 test_that("ferx_apply_selection() returns ferx_data S3 class", {
   skip_on_cran()
@@ -479,7 +483,10 @@ test_that("ferx_apply_selection() accept on a never-matching condition excludes 
   # expression with no operator.
   df <- .sel_test_df()
   for (expr in c("FOO == 1", "DV < abc", "UNPARSEABLE EXPR HERE")) {
-    sel  <- ferx_apply_selection(df, accept = expr)
+    # Only the unknown column warns, as the engine does (#846).
+    absent <- if (expr == "FOO == 1") "W_FILTER_COLUMN_ABSENT" else NA
+    expect_warning(sel <- ferx_apply_selection(df, accept = expr), absent,
+                   fixed = TRUE)
     excl <- ferx_apply_selection(sel, excluded = TRUE)
     expect_equal(nrow(sel), 0L, info = expr)
     expect_equal(nrow(excl), nrow(df), info = expr)
@@ -488,8 +495,9 @@ test_that("ferx_apply_selection() accept on a never-matching condition excludes 
     expect_identical(.sel_attr(sel, "exclusions")$fired_accept,
                      paste0("accept: ", expr), info = expr)
     # The ignore twin of the same condition excludes nothing.
-    expect_equal(nrow(ferx_apply_selection(df, ignore = expr)), nrow(df),
-                 info = expr)
+    expect_warning(twin <- ferx_apply_selection(df, ignore = expr), absent,
+                   fixed = TRUE)
+    expect_equal(nrow(twin), nrow(df), info = expr)
   }
 })
 
@@ -519,10 +527,10 @@ test_that("ferx_apply_selection() accept on a never-matching condition excludes 
 # ---------------------------------------------------------------------------
 
 
-test_that(".parse_filter_expr parses a single numeric comparison and lower-cases the column", {
+test_that(".parse_filter_expr parses a single numeric comparison and keeps the column as written", {
   res <- ferx:::.parse_filter_expr("AMT == 0")
   expect_length(res, 1L)
-  expect_identical(res[[1L]]$col, "amt")
+  expect_identical(res[[1L]]$col, "AMT")
   expect_identical(res[[1L]]$op, "==")
   expect_identical(res[[1L]]$rhs, 0)            # numeric coercion
 })
@@ -537,7 +545,7 @@ test_that(".parse_filter_expr handles && chains and prefers >= over >", {
   expect_identical(res[[1L]]$op, ">=")          # two-char operator matched first
   expect_identical(res[[1L]]$rhs, 24)
   expect_identical(res[[2L]]$op, ">")
-  expect_identical(res[[2L]]$col, "cmt")
+  expect_identical(res[[2L]]$col, "CMT")
 })
 test_that(".parse_filter_expr returns NULL on malformed clauses", {
   expect_null(ferx:::.parse_filter_expr("no operator here"))
@@ -550,7 +558,7 @@ test_that(".parse_filter_expr expands a bare identifier to COL == COL (IGNORE=C)
   # report zero exclusions while the Rust fit drops the flagged rows.
   res <- ferx:::.parse_filter_expr("C")
   expect_length(res, 1L)
-  expect_identical(res[[1L]]$col, "c")     # column lowercased for lookup
+  expect_identical(res[[1L]]$col, "C")     # column kept as written (#846)
   expect_identical(res[[1L]]$op, "==")
   expect_identical(res[[1L]]$rhs, "C")     # RHS case preserved to match raw cell
 })
@@ -585,7 +593,7 @@ test_that(".parse_filter_expr expands a bare identifier regardless of ignore/acc
   # through the same FilterClause::parse, so a bare token expands to COL == COL in
   # either. ferx_apply_selection() applies it on both paths; this locks that intent.
   res <- ferx:::.parse_filter_expr("STUDY")
-  expect_identical(res[[1L]]$col, "study")
+  expect_identical(res[[1L]]$col, "STUDY")
   expect_identical(res[[1L]]$op, "==")
   expect_identical(res[[1L]]$rhs, "STUDY")
 })
@@ -921,4 +929,89 @@ test_that("ferx_rust_model_data_selection returns the block in the engine's spel
   expect_identical(none,
                    list(ignore = character(0), accept = character(0),
                         ignore_subjects = character(0)))
+})
+
+# ---------------------------------------------------------------------------
+# Covariate columns read by ferx-core's column rule (#846, core #3493)
+# ---------------------------------------------------------------------------
+
+# Warfarin with covariate columns `cols`, each a different subject-level
+# pattern, so a read of the wrong one excludes different records.
+case_sel_data <- function(cols, env = parent.frame()) {
+  d <- example_rows()
+  for (i in seq_along(cols)) {
+    d[[cols[[i]]]] <- ifelse(d$ID %% (i + 1L) == 0L, 40, 20)
+  }
+  normalizePath(write_nonmem_csv(d, env))
+}
+
+# The preview's exclusions, and the fit's on the same data and condition.
+case_sel_pair <- function(data, ignore) {
+  ex <- ferx_example("warfarin")
+  list(preview = attr(ferx_apply_selection(data, ignore = ignore), "exclusions"),
+       fit = sel794_fit(ex$model, data, ignore = ignore)$exclusions)
+}
+
+test_that("BW and bw headers: each condition reads the header spelt as written (#846)", {
+  skip_on_cran()
+  data <- case_sel_data(c("BW", "bw"))
+  upper <- case_sel_pair(data, "BW >= 30")
+  lower <- case_sel_pair(data, "bw >= 30")
+  expect_identical(upper$preview, upper$fit)
+  expect_identical(lower$preview, lower$fit)
+  d <- utils::read.csv(data, na.strings = ".")
+  expect_identical(nrow(ferx_apply_selection(data, ignore = "BW >= 30")),
+                   sum(d$BW < 30))
+  expect_identical(nrow(ferx_apply_selection(data, ignore = "bw >= 30")),
+                   sum(d$bw < 30))
+  # The two columns differ, so reading the same one for both would not.
+  expect_false(sum(d$BW < 30) == sum(d$bw < 30))
+})
+
+test_that("an all-upper or all-lower name reads its single case variant (#846)", {
+  skip_on_cran()
+  data <- case_sel_data("bw")
+  pair <- case_sel_pair(data, "BW >= 30")
+  expect_identical(pair$preview, pair$fit)
+  expect_gt(pair$preview$n_obs_excluded, 0)
+})
+
+test_that("a mixed-case name reads only its own spelling, else warns absent (#846)", {
+  skip_on_cran()
+  data <- case_sel_data("BW")
+  expect_warning(
+    sel <- ferx_apply_selection(data, ignore = "Bw >= 30"),
+    "W_FILTER_COLUMN_ABSENT: data-selection filter references column(s) not found in the data: Bw.",
+    fixed = TRUE
+  )
+  ex <- ferx_example("warfarin")
+  fit <- sel794_fit(ex$model, data, ignore = "Bw >= 30")
+  expect_true(any(startsWith(fit$warnings, "W_FILTER_COLUMN_ABSENT") &
+                    grepl("not found in the data: Bw.", fit$warnings, fixed = TRUE)))
+  expect_identical(attr(sel, "exclusions"), fit$exclusions)
+  expect_identical(nrow(sel), nrow(utils::read.csv(data)))
+})
+
+test_that("two headers matching a name only by case are refused (#846)", {
+  skip_on_cran()
+  data <- case_sel_data(c("Bw", "bW"))
+  ex <- ferx_example("warfarin")
+  expect_error(ferx_apply_selection(data, ignore = "BW >= 30"),
+               "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
+  expect_error(sel794_fit(ex$model, data, ignore = "BW >= 30"),
+               "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
+  # Refused whether or not the clause would fire.
+  expect_error(ferx_apply_selection(data, accept = "BW < 1000"),
+               "E_FILTER_AMBIGUOUS_COLUMN", fixed = TRUE)
+})
+
+test_that("standard columns stay case-insensitive (#846)", {
+  skip_on_cran()
+  data <- case_sel_data(character(0))
+  upper <- case_sel_pair(data, "TIME > 24")
+  lower <- case_sel_pair(data, "time > 24")
+  expect_identical(upper$preview, upper$fit)
+  expect_identical(lower$preview$n_obs_excluded, upper$preview$n_obs_excluded)
+  expect_identical(lower$fit$n_obs_excluded, upper$fit$n_obs_excluded)
+  expect_gt(upper$preview$n_obs_excluded, 0)
 })
