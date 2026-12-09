@@ -1141,7 +1141,13 @@
   result$sir_ci_kappa <- .ferx_sir_ci_kappa(result$sir_ci_kappa, result$kappa_names)
   # No kept draws is NULL on all three, whichever step made the fit.
   if (length(result$sir_resamples) == 0L) {
-    result[c("sir_resamples", "sir_resamples_n", "sir_resamples_dim")] <- NULL
+    result[c("sir_resamples", "sir_resamples_n", "sir_resamples_dim",
+             "sir_resamples_columns")] <- NULL
+  } else if (!is.null(result$sir_resamples_columns)) {
+    # One row per draw column (ferx-core #1863), as the engine describes it.
+    result$sir_resamples_columns <- as.data.frame(
+      result$sir_resamples_columns, stringsAsFactors = FALSE
+    )
   }
 
   # The variational-inference result (#507), through the constructor
