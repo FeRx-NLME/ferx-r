@@ -804,7 +804,15 @@ of the data's curvature in the scale is not positive). Helps Omega under high mi
 (strong shrinkage); fit time can roughly double. An eta is eligible when
 it is mu-referenced, not FIX and has no free covariance in Omega; the
 others are left unexpanded with a warning, and IOV, mixture and FREM
-models ignore the setting.}
+models ignore the setting. On the frailty RTTE anchor the 20-seed
+mean omega^2 lands a little above the exact MLE 0.1608 at 400 + 200
+iterations, and on it with \code{n_convergence = 2000}.}
+\item{\code{saem_step_exponent}}{(default \code{0.6}) The exponent
+\eqn{\alpha} of the convergence-phase step \eqn{(k - K_1)^{-\alpha}},
+in \code{(0.5, 1]} (ferx-core #3433). \code{1} restores the classical
+\eqn{1/(k - K_1)} step SAEM used before ferx-core #3433, which keeps
+the noise of the state exploration ended in for longer when a
+variance is weakly identified.}
 \item{\code{seed} / \code{saem_seed}}{RNG seed for the SAEM
 Metropolis-Hastings sampler (default 12345). Independent of
 \code{multi_start_seed}.}
@@ -1202,7 +1210,7 @@ bundle written before it existed.}
 \item{interaction}{Logical; the interaction flag the fitted objective
 ran under. \code{TRUE} for FOCEI and \code{FALSE} for FOCE; SAEM, VI and
 Gauss-Newton inherit it from the options they ran under.
-\code{\link{ferx_covariance}()} and \code{\link{ferx_sir}()} hand it back to the engine.}
+\code{\link[=ferx_covariance]{ferx_covariance()}} and \code{\link[=ferx_sir]{ferx_sir()}} hand it back to the engine.}
 \item{n_iterations}{Number of outer iterations run}
 \item{ofv}{Objective function value (-2 log-likelihood). The
 \emph{penalized} objective when the model declares a \code{prior(...)}
@@ -1648,12 +1656,12 @@ method. Prefer \code{gradient_used} for display.}
 optimizer's gradient method.}
 \item{ferx_version}{ferx-core library version string.}
 \item{bundle}{The fit's \code{.fitrx} bundle as a raw vector, as ferx-core
-  serialized it. These bytes are the fit: \code{\link{ferx_save_fit}} writes
-  them, and \code{\link{ferx_covariance}}, \code{\link{ferx_sir}} and
-  \code{\link{ferx_calc_npde}} read them and return a new fit with new ones,
-  so a change made to the list by hand reaches none of these.
-  \code{ferx_load_fit()} sets it to the file's bytes. Roughly doubles the size
-  of a fit saved with \code{saveRDS()}.}
+serialized it. These bytes are the fit: \code{\link{ferx_save_fit}} writes
+them, and \code{\link{ferx_covariance}}, \code{\link{ferx_sir}} and
+\code{\link{ferx_calc_npde}} read them and return a new fit with new ones,
+so a change made to the list by hand reaches none of these.
+\code{ferx_load_fit()} sets it to the file's bytes. Roughly doubles the size
+of a fit saved with \code{saveRDS()}.}
 \item{model_text}{Verbatim content of the \code{.ferx} model file as a
 character string. \code{NULL} for in-memory fits that were never
 associated with a file, or for fits produced by older engine versions.
@@ -2881,16 +2889,16 @@ starting values before a full run.
 \item \code{\link{plot.ferx_fit}} - convergence trace plot.
 }
 
-Other fitting: 
-\code{\link{ferx_bootstrap}()},
-\code{\link{ferx_bootstrap_summarize}()},
-\code{\link{ferx_check_init}()},
-\code{\link{ferx_coef}()},
-\code{\link{ferx_collect}()},
-\code{\link{ferx_covariance}()},
-\code{\link{ferx_inits_from_nca}()},
-\code{\link{ferx_sir}()},
-\code{\link{ferx_stop}()},
-\code{\link{print.ferx_job}()}
+Other fitting:
+\code{\link[=ferx_bootstrap]{ferx_bootstrap()}},
+\code{\link[=ferx_bootstrap_summarize]{ferx_bootstrap_summarize()}},
+\code{\link[=ferx_check_init]{ferx_check_init()}},
+\code{\link[=ferx_coef]{ferx_coef()}},
+\code{\link[=ferx_collect]{ferx_collect()}},
+\code{\link[=ferx_covariance]{ferx_covariance()}},
+\code{\link[=ferx_inits_from_nca]{ferx_inits_from_nca()}},
+\code{\link[=ferx_sir]{ferx_sir()}},
+\code{\link[=ferx_stop]{ferx_stop()}},
+\code{\link[=print.ferx_job]{print.ferx_job()}}
 }
 \concept{fitting}
