@@ -13,7 +13,7 @@ licenses/.
 ferx-core, ferx-tools and ferx-search are built from the ferx-core repository
 at the commit src/rust/Cargo.lock pins, which is their complete source:
 
-  https://github.com/FeRx-NLME/ferx-core/tree/37d3bbb6d82c243521c4b5affd66fce330a35842
+  https://github.com/FeRx-NLME/ferx-core/tree/0081e52565f677b10a21093e8fefb1d984c4cab1
 
 Crates linked into the compiled package (name, version, declared license):
 
@@ -61,6 +61,7 @@ Crates linked into the compiled package (name, version, declared license):
   extendr-ffi 0.9.0  MIT
   fastrand 2.5.0  Apache-2.0 OR MIT
   ferx-core 0.5.0  MIT
+  ferx-model 0.5.0  MIT
   ferx-search 0.5.0  LGPL-3.0-or-later
   ferx-tools 0.5.0  MIT
   flate2 1.1.11  MIT OR Apache-2.0
@@ -108,7 +109,7 @@ Crates linked into the compiled package (name, version, declared license):
   ppv-lite86 0.2.21  MIT OR Apache-2.0
   r-efi 5.3.0  MIT OR Apache-2.0 OR LGPL-2.1-or-later
   r-efi 7.2.0  MIT OR Apache-2.0 OR LGPL-2.1-or-later
-  rand 0.10.4  MIT OR Apache-2.0
+  rand 0.10.5  MIT OR Apache-2.0
   rand 0.9.5  MIT OR Apache-2.0
   rand_chacha 0.9.0  MIT OR Apache-2.0
   rand_core 0.10.1  MIT OR Apache-2.0
@@ -128,8 +129,8 @@ Crates linked into the compiled package (name, version, declared license):
   rustix 1.1.6  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
   ryu 1.0.23  Apache-2.0 OR BSL-1.0
   safe_arch 1.2.0  Zlib OR Apache-2.0 OR MIT
-  serde 1.0.229  MIT OR Apache-2.0
-  serde_core 1.0.229  MIT OR Apache-2.0
+  serde 1.0.230  MIT OR Apache-2.0
+  serde_core 1.0.230  MIT OR Apache-2.0
   serde_json 1.0.157  MIT OR Apache-2.0
   serde_spanned 1.1.3  MIT OR Apache-2.0
   sha2 0.11.3  MIT OR Apache-2.0
@@ -323,6 +324,9 @@ Per-crate notes and license texts
 * ferx-core 0.5.0 (MIT)
   https://github.com/FeRx-NLME/ferx-core
   texts: [c5f314b52ea6]
+* ferx-model 0.5.0 (MIT)
+  https://github.com/FeRx-NLME/ferx-core
+  texts: [f6b12c310b2f]
 * ferx-search 0.5.0 (LGPL-3.0-or-later)
   https://github.com/FeRx-NLME/ferx-core
   texts: [3972dc9744f6], [e3a994d82e64], [f6b12c310b2f], [17bd5211dc49]
@@ -473,9 +477,9 @@ Per-crate notes and license texts
   The crate ships no license file. It is distributed under its
   declared license above; the
   standard text of each license named appears below under other crates.
-* rand 0.10.4 (MIT OR Apache-2.0)
+* rand 0.10.5 (MIT OR Apache-2.0)
   https://github.com/rust-random/rand
-  texts: [90eb64f0279b], [35242e7a83f6], [209fbbe0ad52]
+  texts: [b45e2cf53cd8], [35242e7a83f6], [209fbbe0ad52]
 * rand 0.9.5 (MIT OR Apache-2.0)
   https://github.com/rust-random/rand
   texts: [90eb64f0279b], [35242e7a83f6], [209fbbe0ad52]
@@ -533,10 +537,10 @@ Per-crate notes and license texts
 * safe_arch 1.2.0 (Zlib OR Apache-2.0 OR MIT)
   https://github.com/Lokathor/safe_arch
   texts: [e3ba223bb142], [e57011537d23], [c43b9a9b1387]
-* serde 1.0.229 (MIT OR Apache-2.0)
+* serde 1.0.230 (MIT OR Apache-2.0)
   https://github.com/serde-rs/serde
   texts: [62c7a1e35f56], [23f18e03dc49]
-* serde_core 1.0.229 (MIT OR Apache-2.0)
+* serde_core 1.0.230 (MIT OR Apache-2.0)
   https://github.com/serde-rs/serde
   texts: [62c7a1e35f56], [23f18e03dc49]
 * serde_json 1.0.157 (MIT OR Apache-2.0)
@@ -813,8 +817,8 @@ mach2 0.6.0: LICENSE-APACHE
 rand_xoshiro 0.7.0: LICENSE-APACHE
 rustc-hash 2.1.4: LICENSE-APACHE
 ryu 1.0.23: LICENSE-APACHE
-serde 1.0.229: LICENSE-APACHE
-serde_core 1.0.229: LICENSE-APACHE
+serde 1.0.230: LICENSE-APACHE
+serde_core 1.0.230: LICENSE-APACHE
 serde_json 1.0.157: LICENSE-APACHE
 thiserror 2.0.21: LICENSE-APACHE
 typed-path 0.13.0: LICENSE-APACHE
@@ -1012,8 +1016,8 @@ once_cell 1.21.4: LICENSE-MIT
 pin-project-lite 0.2.19: LICENSE-MIT
 rustc-hash 2.1.4: LICENSE-MIT
 rustix 1.1.6: LICENSE-MIT
-serde 1.0.229: LICENSE-MIT
-serde_core 1.0.229: LICENSE-MIT
+serde 1.0.230: LICENSE-MIT
+serde_core 1.0.230: LICENSE-MIT
 serde_json 1.0.157: LICENSE-MIT
 thiserror 2.0.21: LICENSE-MIT
 typed-path 0.13.0: LICENSE-MIT
@@ -2914,6 +2918,34 @@ excluded from the crate because they are meaningless without the data file,
 not because of their licence.
 
 ==============================================================================
+[f6b12c310b2f]
+ferx-model 0.5.0: LICENSE
+ferx-search 0.5.0: LICENSE-MIT
+ferx-tools 0.5.0: LICENSE
+==============================================================================
+MIT License
+
+Copyright (c) 2026 the FeRx core developer team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
 [3972dc9744f6]
 ferx-search 0.5.0: COPYING
 ==============================================================================
@@ -3761,33 +3793,6 @@ whether future versions of the GNU Lesser General Public License shall
 apply, that proxy's public statement of acceptance of any version is
 permanent authorization for you to choose that version for the
 Library.
-
-==============================================================================
-[f6b12c310b2f]
-ferx-search 0.5.0: LICENSE-MIT
-ferx-tools 0.5.0: LICENSE
-==============================================================================
-MIT License
-
-Copyright (c) 2026 the FeRx core developer team
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 ==============================================================================
 [17bd5211dc49]
@@ -6553,13 +6558,8 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-[90eb64f0279b]
-rand 0.10.4: COPYRIGHT
-rand 0.9.5: COPYRIGHT
-rand_chacha 0.9.0: COPYRIGHT
-rand_core 0.9.5: COPYRIGHT
-rand_distr 0.6.0: COPYRIGHT
-rand_xoshiro 0.7.0: COPYRIGHT
+[b45e2cf53cd8]
+rand 0.10.5: COPYRIGHT
 ==============================================================================
 Copyrights in the Rand project are retained by their contributors. No
 copyright assignment is required to contribute to the Rand project.
@@ -6568,15 +6568,15 @@ For full authorship information, see the version control history.
 
 Except as otherwise noted (below and/or in individual files), Rand is
 licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
-<http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-<LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
+<https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+<LICENSE-MIT> or <https://opensource.org/license/mit>, at your option.
 
 The Rand project includes code from the Rust project
 published under these same licenses.
 
 ==============================================================================
 [35242e7a83f6]
-rand 0.10.4: LICENSE-APACHE
+rand 0.10.5: LICENSE-APACHE
 rand 0.9.5: LICENSE-APACHE
 rand_chacha 0.9.0: LICENSE-APACHE
 ==============================================================================
@@ -6759,7 +6759,7 @@ END OF TERMS AND CONDITIONS
 
 ==============================================================================
 [209fbbe0ad52]
-rand 0.10.4: LICENSE-MIT
+rand 0.10.5: LICENSE-MIT
 rand 0.9.5: LICENSE-MIT
 rand_chacha 0.9.0: LICENSE-MIT
 rand_core 0.9.5: LICENSE-MIT
@@ -6790,6 +6790,27 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+[90eb64f0279b]
+rand 0.9.5: COPYRIGHT
+rand_chacha 0.9.0: COPYRIGHT
+rand_core 0.9.5: COPYRIGHT
+rand_distr 0.6.0: COPYRIGHT
+rand_xoshiro 0.7.0: COPYRIGHT
+==============================================================================
+Copyrights in the Rand project are retained by their contributors. No
+copyright assignment is required to contribute to the Rand project.
+
+For full authorship information, see the version control history.
+
+Except as otherwise noted (below and/or in individual files), Rand is
+licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
+<http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+<LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.
+
+The Rand project includes code from the Rust project
+published under these same licenses.
 
 ==============================================================================
 [92b81db30f7a]
