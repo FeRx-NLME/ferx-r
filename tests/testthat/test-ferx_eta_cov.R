@@ -204,6 +204,27 @@ test_that(".ferx_compute_eta_cov() falls back to the raw headers when the model 
   )
 })
 
+test_that(".ferx_compute_eta_cov() falls back to the raw headers when the map is ambiguous (#852 review, 1)", {
+  # A fit saved before core #3530 can carry `[data] XBW = BW` over headers
+  # `Bw` and `bW`, which the engine now refuses (E_DATA_AMBIGUOUS_COLUMN).
+  # ferx_load_fit() computes fit$eta_cov, so it must not raise.
+  fit <- warfarin_fit()
+  dat <- read.csv(warfarin_dat_with_cov_path())
+  dat$Bw <- dat$WT
+  dat$bW <- dat$WT * 2
+  csv <- normalizePath(.write_csv_path(dat))
+  model <- model_with_lines(
+    c("[data]", paste0("  path = ", csv), "  XBW = BW"), environment()
+  )
+  expect_error(
+    ferx:::.ferx_apply_column_map(dat, ferx:::.ferx_model_column_map(model)),
+    "E_DATA_AMBIGUOUS_COLUMN", fixed = TRUE
+  )
+  out <- .compute_eta_cov(fit$ebe_etas, csv, model)
+  expect_identical(out, .compute_eta_cov(fit$ebe_etas, csv))
+  expect_setequal(unique(out$covariate), c("WT", "Bw", "bW"))
+})
+
 test_that(".ferx_compute_eta_cov() finds a lowercase id / rate header", {
   fit <- warfarin_fit()
   dat <- read.csv(warfarin_dat_with_cov_path())
