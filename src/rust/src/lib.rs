@@ -11806,8 +11806,8 @@ fn ferx_rust_model_data_selection(model_path: &str) -> List {
 fn ferx_rust_column_match(
     headers: Vec<String>, reads: Vec<String>, heads: Vec<String>, code: &str,
 ) -> Integers {
-    use ferx_core::columns::{ambiguous_column_message, column_match, ColumnMatch};
     entry(move || {
+        use ferx_core::columns::{ambiguous_column_message, column_match, ColumnMatch};
         if heads.len() != reads.len() {
             return Err("internal: `heads` must have one entry per `reads`".to_string());
         }
