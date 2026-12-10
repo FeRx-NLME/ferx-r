@@ -16,7 +16,8 @@
 # picked out, so a mapped `TAFD` (TIME), `SUBJ` (ID) or `INFRATE` (RATE) is not
 # taken for a covariate, and a covariate rename (`WT = weight`) is reported
 # under the name the model uses. A model file that no longer parses, or is gone
-# (a loaded fit), falls back to the raw headers.
+# (a loaded fit), or whose map the engine refuses on this data, falls back to
+# the raw headers.
 .ferx_compute_eta_cov <- function(ebe_etas, data_path, model_path = NULL) {
   if (is.null(ebe_etas) || !is.data.frame(ebe_etas)) return(NULL)
   data <- tryCatch(
@@ -40,8 +41,14 @@
     }
     return(NULL)
   }
-  data <- .ferx_apply_column_map(
-    data, .ferx_model_column_map(model_path, strict = FALSE)
+  # A map the engine now refuses on this data (a source two headers match only
+  # by case, E_DATA_AMBIGUOUS_COLUMN, core #3530) falls back to the raw
+  # headers too: a fit saved before that rule must still load (#852 review, 1).
+  data <- tryCatch(
+    .ferx_apply_column_map(
+      data, .ferx_model_column_map(model_path, strict = FALSE)
+    ),
+    error = function(e) data
   )
 
   # Treat every non-ID column as an eta - a "^ETA" prefix filter would

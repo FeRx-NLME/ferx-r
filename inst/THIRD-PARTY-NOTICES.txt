@@ -13,7 +13,7 @@ licenses/.
 ferx-core, ferx-tools and ferx-search are built from the ferx-core repository
 at the commit src/rust/Cargo.lock pins, which is their complete source:
 
-  https://github.com/FeRx-NLME/ferx-core/tree/0081e52565f677b10a21093e8fefb1d984c4cab1
+  https://github.com/FeRx-NLME/ferx-core/tree/4acde31751d1468b9408c78b80cc12163e1f5040
 
 Crates linked into the compiled package (name, version, declared license):
 
@@ -34,7 +34,7 @@ Crates linked into the compiled package (name, version, declared license):
   chacha20 0.10.2  MIT OR Apache-2.0
   const-oid 0.10.3  Apache-2.0 OR MIT
   constant_time_eq 0.6.2  CC0-1.0 OR MIT-0 OR Apache-2.0
-  cpufeatures 0.3.1  MIT OR Apache-2.0
+  cpufeatures 0.3.2  MIT OR Apache-2.0
   cranelift-assembler-x64 0.137.4  Apache-2.0 WITH LLVM-exception
   cranelift-bforest 0.137.4  Apache-2.0 WITH LLVM-exception
   cranelift-bitset 0.137.4  Apache-2.0 WITH LLVM-exception
@@ -79,7 +79,7 @@ Crates linked into the compiled package (name, version, declared license):
   glam 0.33.12  MIT OR Apache-2.0
   hashbrown 0.16.1  MIT OR Apache-2.0
   hashbrown 0.17.2  MIT OR Apache-2.0
-  hybrid-array 0.4.15  MIT OR Apache-2.0
+  hybrid-array 0.4.16  MIT OR Apache-2.0
   indexmap 2.14.2  Apache-2.0 OR MIT
   itoa 1.0.19  MIT OR Apache-2.0
   js-sys 0.3.107  MIT OR Apache-2.0
@@ -236,7 +236,7 @@ Per-crate notes and license texts
 * constant_time_eq 0.6.2 (CC0-1.0 OR MIT-0 OR Apache-2.0)
   https://codeberg.org/cesarb/constant_time_eq
   texts: [62c7a1e35f56], [a2010f343487], [9a3aeb3f6365]
-* cpufeatures 0.3.1 (MIT OR Apache-2.0)
+* cpufeatures 0.3.2 (MIT OR Apache-2.0)
   https://github.com/RustCrypto/utils
   texts: [a9040321c371], [73b9dc2e79c7]
 * cranelift-assembler-x64 0.137.4 (Apache-2.0 WITH LLVM-exception)
@@ -378,7 +378,7 @@ Per-crate notes and license texts
 * hashbrown 0.17.2 (MIT OR Apache-2.0)
   https://github.com/rust-lang/hashbrown
   texts: [a60eea817514], [ff8f68cb076c]
-* hybrid-array 0.4.15 (MIT OR Apache-2.0)
+* hybrid-array 0.4.16 (MIT OR Apache-2.0)
   https://github.com/RustCrypto/hybrid-array
   texts: [a9040321c371], [70c9d40f1f95]
 * indexmap 2.14.2 (Apache-2.0 OR MIT)
@@ -1582,10 +1582,10 @@ DEALINGS IN THE SOFTWARE.
 block-buffer 0.12.2: LICENSE-APACHE
 chacha20 0.10.2: LICENSE-APACHE
 const-oid 0.10.3: LICENSE-APACHE
-cpufeatures 0.3.1: LICENSE-APACHE
+cpufeatures 0.3.2: LICENSE-APACHE
 crypto-common 0.2.2: LICENSE-APACHE
 digest 0.11.3: LICENSE-APACHE
-hybrid-array 0.4.15: LICENSE-APACHE
+hybrid-array 0.4.16: LICENSE-APACHE
 sha2 0.11.3: LICENSE-APACHE
 ==============================================================================
                               Apache License
@@ -2013,7 +2013,7 @@ DEALINGS IN THE SOFTWARE.
 ==============================================================================
 [73b9dc2e79c7]
 const-oid 0.10.3: LICENSE-MIT
-cpufeatures 0.3.1: LICENSE-MIT
+cpufeatures 0.3.2: LICENSE-MIT
 ==============================================================================
 Copyright (c) 2020-2026 The RustCrypto Project Developers
 
@@ -4690,7 +4690,7 @@ DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 [70c9d40f1f95]
-hybrid-array 0.4.15: LICENSE-MIT
+hybrid-array 0.4.16: LICENSE-MIT
 ==============================================================================
 Copyright (c) 2022-2026 The RustCrypto Project Developers
 

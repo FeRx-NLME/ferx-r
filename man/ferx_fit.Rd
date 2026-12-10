@@ -869,6 +869,12 @@ thinning (default \code{1000}).}
 (default \code{1}).}
 \item{\code{bayes_seed}}{Base RNG seed for the Bayes sampler. Independent
 of \code{seed} / \code{saem_seed}.}
+\item{\code{bayes_omega_prior}}{The prior on each omega block:
+\code{"inversewishart"} (default; conjugate Gibbs update for a
+Gaussian block), \code{"wishart"}, or \code{"lkj(eta)"} (LKJ(eta)
+correlations, inverse-gamma variances). Under the last two, and for a
+block with a non-Gaussian \code{density}, the block moves by a
+Metropolis step on its log-Cholesky factor (ferx-core #1716).}
 }
 
 \strong{Variational inference (\code{method = vi})}
@@ -1102,6 +1108,10 @@ multivariate-normal proposal itself.}
 parameter vectors, which \code{\link{ferx_simulate_with_uncertainty}}
 requires and \code{\link{ferx_sir_samples}} returns as a data
 frame.}
+\item{\code{sir_keep_diagnostics}}{(default \code{TRUE}) Retain SIR's
+per-draw record (each proposal draw, its delta-OFV, log-weight and
+outcome, and which draws were resampled) in the fit's bytes. It
+changes no result, only what is kept.}
 \item{\code{sir_scale}}{(default \code{"packed"}) The scale SIR's
 target is flat on: \code{"packed"} (the optimizer's scale, log-sd for
 a variance) or \code{"natural"} (the reported scale, the PsN SIR
@@ -1775,7 +1785,8 @@ fit as one that records none.}
 \item{sir_settings}{Named list of the settings the fit's SIR ran under:
 \code{samples}, \code{resamples}, \code{seed} (resolved: 12345 when
 \code{sir_seed} was unset), \code{df}, \code{scale},
-\code{keep_samples}, and \code{scoring}, the inner-loop and ODE
+\code{keep_samples}, \code{keep_diagnostics}, and \code{scoring},
+the inner-loop and ODE
 settings each draw was scored with, shaped as
 \code{scoring_settings}. \code{\link{ferx_sir}} repeats this SIR by
 default and records its own run here; \code{\link{ferx_save_fit}}

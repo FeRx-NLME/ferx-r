@@ -399,6 +399,18 @@ ferx_rust_model_data_selection <- function(model_path) {
 
 #' @title Internal Rust backend binding
 #' @keywords internal
+ferx_rust_column_match <- function(headers, reads, heads, code) {
+  .Call("wrap__ferx_rust_column_match", headers, reads, heads, code)
+}
+
+#' @title Internal Rust backend binding
+#' @keywords internal
+ferx_rust_record_column <- function(headers, role) {
+  .Call("wrap__ferx_rust_record_column", headers, role)
+}
+
+#' @title Internal Rust backend binding
+#' @keywords internal
 ferx_rust_model_structure <- function(model_path) {
   .Call("wrap__ferx_rust_model_structure", model_path)
 }

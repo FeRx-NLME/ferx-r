@@ -7177,6 +7177,13 @@ fn default_fit_result(
         // ferx-core main added a checkpoint-restore flag; a defaulted FitResult is
         // never a restored one.
         restored_from_checkpoint: false,
+        // ferx-core #3540: the per-draw SIR record; no skeleton step reads it.
+        sir_diagnostics: None,
+        // ferx-core #2669 (#1716): density-ETA reporting; no skeleton step reads it.
+        ofv_is_importance_sampling: false,
+        typical_values: Vec::new(),
+        eta_effect_quantile_ci: Vec::new(),
+        kappa_distributions: Vec::new(),
         // ferx-core #2695: bundle slots no skeleton step reads.
         cov_fixed: Vec::new(),
         // ferx-core #1863: None reads as "unknown", which no skeleton step needs.
@@ -11032,6 +11039,8 @@ fn ferx_rust_kappa_rows(
             kappa_weight_typical: &kappa_weight_typical,
             kappa_levels: &kappa_levels,
             covariance_status,
+            // ferx-core #1716: R does not yet carry a KAPPA's density (ferx-r #707).
+            kappa_distribution_notes: Vec::new(),
         };
         Ok(format_kappa_rows_from(
             &input,
@@ -11251,6 +11260,8 @@ fn ferx_rust_omega_rows(
             omega_init_as_sd: &omega_init_as_sd,
             eta_linked_thetas,
             covariance_status: covariance_status_from_str(covariance_status)?,
+            // ferx-core #1716: R does not yet carry an ETA's density (ferx-r #707).
+            eta_distribution_notes: Vec::new(),
         };
         Ok(format_omega_rows_from(&input, r_print_omega_rows_options()))
     })
@@ -11775,6 +11786,69 @@ fn ferx_rust_model_data_selection(model_path: &str) -> List {
     })
 }
 
+/// Which header each user-written name reads, by ferx-core's one column rule
+/// (`columns::column_match`, #3474/#3530): the header spelt as written, else the
+/// single header the name is the all-upper- or all-lower-case spelling of. The
+/// R helpers that re-read a dataset (`[data]` map, `[data_selection]` preview)
+/// call this so they read the column the engine's reader reads (ferx-r #851).
+///
+/// @param headers The dataset's header names.
+/// @param reads The names to resolve.
+/// @param heads One per `reads`: how an ambiguity error names the read, as the
+///   engine's reader names it.
+/// @param code The error code an ambiguous read is refused with
+///   (`E_DATA_AMBIGUOUS_COLUMN`, `E_FILTER_AMBIGUOUS_COLUMN`).
+/// @return Integer vector, one per `reads`: the 1-based header index, `NA`
+///   when no header matches. Two or more headers matched by case alone, none
+///   as written, is an error.
+/// @export
+#[extendr]
+fn ferx_rust_column_match(
+    headers: Vec<String>, reads: Vec<String>, heads: Vec<String>, code: &str,
+) -> Integers {
+    entry(move || {
+        use ferx_core::columns::{ambiguous_column_message, column_match, ColumnMatch};
+        if heads.len() != reads.len() {
+            return Err("internal: `heads` must have one entry per `reads`".to_string());
+        }
+        let idx = reads
+            .iter()
+            .zip(&heads)
+            .map(|(read, head)| {
+                match column_match(headers.iter().map(String::as_str).zip(1..), read) {
+                    ColumnMatch::One(i) => Ok(Rint::from(i)),
+                    ColumnMatch::None => Ok(Rint::na()),
+                    ColumnMatch::Ambiguous(names) => Err(format!(
+                        "{code}: {}.",
+                        ambiguous_column_message(head, "data columns", &names)
+                    )),
+                }
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(Integers::from_values(idx))
+    })
+}
+
+/// Which header reads a record column (`ID`, `TIME`, `EVID`, ...), by
+/// ferx-core's one record-column rule (`columns::record_column`, #3529): one
+/// header of any casing reads; two or more headers spelling the role in
+/// different cases (`TIME,time`) are refused with
+/// `E_DATA_AMBIGUOUS_RECORD_COLUMN`, as the engine's reader refuses them. The
+/// `[data_selection]` preview reads its role columns through this, so it reads
+/// the column the fit reads and refuses what the fit refuses (ferx-r #852).
+///
+/// @param headers The dataset's header names, after the `[data]` map.
+/// @param role The record column, any case.
+/// @return The 1-based header index, or `NA` when no header reads it.
+/// @export
+#[extendr]
+fn ferx_rust_record_column(headers: Vec<String>, role: &str) -> Rint {
+    entry(move || {
+        let idx = ferx_core::columns::record_column(&headers, &role.to_ascii_uppercase())?;
+        Ok(idx.map_or(Rint::na(), |i| Rint::from(i as i32 + 1)))
+    })
+}
+
 /// Return a model file's structure as the engine parses it, before any fit.
 ///
 /// Parses `model_path` and returns `model_structure_list()`, the list a fit
@@ -12224,7 +12298,7 @@ const SCORING_KEYS: &[RecordKey] = &[
 
 /// `fit$sir_settings` names beside its nested `scoring` list, with the
 /// `[fit_options]` key each one is (ferx-core #1758), and the missing-key fill
-/// as for `SCORING_KEYS`. All six have been on the record since it existed.
+/// as for `SCORING_KEYS`. The first six have been on the record since it existed.
 const SIR_KEYS: &[RecordKey] = &[
     record_key("samples", "sir_samples", MissingKey::Refuse),
     record_key("resamples", "sir_resamples", MissingKey::Refuse),
@@ -12232,6 +12306,11 @@ const SIR_KEYS: &[RecordKey] = &[
     record_key("df", "sir_df", MissingKey::Refuse),
     record_key("scale", "sir_scale", MissingKey::Refuse),
     record_key("keep_samples", "sir_keep_samples", MissingKey::Refuse),
+    // Absent from a record written before ferx-core #3540, which kept no per-draw
+    // record: `false`, as ferx-core's wire fills it - not today's default
+    // (`true`). It changes no result, and `run_sir` takes the caller's value, not
+    // the record's.
+    record_key("keep_diagnostics", "sir_keep_diagnostics", MissingKey::Fill("false")),
 ];
 
 /// Refuse to write a record whose names are not `keys` (plus `nested`) in that
@@ -12340,6 +12419,7 @@ fn sir_settings_to_r(
         df,
         scale,
         keep_samples,
+        keep_diagnostics,
         scoring,
     } = s;
     let out = list!(
@@ -12349,6 +12429,7 @@ fn sir_settings_to_r(
         df = *df,
         scale = fit_option_token(serde_json::to_value(scale))?,
         keep_samples = *keep_samples,
+        keep_diagnostics = *keep_diagnostics,
         scoring = scoring_settings_to_r(scoring)?
     );
     check_record_names("fit$sir_settings", &out, SIR_KEYS, Some("scoring"))?;
@@ -18129,6 +18210,8 @@ extendr_module! {
     fn ferx_rust_model_data_path;
     fn ferx_rust_model_column_map;
     fn ferx_rust_model_data_selection;
+    fn ferx_rust_column_match;
+    fn ferx_rust_record_column;
     fn ferx_rust_model_structure;
     fn ferx_rust_inits_from_nca;
     fn ferx_rust_prepare_frem;
