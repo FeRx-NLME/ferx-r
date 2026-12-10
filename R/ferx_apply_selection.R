@@ -444,12 +444,6 @@ print.ferx_data <- function(x, n = 6L, ...) {
 .ferx_standard_columns <- c("id", "time", "dv", "evid", "amt", "cmt", "rate",
                             "mdv", "cens", "ii", "ss", "addl")
 
-# The index in `headers` of the column a filter's `col` reads, or NA when none
-# does: ferx-core's column rule (`columns::column_match`, #3493). A standard
-# column matches case-insensitively. A covariate reads the header spelt as
-# written, else the single header `col` is the all-upper- or all-lower-case
-# spelling of, so `BW` reads `bw` or `Bw` but `Bw` reads only `Bw`; two such
-# headers are refused, naming E_FILTER_AMBIGUOUS_COLUMN as the engine does.
 # The value a `[data_selection]` condition reads for a standard column the data
 # does not have: the one ferx-core's reader puts in the filter's row context
 # (`io/datareader.rs`). `SS`, `MDV` and `CENS` read 0, `CMT` the default
@@ -471,23 +465,22 @@ print.ferx_data <- function(x, n = 6L, ...) {
   )
 }
 
+# The index in `headers` of the column a filter's `col` reads, or NA when none
+# does. A standard column matches case-insensitively. A covariate is resolved
+# by the engine itself (ferx_rust_column_match over `columns::column_match`,
+# #3493, #851): the header spelt as written, else the single header `col` is
+# the all-upper- or all-lower-case spelling of, so `BW` reads `bw` or `Bw` but
+# `Bw` reads only `Bw`; two such headers are refused with the engine's
+# E_FILTER_AMBIGUOUS_COLUMN message.
 .ferx_filter_column <- function(headers, col, key, source) {
   if (tolower(col) %in% .ferx_standard_columns) {
     return(match(tolower(col), tolower(headers)))
   }
-  idx <- match(col, headers)
-  if (!is.na(idx)) return(idx)
-  hits <- which(toupper(headers) == col | tolower(headers) == col)
-  if (length(hits) <= 1L) return(if (length(hits)) hits else NA_integer_)
-  ticked <- paste0("`", sort(headers[hits], method = "radix"), "`")
-  stop(sprintf(paste0(
-    "E_FILTER_AMBIGUOUS_COLUMN: [data_selection] %s condition \"%s\" reads ",
-    "`%s`, which matches the data columns %s and %s but none of them as ",
-    "written: a name reads the key spelt exactly as written, otherwise the ",
-    "single key it is the all-upper- or all-lower-case spelling of. Write one ",
-    "of them as it is spelt."),
-    key, source, col, paste(utils::head(ticked, -1L), collapse = ", "),
-    utils::tail(ticked, 1L)), call. = FALSE)
+  ferx_rust_column_match(
+    headers, col,
+    sprintf("[data_selection] %s condition \"%s\" reads `%s`", key, source, col),
+    "E_FILTER_AMBIGUOUS_COLUMN"
+  )
 }
 
 # Each of `exprs` parsed, every part carrying `idx`, the header it reads (NA

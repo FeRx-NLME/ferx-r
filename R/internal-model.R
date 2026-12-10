@@ -557,16 +557,26 @@ ferx_section_headers <- function(lines) {
 }
 
 # Rename `df`'s columns the way the engine's reader applies a `[data]` column
-# map: each `actual` header (case-insensitive) takes its `target` name, every
-# header resolved against the original names before any rename. Used by the R
-# helpers that re-read the raw CSV (ferx_apply_selection(), fit$eta_cov) so a
-# mapped column is seen under the name the engine gives it. Lenient where the
-# engine refuses: a mapped header that is absent is skipped rather than raised,
-# since the fit / read that uses the same map reports it.
+# map: each `actual` source takes its `target` name, every source resolved
+# against the original names before any rename. The source reads the header the
+# engine's reader does, by the engine's own rule (ferx_rust_column_match: the
+# header spelt as written, else the single header it is the all-upper- or
+# all-lower-case spelling of; #851), and a source two headers match by case
+# alone is refused as the reader refuses it (E_DATA_AMBIGUOUS_COLUMN). Used by
+# the R helpers that re-read the raw CSV (ferx_apply_selection(), fit$eta_cov,
+# ferx_contrast_vpc()) so a mapped column is seen under the name the engine
+# gives it. Lenient where the engine refuses: a mapped header that is absent is
+# skipped rather than raised, since the fit / read that uses the same map
+# reports it.
 .ferx_apply_column_map <- function(df, column_map) {
   if (is.null(column_map) || nrow(column_map) == 0L) return(df)
   nm  <- names(df)
-  idx <- match(tolower(column_map$actual), tolower(nm))
+  idx <- ferx_rust_column_match(
+    nm, column_map$actual,
+    sprintf("[data]: mapped column `%s` (renamed to `%s`)",
+            column_map$actual, column_map$target),
+    "E_DATA_AMBIGUOUS_COLUMN"
+  )
   ok  <- !is.na(idx)
   nm[idx[ok]] <- column_map$target[ok]
   names(df) <- nm

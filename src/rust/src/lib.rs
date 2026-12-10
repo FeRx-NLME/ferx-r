@@ -11786,6 +11786,49 @@ fn ferx_rust_model_data_selection(model_path: &str) -> List {
     })
 }
 
+/// Which header each user-written name reads, by ferx-core's one column rule
+/// (`columns::column_match`, #3474/#3530): the header spelt as written, else the
+/// single header the name is the all-upper- or all-lower-case spelling of. The
+/// R helpers that re-read a dataset (`[data]` map, `[data_selection]` preview)
+/// call this so they read the column the engine's reader reads (ferx-r #851).
+///
+/// @param headers The dataset's header names.
+/// @param reads The names to resolve.
+/// @param heads One per `reads`: how an ambiguity error names the read, as the
+///   engine's reader names it.
+/// @param code The error code an ambiguous read is refused with
+///   (`E_DATA_AMBIGUOUS_COLUMN`, `E_FILTER_AMBIGUOUS_COLUMN`).
+/// @return Integer vector, one per `reads`: the 1-based header index, `NA`
+///   when no header matches. Two or more headers matched by case alone, none
+///   as written, is an error.
+/// @export
+#[extendr]
+fn ferx_rust_column_match(
+    headers: Vec<String>, reads: Vec<String>, heads: Vec<String>, code: &str,
+) -> Integers {
+    use ferx_core::columns::{ambiguous_column_message, column_match, ColumnMatch};
+    entry(move || {
+        if heads.len() != reads.len() {
+            return Err("internal: `heads` must have one entry per `reads`".to_string());
+        }
+        let idx = reads
+            .iter()
+            .zip(&heads)
+            .map(|(read, head)| {
+                match column_match(headers.iter().map(String::as_str).zip(1..), read) {
+                    ColumnMatch::One(i) => Ok(Rint::from(i)),
+                    ColumnMatch::None => Ok(Rint::na()),
+                    ColumnMatch::Ambiguous(names) => Err(format!(
+                        "{code}: {}.",
+                        ambiguous_column_message(head, "data columns", &names)
+                    )),
+                }
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(Integers::from_values(idx))
+    })
+}
+
 /// Return a model file's structure as the engine parses it, before any fit.
 ///
 /// Parses `model_path` and returns `model_structure_list()`, the list a fit
@@ -18147,6 +18190,7 @@ extendr_module! {
     fn ferx_rust_model_data_path;
     fn ferx_rust_model_column_map;
     fn ferx_rust_model_data_selection;
+    fn ferx_rust_column_match;
     fn ferx_rust_model_structure;
     fn ferx_rust_inits_from_nca;
     fn ferx_rust_prepare_frem;

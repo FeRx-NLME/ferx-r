@@ -701,6 +701,95 @@ test_that("the mapped preview agrees with the engine's exclusions, and a fit rep
 })
 
 # ---------------------------------------------------------------------------
+# A [data] source resolves by the engine's column rule (ferx-r #851, ferx-core
+# #3530): the header spelt as written, else the single header it is the
+# all-upper- or all-lower-case spelling of; two such headers are ambiguous.
+# ---------------------------------------------------------------------------
+
+map851 <- function(actual, target = "XBW") {
+  data.frame(target = target, actual = actual, stringsAsFactors = FALSE)
+}
+
+# Both header orders: the old first-hit fold renamed `bW` for `Bw` over
+# `bW,Bw`, so that order fails without the fix.
+for (headers in list(c("bW", "Bw"), c("Bw", "bW"))) {
+  test_that(sprintf("headers %s: `XBW = Bw` renames the header spelt Bw (#851)",
+                    paste(headers, collapse = ",")), {
+    df <- stats::setNames(data.frame(1:2, 3:4), headers)
+    out <- ferx:::.ferx_apply_column_map(df, map851("Bw"))
+    expect_identical(out$XBW, df$Bw)
+    expect_identical(out$bW, df$bW)
+    expect_setequal(names(out), c("XBW", "bW"))
+  })
+}
+
+test_that("a source two headers match by case alone is refused (#851)", {
+  df <- data.frame(Bw = 1:2, bW = 3:4)
+  expect_error(ferx:::.ferx_apply_column_map(df, map851("BW")),
+               "E_DATA_AMBIGUOUS_COLUMN: [data]: mapped column `BW` (renamed to `XBW`)",
+               fixed = TRUE)
+})
+
+test_that("a mixed-case source no longer reads a lone differently cased header (#851)", {
+  # `Bw` is neither `BW`'s all-upper nor all-lower spelling: not found, and
+  # skipped (the fit reports it), so no column is renamed.
+  df <- data.frame(BW = 1:2, ID = 1:2)
+  expect_identical(ferx:::.ferx_apply_column_map(df, map851("Bw")), df)
+  # An all-upper / all-lower source still reads its one header.
+  expect_identical(names(ferx:::.ferx_apply_column_map(df, map851("bw"))),
+                   c("XBW", "ID"))
+  expect_identical(
+    names(ferx:::.ferx_apply_column_map(data.frame(bw = 1:2), map851("BW"))),
+    "XBW"
+  )
+})
+
+# Warfarin with case-twin covariates `bW` and `Bw` (different values), a
+# model mapping `XBW = <source>` and ignoring on XBW.
+twin851_case <- function(headers, source, env = parent.frame()) {
+  d <- example_rows()
+  for (i in seq_along(headers)) {
+    d[[headers[[i]]]] <- ifelse(d$ID %% (i + 1L) == 0L, 40, 20)
+  }
+  csv <- normalizePath(write_nonmem_csv(d, env))
+  model <- model_with_lines(
+    c("[data]", paste0("  path = ", csv), paste0("  XBW = ", source), "",
+      "[data_selection]", "  ignore = XBW >= 30"), env
+  )
+  list(model = model, data = csv, rows = d)
+}
+
+for (headers in list(c("bW", "Bw"), c("Bw", "bW"))) {
+  test_that(sprintf("headers %s: the preview reads the fit's [data] source (#851)",
+                    paste(headers, collapse = ",")), {
+    skip_on_cran()
+    case <- twin851_case(headers, "Bw")
+    fit <- suppressWarnings(
+      ferx_fit(case$model, case$data, method = "foce", verbose = FALSE,
+               covariance = FALSE, settings = list(maxiter = 2L))
+    )
+    preview <- ferx_apply_selection(case$data, model = case$model)
+    expect_identical(attr(preview, "exclusions"), fit$exclusions)
+    # `Bw`'s values decided it, not `bW`'s.
+    expect_identical(nrow(preview), sum(case$rows$Bw < 30))
+    expect_false(sum(case$rows$Bw < 30) == sum(case$rows$bW < 30))
+  })
+}
+
+test_that("an ambiguous [data] source is refused by the preview as by the fit (#851)", {
+  skip_on_cran()
+  case <- twin851_case(c("Bw", "bW"), "BW")
+  expect_error(ferx_apply_selection(case$data, model = case$model),
+               "E_DATA_AMBIGUOUS_COLUMN", fixed = TRUE)
+  expect_error(
+    suppressWarnings(ferx_fit(case$model, case$data, method = "foce",
+                              verbose = FALSE, covariance = FALSE,
+                              settings = list(maxiter = 2L))),
+    "E_DATA_AMBIGUOUS_COLUMN", fixed = TRUE
+  )
+})
+
+# ---------------------------------------------------------------------------
 # ferx_apply_selection(model = ) applies the model's [data_selection] block
 # (ferx-r #794)
 # ---------------------------------------------------------------------------
