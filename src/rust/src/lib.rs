@@ -7177,6 +7177,8 @@ fn default_fit_result(
         // ferx-core main added a checkpoint-restore flag; a defaulted FitResult is
         // never a restored one.
         restored_from_checkpoint: false,
+        // ferx-core #3540: the per-draw SIR record; no skeleton step reads it.
+        sir_diagnostics: None,
         // ferx-core #2695: bundle slots no skeleton step reads.
         cov_fixed: Vec::new(),
         // ferx-core #1863: None reads as "unknown", which no skeleton step needs.
@@ -12224,7 +12226,7 @@ const SCORING_KEYS: &[RecordKey] = &[
 
 /// `fit$sir_settings` names beside its nested `scoring` list, with the
 /// `[fit_options]` key each one is (ferx-core #1758), and the missing-key fill
-/// as for `SCORING_KEYS`. All six have been on the record since it existed.
+/// as for `SCORING_KEYS`. The first six have been on the record since it existed.
 const SIR_KEYS: &[RecordKey] = &[
     record_key("samples", "sir_samples", MissingKey::Refuse),
     record_key("resamples", "sir_resamples", MissingKey::Refuse),
@@ -12232,6 +12234,11 @@ const SIR_KEYS: &[RecordKey] = &[
     record_key("df", "sir_df", MissingKey::Refuse),
     record_key("scale", "sir_scale", MissingKey::Refuse),
     record_key("keep_samples", "sir_keep_samples", MissingKey::Refuse),
+    // Absent from a record written before ferx-core #3540, which kept no per-draw
+    // record: `false`, as ferx-core's wire fills it - not today's default
+    // (`true`). It changes no result, and `run_sir` takes the caller's value, not
+    // the record's.
+    record_key("keep_diagnostics", "sir_keep_diagnostics", MissingKey::Fill("false")),
 ];
 
 /// Refuse to write a record whose names are not `keys` (plus `nested`) in that
@@ -12340,6 +12347,7 @@ fn sir_settings_to_r(
         df,
         scale,
         keep_samples,
+        keep_diagnostics,
         scoring,
     } = s;
     let out = list!(
@@ -12349,6 +12357,7 @@ fn sir_settings_to_r(
         df = *df,
         scale = fit_option_token(serde_json::to_value(scale))?,
         keep_samples = *keep_samples,
+        keep_diagnostics = *keep_diagnostics,
         scoring = scoring_settings_to_r(scoring)?
     );
     check_record_names("fit$sir_settings", &out, SIR_KEYS, Some("scoring"))?;

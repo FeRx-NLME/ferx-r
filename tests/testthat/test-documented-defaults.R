@@ -88,7 +88,8 @@ test_that("?ferx_fit's scoring-setting defaults are the engine's (#510)", {
 test_that("?ferx_fit's SIR defaults are the engine's (#510)", {
   rd <- dd_rd_text()
   engine <- ferx:::.ferx_default_settings("sir_settings")
-  for (field in c("samples", "resamples", "df", "keep_samples", "scale")) {
+  for (field in c("samples", "resamples", "df", "keep_samples",
+                   "keep_diagnostics", "scale")) {
     dd_expect_default(rd, paste0("sir_", field), engine[[field]])
   }
 })
