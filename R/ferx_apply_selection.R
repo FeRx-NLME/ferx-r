@@ -168,6 +168,14 @@ ferx_apply_selection <- function(data, ignore = NULL, accept = NULL,
     if (is.na(idx)) NULL else df[[idx]]
   }
 
+  # Record columns spelt twice in different cases (`TIME,time`) are refused
+  # up front, by the engine's own check (`columns::record_column`, core
+  # #3529), as its reader refuses them whether or not anything reads them.
+  # So every case-insensitive role lookup below reads the one header there is.
+  for (role in .ferx_standard_columns) {
+    ferx_rust_record_column(names(df_eval), role)
+  }
+
   # Every clause parsed and its columns resolved to the headers they read,
   # before any row: an ambiguous read is refused whether or not its clause
   # would fire, as the engine's reader refuses it (core #3493).
@@ -466,8 +474,9 @@ print.ferx_data <- function(x, n = 6L, ...) {
 }
 
 # The index in `headers` of the column a filter's `col` reads, or NA when none
-# does. A standard column matches case-insensitively. A covariate is resolved
-# by the engine itself (ferx_rust_column_match over `columns::column_match`,
+# does. A standard column matches case-insensitively (its case twins were
+# refused up front in .ferx_select()). A covariate is resolved by the engine
+# itself (ferx_rust_column_match over `columns::column_match`,
 # #3493, #851): the header spelt as written, else the single header `col` is
 # the all-upper- or all-lower-case spelling of, so `BW` reads `bw` or `Bw` but
 # `Bw` reads only `Bw`; two such headers are refused with the engine's

@@ -11829,6 +11829,26 @@ fn ferx_rust_column_match(
     })
 }
 
+/// Which header reads a record column (`ID`, `TIME`, `EVID`, ...), by
+/// ferx-core's one record-column rule (`columns::record_column`, #3529): one
+/// header of any casing reads; two or more headers spelling the role in
+/// different cases (`TIME,time`) are refused with
+/// `E_DATA_AMBIGUOUS_RECORD_COLUMN`, as the engine's reader refuses them. The
+/// `[data_selection]` preview reads its role columns through this, so it reads
+/// the column the fit reads and refuses what the fit refuses (ferx-r #852).
+///
+/// @param headers The dataset's header names, after the `[data]` map.
+/// @param role The record column, any case.
+/// @return The 1-based header index, or `NA` when no header reads it.
+/// @export
+#[extendr]
+fn ferx_rust_record_column(headers: Vec<String>, role: &str) -> Rint {
+    entry(move || {
+        let idx = ferx_core::columns::record_column(&headers, &role.to_ascii_uppercase())?;
+        Ok(idx.map_or(Rint::na(), |i| Rint::from(i as i32 + 1)))
+    })
+}
+
 /// Return a model file's structure as the engine parses it, before any fit.
 ///
 /// Parses `model_path` and returns `model_structure_list()`, the list a fit
@@ -18191,6 +18211,7 @@ extendr_module! {
     fn ferx_rust_model_column_map;
     fn ferx_rust_model_data_selection;
     fn ferx_rust_column_match;
+    fn ferx_rust_record_column;
     fn ferx_rust_model_structure;
     fn ferx_rust_inits_from_nca;
     fn ferx_rust_prepare_frem;

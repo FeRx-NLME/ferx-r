@@ -776,6 +776,43 @@ for (headers in list(c("bW", "Bw"), c("Bw", "bW"))) {
   })
 }
 
+# Record columns (ID, TIME, ...) read by the engine's record-column rule
+# (core #3529): any casing of one header reads; case twins are refused, even
+# when no clause reads them (#852 review, 2).
+twin_record_data <- function(extra, env = parent.frame()) {
+  d <- example_rows()
+  d[[extra]] <- d[[toupper(extra)]] + 100
+  normalizePath(write_nonmem_csv(d, env))
+}
+
+test_that("record-column case twins are refused by the preview as by the fit (#852)", {
+  skip_on_cran()
+  ex <- ferx_example("warfarin")
+  data <- twin_record_data("time")
+  expect_error(ferx_apply_selection(data, ignore = "TIME > 24"),
+               "E_DATA_AMBIGUOUS_RECORD_COLUMN", fixed = TRUE)
+  expect_error(
+    suppressWarnings(ferx_fit(ex$model, data, method = "foce", verbose = FALSE,
+                              covariance = FALSE, settings = list(maxiter = 2L),
+                              ignore = "TIME > 24")),
+    "E_DATA_AMBIGUOUS_RECORD_COLUMN", fixed = TRUE
+  )
+  # Refused whatever the clause reads, and with no clause at all.
+  dv_twins <- twin_record_data("dv")
+  expect_error(ferx_apply_selection(dv_twins, ignore = "TIME > 24"),
+               "E_DATA_AMBIGUOUS_RECORD_COLUMN", fixed = TRUE)
+  expect_error(ferx_apply_selection(dv_twins),
+               "E_DATA_AMBIGUOUS_RECORD_COLUMN", fixed = TRUE)
+})
+
+test_that("a lone record column of any casing still reads (#852)", {
+  d <- example_rows()
+  names(d)[names(d) == "TIME"] <- "Time"
+  data <- normalizePath(write_nonmem_csv(d))
+  expect_identical(nrow(ferx_apply_selection(data, ignore = "TIME > 24")),
+                   sum(!(d$Time > 24)))
+})
+
 test_that("an ambiguous [data] source is refused by the preview as by the fit (#851)", {
   skip_on_cran()
   case <- twin851_case(c("Bw", "bW"), "BW")
