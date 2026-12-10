@@ -86,7 +86,8 @@ test_that("S11: a fit shows its scoring record, and its SIR record only after SI
   sir <- ps_fit("w_sir_df3", "warfarin", list(sir_df = 3), sir = TRUE)
   expect_identical(
     names(sir$sir_settings),
-    c("samples", "resamples", "seed", "df", "scale", "keep_samples", "scoring")
+    c("samples", "resamples", "seed", "df", "scale", "keep_samples",
+      "keep_diagnostics", "scoring")
   )
   expect_identical(names(sir$sir_settings$scoring), ps_scoring_keys)
   expect_identical(sir$sir_settings[c("samples", "resamples", "seed", "df")],
@@ -297,7 +298,8 @@ test_that("S10: the .fitrx spelling of both records is ferx-core's", {
   # SirSettingsWire: the scoring half flattened beside the SIR keys.
   ws <- fitrx_fit_json(ps_sir_fit(ps_sir_rows[[3L]])$bundle)$sir$settings
   expect_setequal(names(ws), c("samples", "resamples", "seed", "df", "scale",
-                               "keep_samples", ps_scoring_keys))
+                               "keep_samples", "keep_diagnostics",
+                               ps_scoring_keys))
   expect_identical(ws$scale, "natural")
   # A normal proposal (`df = Inf`) is `"df": "normal"` on the wire, ferx-core's
   # own spelling (ferx-core#1819), and reads back as `Inf`.
@@ -620,13 +622,19 @@ test_that("S16: a missing key is filled as ferx-core's wire fills it, or refused
     }
   }
   # The scoring half of the SIR record is filled from the same table, and
-  # every SIR key has been on the record since it existed.
+  # every SIR key but `keep_diagnostics` (ferx-core #3540) has been on the
+  # record since it existed.
   sr <- ferx:::.ferx_default_settings("sir_settings")
   sr$scoring[c("inner_restarts", "inner_screen")] <- NULL
   back <- decode("sir_settings", sr, "fit$sir_settings")$scoring
   expect_identical(back$inner_restarts, ps_missing_fills$inner_restarts)
   expect_identical(back$inner_screen, ps_missing_fills$inner_screen)
-  for (name in setdiff(names(sr), "scoring")) {
+  # A record written before #3540 kept no per-draw record: `FALSE`, as
+  # ferx-core's wire fills it, not today's default `TRUE`.
+  expect_true(sr$keep_diagnostics)
+  back <- decode("sir_settings", sr[names(sr) != "keep_diagnostics"], "fit$sir_settings")
+  expect_false(back$keep_diagnostics)
+  for (name in setdiff(names(sr), c("scoring", "keep_diagnostics"))) {
     err <- tryCatch(decode("sir_settings", sr[names(sr) != name], "fit$sir_settings"),
                     error = conditionMessage)
     expect_match(err, sprintf('missing key "%s"', name), fixed = TRUE, info = name)
