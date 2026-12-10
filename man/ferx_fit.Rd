@@ -869,6 +869,12 @@ thinning (default \code{1000}).}
 (default \code{1}).}
 \item{\code{bayes_seed}}{Base RNG seed for the Bayes sampler. Independent
 of \code{seed} / \code{saem_seed}.}
+\item{\code{bayes_omega_prior}}{The prior on each omega block:
+\code{"inversewishart"} (default; conjugate Gibbs update for a
+Gaussian block), \code{"wishart"}, or \code{"lkj(eta)"} (LKJ(eta)
+correlations, inverse-gamma variances). Under the last two, and for a
+block with a non-Gaussian \code{density}, the block moves by a
+Metropolis step on its log-Cholesky factor (ferx-core #1716).}
 }
 
 \strong{Variational inference (\code{method = vi})}
