@@ -7179,6 +7179,11 @@ fn default_fit_result(
         restored_from_checkpoint: false,
         // ferx-core #3540: the per-draw SIR record; no skeleton step reads it.
         sir_diagnostics: None,
+        // ferx-core #2669 (#1716): density-ETA reporting; no skeleton step reads it.
+        ofv_is_importance_sampling: false,
+        typical_values: Vec::new(),
+        eta_effect_quantile_ci: Vec::new(),
+        kappa_distributions: Vec::new(),
         // ferx-core #2695: bundle slots no skeleton step reads.
         cov_fixed: Vec::new(),
         // ferx-core #1863: None reads as "unknown", which no skeleton step needs.
@@ -11034,6 +11039,8 @@ fn ferx_rust_kappa_rows(
             kappa_weight_typical: &kappa_weight_typical,
             kappa_levels: &kappa_levels,
             covariance_status,
+            // ferx-core #1716: R does not yet carry a KAPPA's density (ferx-r #707).
+            kappa_distribution_notes: Vec::new(),
         };
         Ok(format_kappa_rows_from(
             &input,
@@ -11253,6 +11260,8 @@ fn ferx_rust_omega_rows(
             omega_init_as_sd: &omega_init_as_sd,
             eta_linked_thetas,
             covariance_status: covariance_status_from_str(covariance_status)?,
+            // ferx-core #1716: R does not yet carry an ETA's density (ferx-r #707).
+            eta_distribution_notes: Vec::new(),
         };
         Ok(format_omega_rows_from(&input, r_print_omega_rows_options()))
     })
