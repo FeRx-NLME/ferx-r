@@ -594,3 +594,24 @@ test_that("ferx_calc_npde(match =) on a [mixture] fit is a classed engine refusa
   expect_identical(e$code, "E_PROPENSITY_INPUT")
   expect_match(conditionMessage(e), "npde error: ", fixed = TRUE)
 })
+
+test_that("ferx_calc_npde warns for the subjects left without an NPDE, as a fit does (ferx-core #3573)", {
+  # Every warfarin subject has 11 observations: 11 replicates leave each one's
+  # replicate covariance singular, 12 do not.
+  npde_warnings <- function(nsim) {
+    got <- character()
+    withCallingHandlers(
+      ferx_calc_npde(warfarin_fit(), nsim = nsim, seed = 1L),
+      warning = function(w) {
+        got <<- c(got, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    grep("W_NPDE_", got, value = TRUE, fixed = TRUE)
+  }
+  short <- npde_warnings(11L)
+  expect_length(short, 1L)
+  expect_match(short, "W_NPDE_RANK_DEFICIENT", fixed = TRUE)
+  expect_match(short, "10 of 10 subjects, which hold 110 of 110 observations", fixed = TRUE)
+  expect_length(npde_warnings(12L), 0L)
+})

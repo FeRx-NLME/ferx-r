@@ -215,7 +215,9 @@ ferx_calc_npde <- function(fit, nsim = 1000L, seed = NULL, model = NULL, data = 
     stop("ferx_calc_npde: the engine returned no NPDE table.", call. = FALSE)
   }
   # The fingerprint check's notes, e.g. a fingerprint from another ferx
-  # version's encoding that could not be compared.
+  # version's encoding that could not be compared, then the engine's NPDE
+  # warnings, e.g. W_NPDE_RANK_DEFICIENT for subjects left without an NPDE
+  # (ferx-core #3573).
   for (note in attr(npde_tbl, "npde_notes", exact = TRUE)) {
     warning("ferx_calc_npde: ", note, call. = FALSE)
   }
