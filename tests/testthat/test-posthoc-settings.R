@@ -571,7 +571,13 @@ test_that("S13c: inner_kick is recorded as its token, and reads \"false\" when a
   expect_identical(fit_r(list(inner_kick = TRUE))$scoring_settings$inner_kick, "true")
   expect_identical(fit_r(list(inner_kick = FALSE))$scoring_settings$inner_kick, "false")
   expect_identical(fit_r(list(inner_kick = "auto"))$scoring_settings$inner_kick, "auto")
-  expect_identical(fit_r(list())$scoring_settings$inner_kick, "auto")
+  base <- fit_r(list())
+  expect_identical(base$scoring_settings$inner_kick, "auto")
+  # A bundle written before ferx-core #3219 (a JSON bool) or before #3159 (no
+  # key) loads as the fit ran: true -> "true", false and absent -> "false".
+  expect_identical(ps_scoring(base, "inner_kick", TRUE)$scoring_settings$inner_kick, "true")
+  expect_identical(ps_scoring(base, "inner_kick", FALSE)$scoring_settings$inner_kick, "false")
+  expect_identical(ps_scoring(base, "inner_kick", NULL)$scoring_settings$inner_kick, "false")
 })
 
 test_that("S14: settings = list(inner_screen =) reaches the engine as the model file's does (#589)", {
