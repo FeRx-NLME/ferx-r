@@ -4,7 +4,16 @@
 \alias{ferx_rust_sir}
 \title{Internal Rust backend binding}
 \usage{
-ferx_rust_sir(bundle, model_path, data_path, sir_settings, threads, verbose)
+ferx_rust_sir(
+  bundle,
+  model_path,
+  data_path,
+  sir_settings,
+  option_keys,
+  option_values,
+  threads,
+  verbose
+)
 }
 \description{
 Internal Rust backend binding

@@ -61,7 +61,7 @@ test_that("ferx_covariance(mu_referencing =) on a record-less fit keeps the file
   expect_false(is.null(plain$cov_matrix))
   # Mutation: restore the synthesised default record in .ferx_fit_record_args()
   # and the SEs differ, its 1e-6 ode_abstol overriding the file's 1e-12:
-  # measured max |dSE/SE| 0.37 (ferx-core 2a84fc45, macOS arm64).
+  # measured max |dSE/SE| 0.37 (ferx-core c8dee8b7, macOS arm64).
   expect_identical(ferx_covariance(bare, mu_referencing = recorded)$cov_matrix,
                    plain$cov_matrix)
 })
@@ -73,7 +73,7 @@ test_that("ferx_sir(sir_* =) on a record-less fit keeps the file's ode_abstol (#
   default_samples <- ferx:::.ferx_default_settings("sir_settings")$samples
   plain <- ferx_sir(bare)
   # Mutation: restore the synthesised default record and the draws differ:
-  # measured ESS 1.141 -> 1.218 (ferx-core 2a84fc45, macOS arm64).
+  # measured ESS 1.141 -> 1.218 (ferx-core c8dee8b7, macOS arm64).
   expect_identical(rl_sir_fields(ferx_sir(bare, sir_samples = default_samples)),
                    rl_sir_fields(plain))
   # The argument reaches the engine, and the run records the file's tolerance.

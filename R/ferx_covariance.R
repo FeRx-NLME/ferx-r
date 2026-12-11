@@ -90,9 +90,10 @@
 #' restarts it from a cold solve. A fit
 #' whose estimates were edited after the fit does not use `packed_estimate`. A
 #' fit with no `scoring_settings` (a bundle saved before they were recorded) is
-#' scored with the engine's defaults and the model file's `[fit_options]`, as
-#' before; an explicit `mu_referencing` changes that one setting and leaves the
-#' file's ODE tolerances standing (ferx-core #3579). A `[mixture]` fit with
+#' scored with the engine's default scoring settings and the model file's ODE
+#' tolerances and covariance-step settings, as before; an explicit
+#' `mu_referencing` changes that one setting and leaves the file's ODE
+#' tolerances standing (ferx-core #3579). A `[mixture]` fit with
 #' per-class overrides reads them from `fit$mixture_overrides` (ferx-core
 #' #1765), else from `packed_estimate`; the step refuses one that carries
 #' neither, such as an SAEM mixture fit loaded from a bundle saved before
@@ -259,8 +260,8 @@ ferx_covariance <- function(fit,
     "Refit with `ferx_fit(..., covariance = TRUE)`, or refit and call ferx_covariance() on the new fit."
   )
   # `mu_referencing` is the one scoring setting a caller edits: into the fit's
-  # record, or, on a fit with none, as an engine option (ferx-core #3579). The
-  # step reads the fit's record from the bytes otherwise.
+  # record, or, on a fit with none, as an engine option (ferx-core #3579).
+  # Without it the record passed is the fit's own, as its bytes hold it.
   record_args <- .ferx_fit_record_args(
     fit, scoring = if (!is.null(mu_referencing)) list(mu_referencing = mu_referencing)
   )

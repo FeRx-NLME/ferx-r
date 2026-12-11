@@ -1036,7 +1036,7 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     ebe_start_dependent = "The empirical Bayes estimates depend on where the inner loop starts, so IPRED, IWRES, CWRES, shrinkage and the covariance step do too. Raise settings = list(inner_maxiter = 500L) to rule out an inner budget a cold start cannot finish within, or inner_restarts for a suspected second mode.",
     # ferx-core #3205 (W_EBE_NOT_STATIONARY): the inner search stalled at a
     # gradient norm of 1 or more and no kink escape checked the point.
-    ebe_not_stationary = "The inner search stopped short of a stationary point for the subjects named above, so their EBEs, IPRED, IWRES, CWRES and objective contributions may be off. Refit with settings = list(inner_kick = TRUE), use the analytic gradient if this fit used gradient = \"fd\", or raise inner_maxiter.",
+    ebe_not_stationary = "The inner search stopped short of a stationary point for the subjects named above, so their EBEs, IPRED, IWRES, CWRES and objective contributions may be off. Refit with settings = list(inner_kick = TRUE), or use the analytic gradient if this fit used gradient = \"fd\".",
     condition_number   = "Parameters are correlated/ill-scaled. Consider fixing or removing a parameter, or reparameterising.",
     optimizer_health   = "Optimizer struggled (trust region / Hessian). Inspect the trace and consider better starting values.",
     # ferx-core #1485: ferx_simulate_with_uncertainty() draws whose typical
