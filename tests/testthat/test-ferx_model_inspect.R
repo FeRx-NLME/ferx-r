@@ -340,6 +340,56 @@ test_that("the regex fallback reads IIV/IOV names as the engine does for every b
   # exception is exercised, and on those three only.
   expect_identical(n_dropped, 3L)
 })
+test_that("the regex fallback drops the ~ 0 FIX placeholders the engine drops (ferx-core #3150, #3201, #3381)", {
+  # The engine takes a zero FIX omega or kappa out of the model; it takes out
+  # every eta only under a FOCE / FOCEI / Laplace method chain with no kappa
+  # and no [mixture], and never the last kappa. Each case is checked against
+  # the engine and against the names expected, so a rule both sides lost
+  # still fails.
+  model <- function(params, fit_options = NULL) {
+    path <- tempfile(fileext = ".ferx")
+    writeLines(c(
+      "[parameters]",
+      "  theta TVCL(1, 0.01, 10)",
+      "  theta TVV(10, 1, 100)",
+      params,
+      "  sigma PROP_ERR ~ 0.1",
+      "[individual_parameters]",
+      "  CL = TVCL * exp(ETA_CL)",
+      "  V = TVV * exp(ETA_V)",
+      "[structural_model]",
+      "  pk one_cpt_iv(cl=CL, v=V)",
+      "[error_model]",
+      "  DV ~ proportional(PROP_ERR)",
+      if (!is.null(fit_options)) c("[fit_options]", fit_options)
+    ), path)
+    path
+  }
+  zero_both <- c("  omega ETA_CL ~ 0 FIX", "  omega ETA_V ~ 0.0 FIX")
+  cases <- list(
+    default_method = list(model(zero_both), character(0)),
+    foce_laplace   = list(model(zero_both, "  method = [foce, laplace]"), character(0)),
+    gn_hybrid      = list(model(zero_both, "  method = gn_hybrid"), c("ETA_CL", "ETA_V")),
+    saem_chain     = list(model(zero_both, "  method = [saem, focei]"), c("ETA_CL", "ETA_V")),
+    one_of_two     = list(model(c("  omega ETA_CL ~ 0 FIX", "  omega ETA_V ~ 0.1")), "ETA_V"),
+    zero_block     = list(model(c("  block_omega (ETA_CL, ETA_V) = [0,", "    0, 0] FIX")),
+                          character(0)),
+    nonzero_block  = list(model(c("  block_omega (ETA_CL, ETA_V) = [0.1, 0, 0.1] FIX")),
+                          c("ETA_CL", "ETA_V")),
+    with_kappa     = list(model(c(zero_both, "  kappa KAPPA_CL ~ 0 FIX", "  kappa KAPPA_V ~ 0.1")),
+                          c("ETA_CL", "ETA_V"), "KAPPA_V")
+  )
+  for (nm in names(cases)) {
+    path <- cases[[nm]][[1L]]
+    eng <- ferx:::ferx_rust_model_structure(normalizePath(path))
+    rx  <- ferx:::.ferx_parse_structure_regex(path)
+    expect_identical(as.character(eng$iiv), cases[[nm]][[2L]], label = sprintf("engine iiv, %s", nm))
+    expect_identical(rx$iiv, as.character(eng$iiv), label = sprintf("regex iiv, %s", nm))
+    iov <- if (length(cases[[nm]]) > 2L) cases[[nm]][[3L]] else character(0)
+    expect_identical(as.character(eng$iov), iov, label = sprintf("engine iov, %s", nm))
+    expect_identical(rx$iov, as.character(eng$iov), label = sprintf("regex iov, %s", nm))
+  }
+})
 test_that("ferx_model_inspect(fit) reads from the Rust-supplied structure post-fit", {
   fit <- warfarin_fit()
   out <- capture.output(s <- ferx_model_inspect(fit))
