@@ -1206,6 +1206,8 @@ fn ferx_rust_simulate_adaptive(
 ///   the model's declared pairs, so the row order does not matter
 /// @param fit_bindings The fit's data-derived bindings (theta level layout,
 ///   covariate statistics).
+/// @param scoring_settings `fit$scoring_settings`, whose ODE settings the run
+///   integrates at (ferx-r #853); `NULL` for a fit that records none.
 /// @param n_sim Number of replicates
 /// @param seed Random seed
 /// @param verify "true"/"false", as in `ferx_rust_simulate_adaptive`
@@ -1240,6 +1242,7 @@ fn ferx_rust_simulate_adaptive_from_fit(
     mixture_overrides: Vec<f64>,
     packed_estimate: Vec<f64>,
     fit_bindings: List,
+    scoring_settings: Robj,
     n_sim: i32,
     seed: i32,
     verify: &str,
@@ -1290,6 +1293,11 @@ fn ferx_rust_simulate_adaptive_from_fit(
             packed_estimate: &packed_estimate,
             fitted: fit_bindings_from_r(&fit_bindings)?,
             fit_bindings: &fit_bindings,
+            scoring: scoring_settings_from_r(
+                "ferx_simulate_adaptive",
+                "fit$scoring_settings",
+                &scoring_settings,
+            )?,
             uncertainty,
         };
         simulate_adaptive(model_path, data_path, n_sim, seed, verify, max_decisions, Some(fit), etas, extras)
@@ -1430,6 +1438,9 @@ struct AdaptiveFit<'a> {
     /// The R list `fitted` was read from: the uncertainty draws read what the
     /// fit's covariance step held from it.
     fit_bindings: &'a List,
+    /// `fit$scoring_settings`, whose ODE settings the run integrates at
+    /// (`sync_fit_ode_solver`, ferx-r #853).
+    scoring: Option<ferx_core::ScoringSettings>,
     /// Parameter uncertainty (ferx-core #946): where the draws come from and
     /// how many. `None` simulates at the fit's estimates.
     uncertainty: Option<(FitUncertainty<'a>, usize)>,
@@ -1508,6 +1519,7 @@ fn simulate_adaptive(
             // theta by position (ferx-r #370); see `bind_design_from_fit`.
             bind_design_from_fit(&mut parsed, model_path, &mut population, &f.fitted)
                 .map_err(|e| e.refusal("ferx_simulate_adaptive: "))?;
+            sync_fit_ode_solver(&mut parsed, f.scoring.as_ref());
             // No `derive_fit_occasions`, unlike the other from-fit paths: the
             // adaptive engine draws kappa per decision window (occasion =
             // decision index, ferx-core `api/adaptive.rs`) and never reads the
@@ -3561,12 +3573,15 @@ fn read_design_population(
 /// selection alone on another, then checked against
 /// `population_fingerprint` ("" unless the model and data are the fit's own).
 /// Otherwise (`selection = "all"`) the step reads every record in `data`, as
-/// it always has, and the other three fields are unused.
+/// it always has, and those three fields are unused. Under either selection,
+/// `scoring` is `fit$scoring_settings`, whose ODE settings the step integrates
+/// at (`sync_fit_ode_solver`, ferx-r #853); `None` for a fit that records none.
 struct FitReading {
     fit_rows: bool,
     reader_settings: String,
     model_is_fits: bool,
     population_fingerprint: String,
+    scoring: Option<ferx_core::ScoringSettings>,
 }
 
 fn fit_reading_from_r(r: &List) -> std::result::Result<FitReading, String> {
@@ -3589,7 +3604,34 @@ fn fit_reading_from_r(r: &List) -> std::result::Result<FitReading, String> {
         reader_settings: text("reader_settings")?,
         model_is_fits: flag("model_is_fits")?,
         population_fingerprint: text("population_fingerprint")?,
+        scoring: scoring_settings_from_r(
+            "from-fit step",
+            "fit$scoring_settings",
+            fields
+                .get("scoring_settings")
+                .ok_or("internal: `fit_reading$scoring_settings` is missing")?,
+        )?,
     })
+}
+
+/// Integrate `parsed` at the ODE settings the fit ran at (ferx-r #853): the
+/// six ODE fields of its scoring record, which hold the `ode_abstol` ferx-core
+/// scaled to the fit's data (ferx-core #2960) and any `ferx_fit(settings =)`
+/// override, neither of which the model file states. A fit that records none
+/// (an older bundle) keeps the model file's. After the level bind, which
+/// re-parses the model and would drop it; as `ferx_rust_fit` syncs its own.
+fn sync_fit_ode_solver(parsed: &mut ParsedModel, scoring: Option<&ferx_core::ScoringSettings>) {
+    let Some(s) = scoring else { return };
+    let opts = FitOptions {
+        ode_reltol: s.ode_reltol,
+        ode_abstol: s.ode_abstol,
+        ode_max_steps: s.ode_max_steps,
+        ode_method: s.ode_method,
+        ode_stiff_abort_after: s.ode_stiff_abort_after,
+        ode_auto_switch: s.ode_auto_switch,
+        ..parsed.fit_options.clone()
+    };
+    parsed.model.sync_ode_solver_opts(&opts);
 }
 
 /// Read `data_path` as the fit read it and place it on the fit's bindings
@@ -3634,6 +3676,7 @@ fn read_fit_population(
     // by position (ferx-r #370); see `bind_design_from_fit`.
     bind_design_from_fit(parsed, model_path, &mut population, fitted)
         .map_err(|e| e.refusal(""))?;
+    sync_fit_ode_solver(parsed, reading.scoring.as_ref());
 
     let notes = verify_fit_fingerprint(
         entry_point,
@@ -3668,6 +3711,7 @@ fn read_population_from_fit(
     let mut population = read_all(parsed, data_path)?;
     bind_design_from_fit(parsed, model_path, &mut population, fitted)
         .map_err(|e| e.refusal(""))?;
+    sync_fit_ode_solver(parsed, reading.scoring.as_ref());
     Ok((population, FingerprintNotes::none()))
 }
 
