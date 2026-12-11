@@ -4213,7 +4213,8 @@ fn vpc_cif_to_list(vpc: &ferx_core::CifVpc) -> Robj {
 ///   "optimal", "nearest" or "rank", as for `ferx_rust_simulate`. Applies to the
 ///   Gaussian NPDE/NPD/EPRED/PWRES, not the time-to-event NPDE.
 /// @return Data frame with ID, TIME, NPDE, NPD, EPRED, EWRES, PWRES columns, and an
-///   `npde_notes` character attribute (the fingerprint check's notes)
+///   `npde_notes` character attribute (the fingerprint check's notes, then the
+///   engine's NPDE warnings)
 /// @export
 #[extendr]
 #[allow(clippy::too_many_arguments)]
@@ -4277,7 +4278,7 @@ fn ferx_rust_npde_from_fit(
         // read: a fingerprint of a fit with derived occasions leaves them out.
         let occasion_notes =
             derive_fit_occasions("ferx_calc_npde", &parsed, &mut population, iov_occasion)?;
-        let notes = occasion_notes.after_fingerprint(fingerprint_notes).into_vec();
+        let mut notes = occasion_notes.after_fingerprint(fingerprint_notes).into_vec();
 
         let params = match params_from_fit(
             &parsed.model,
@@ -4298,7 +4299,11 @@ fn ferx_rust_npde_from_fit(
         };
 
         let seed_opt = if seed < 0 { None } else { Some(seed as u64) };
-        let per_subject = ferx_core::stats::npde::compute_npde_npd(
+        // The `_diag` variant, so the warnings a fit with `npde_nsim > 0` raises
+        // reach this step too: the subjects left without an NPDE
+        // (`W_NPDE_CENSORED_SUBJECTS`, `W_NPDE_RANK_DEFICIENT`, ferx-core #3573),
+        // `W_IOV_NO_OCCASIONS` and `W_SIMULATED_FLIP_FLOP`.
+        let (per_subject, npde_warnings) = ferx_core::stats::npde::compute_npde_npd_diag(
             &parsed.model,
             &population,
             &params,
@@ -4314,6 +4319,7 @@ fn ferx_rust_npde_from_fit(
         // (`E_COV_LEVEL_UNKNOWN`'s message, ferx-core #1740) rather than scored as
         // the reference level.
         .map_err(|e| engine_refusal("npde error: ", e))?;
+        notes.extend(npde_warnings);
 
         // Flatten per-subject NPDE/NPD back to one row per observation. ID and TIME
         // are emitted as `fit$sdtab` holds them - the subject's ID text (#786) and
