@@ -10912,6 +10912,40 @@ fn ferx_rust_method_token_labels(tokens: Vec<String>) -> Vec<String> {
     })
 }
 
+/// The engine's label for each stage of a `[fit_options]` block's method chain
+/// (no `method` line: the default, `"FOCEI"`). The inspect regex fallback reads
+/// it to mirror core's `may_drop_every_eta` (ferx-r #860).
+///
+/// Each line goes through the calls ferx-core's `parse_fit_options` makes for
+/// it: a `method` value through `apply_method_option`, any other key through
+/// `apply_fit_option`, and a line that is not a `key = value` pair, an unknown
+/// key or a bad value is an error. `parse_fit_options` itself is not exported
+/// by ferx-core; this differs from it only in the wording of its errors.
+///
+/// @param lines Character vector, the block's lines, comments stripped.
+/// @return Character vector of labels, one per stage.
+/// @export
+#[extendr]
+fn ferx_rust_fit_options_method_labels(lines: Vec<String>) -> Vec<String> {
+    use ferx_core::parser::model_parser::{apply_fit_option, apply_method_option};
+    entry(move || {
+        let mut opts = FitOptions::default();
+        for line in &lines {
+            let Some((key, value)) = line.split_once('=') else {
+                let msg = format!("[fit_options]: `{line}` is not a `key = value` pair");
+                return Err(argument_refusal(msg));
+            };
+            let (key, value) = (key.trim(), value.trim());
+            if key == "method" {
+                apply_method_option(&mut opts, value).map_err(argument_refusal)?;
+            } else if !apply_fit_option(&mut opts, key, value).map_err(argument_refusal)? {
+                return Err(argument_refusal(format!("[fit_options]: unknown key `{key}`")));
+            }
+        }
+        Ok(opts.method_chain().iter().map(|m| m.label().to_string()).collect())
+    })
+}
+
 /// The theta blocks `print.ferx_fit` reports as a compact summary instead of one
 /// row per coefficient (ferx-r #413): ferx-core's own rule
 /// (`compact_theta_blocks`, threshold `THETA_BLOCK_COMPACT_MIN` free
@@ -18307,6 +18341,7 @@ extendr_module! {
     fn ferx_rust_test_nan_gradient_bundle;
     fn ferx_rust_stage_data_probe;
     fn ferx_rust_method_token_labels;
+    fn ferx_rust_fit_options_method_labels;
     fn ferx_rust_compact_theta_blocks;
     fn ferx_rust_kappa_rows;
     fn ferx_rust_fitrx_kappa_rows;

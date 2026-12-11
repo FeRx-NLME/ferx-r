@@ -321,19 +321,21 @@ ferx_section_headers <- function(lines) {
 }
 
 # The `~ 0 FIX` placeholders ferx-core's apply_zero_fix_etas() takes out of a
-# model (#3150, #3201, #3381), read from the blocks `b` of
+# model (ferx-core #3150, #3201, #3381), read from the blocks `b` of
 # .ferx_extract_blocks(): each zero `FIX` omega or kappa, and each all-zero
 # `FIX` block whole, whose declaration is its one mention in [parameters],
 # that carries no prior, and that is mentioned elsewhere only in an
-# expression block (ZERO_ETA_EXPRESSION_BLOCKS). No kappa goes when it would
-# leave none, and no eta goes when it would leave none unless
-# .ferx_may_drop_every_eta() holds.
+# expression block (ZERO_ETA_EXPRESSION_BLOCKS) or in a deprecated
+# [initial_values] block, which the engine drops before this pass. No kappa
+# goes when it would leave none, and no eta goes when it would leave none
+# unless .ferx_may_drop_every_eta() holds.
 .ferx_zero_fix_dropped <- function(b) {
   params <- .ferx_join_bracketed_lines(b[["parameters"]] %||% character(0))
   expression_blocks <- c("individual_parameters", "odes", "scaling", "derived",
                          "event_model", "binary_model", "count_model",
                          "markov_model")
-  others <- unlist(b[setdiff(names(b), c("parameters", expression_blocks))],
+  others <- unlist(b[setdiff(names(b), c("parameters", "initial_values",
+                                         expression_blocks))],
                    use.names = FALSE)
   mentions <- function(nm, lines) {
     grepl(sprintf("\\b%s\\b", nm), lines, ignore.case = TRUE, perl = TRUE)
@@ -368,19 +370,19 @@ ferx_section_headers <- function(lines) {
 
 # ferx-core's may_drop_every_eta(): every stage of the file's own
 # `[fit_options] method` chain is FOCE, FOCEI or Laplace (the default is
-# focei), and it declares no kappa and no [mixture]. The stage labels come
-# from the engine's own token parser; a token it refuses keeps the
-# placeholders, as a [fit_options] block the engine cannot parse does.
+# focei), and it declares no kappa and no [mixture]. The chain is read by the
+# engine's own `[fit_options]` parser; a block it refuses keeps the
+# placeholders, as it does in the engine. A body-less [mixture] header counts
+# as none: the engine keeps a block only once a line is pushed to it.
 .ferx_may_drop_every_eta <- function(b) {
-  method <- grep("^method\\s*=", b[["fit_options"]] %||% character(0), value = TRUE)
-  value <- if (length(method)) sub("^method\\s*=\\s*", "", method[length(method)]) else "focei"
-  tokens <- trimws(strsplit(gsub("^\\[|\\]$", "", trimws(value)), ",", fixed = TRUE)[[1L]])
-  labels <- tryCatch(ferx_rust_method_token_labels(tokens[nzchar(tokens)]),
-                     error = function(e) NA_character_)
-  length(labels) > 0L && all(labels %in% c("FOCE", "FOCEI", "LAPLACE")) &&
+  labels <- tryCatch(
+    ferx_rust_fit_options_method_labels(b[["fit_options"]] %||% character(0)),
+    error = function(e) NA_character_
+  )
+  all(labels %in% c("FOCE", "FOCEI", "LAPLACE")) &&
     !any(grepl("^(kappa|block_kappa)\\b", b[["parameters"]] %||% character(0),
                ignore.case = TRUE)) &&
-    is.null(b[["mixture"]])
+    !length(b[["mixture"]])
 }
 
 # Parse a .ferx file and return a named list describing model structure.
