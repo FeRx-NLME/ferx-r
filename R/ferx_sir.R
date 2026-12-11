@@ -35,13 +35,13 @@
 #' A fit with no SIR record (SIR never ran on it, or it was saved before the
 #' record existed) runs with the engine's defaults for every argument left at
 #' `NULL`: 1000 samples, 250 resamples, seed 12345, `sir_df = 5`,
-#' `sir_scale = "packed"`, and default inner-loop and ODE settings
-#' (tolerances written in the model file's `[fit_options]` are kept). On such
-#' a fit, settings passed to `ferx_fit()` through `settings =` (an
-#' `inner_maxiter`, an `ode_reltol`) are not used: the engine reads them only
-#' from a SIR record (ferx-core #1806). On a fit that records no scoring
-#' settings either, an argument you pass changes that one setting and leaves
-#' the model file's ODE tolerances standing (ferx-core #3579).
+#' `sir_scale = "packed"`. Its draws are scored under the fit's own scoring
+#' record, `fit$scoring_settings`: the inner-loop and ODE settings the fit ran,
+#' those passed to `ferx_fit()` through `settings =` (an `inner_maxiter`, an
+#' `ode_reltol`) included (ferx-core #1806). A fit that records neither is
+#' scored with the engine's default scoring settings and the model file's ODE
+#' tolerances; an argument you pass changes that one setting and leaves the
+#' file's tolerances standing (ferx-core #3579).
 #'
 #' ## Data selection
 #'

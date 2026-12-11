@@ -664,6 +664,9 @@ test_that("S17: ferx_sir(fit, args) on a fit with no SIR record scores under its
   expect_null(fit$sir_settings)
   ran <- ferx_sir(fit, 300L, 100L, sir_seed = 1L)
   expect_identical(ran$sir_settings$scoring$inner_maxiter, 5L)
+  # With no argument the engine falls back to the stage record itself, as
+  # ?ferx_sir says (ferx-core #1806, #859).
+  expect_identical(ferx_sir(fit)$sir_settings$scoring$inner_maxiter, 5L)
   # The record it wrote repeats the same draws.
   expect_identical(ps_sir_fields(ran), ps_sir_fields(ferx_sir(ran)))
   # Premise: under the engine default the draws score differently.
