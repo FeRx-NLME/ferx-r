@@ -10927,8 +10927,8 @@ fn ferx_rust_method_token_labels(tokens: Vec<String>) -> Vec<String> {
 /// @export
 #[extendr]
 fn ferx_rust_fit_options_method_labels(lines: Vec<String>) -> Vec<String> {
-    use ferx_core::parser::model_parser::{apply_fit_option, apply_method_option};
     entry(move || {
+        use ferx_core::parser::model_parser::{apply_fit_option, apply_method_option};
         let mut opts = FitOptions::default();
         for line in &lines {
             let Some((key, value)) = line.split_once('=') else {
