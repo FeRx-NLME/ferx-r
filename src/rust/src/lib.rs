@@ -12317,7 +12317,10 @@ const SCORING_KEYS: &[RecordKey] = &[
     // default (`true`), which would seed where the fit did not.
     record_key("inner_twin_seed", "inner_twin_seed", MissingKey::Fill("false")),
     // Absent from a record written before ferx-core #3159, whose fit kicked no
-    // inner solve: `false`, as ferx-core's wire fills it (also today's default).
+    // inner solve: `false` (`InnerKick::Never`), as ferx-core's wire fills it -
+    // not today's default (`auto`, ferx-core #3219), which kicks a kink-flagged
+    // model where the fit did not. A logical `TRUE`/`FALSE` from an older
+    // record reads as `true`/`false` (`Always`/`Never`).
     record_key("inner_kick", "inner_kick", MissingKey::Fill("false")),
     record_key("mu_referencing", "mu_referencing", MissingKey::Refuse),
     record_key("n_agq", "n_agq", MissingKey::Refuse),
@@ -12377,7 +12380,7 @@ fn check_record_names(
 }
 
 /// An enum setting as its `[fit_options]` token: ferx-core serialises
-/// `InnerOptimizer`, `OdeMethod` and `SirScale` as exactly that spelling, the one
+/// `InnerOptimizer`, `InnerKick`, `OdeMethod` and `SirScale` as exactly that spelling, the one
 /// its `.fitrx` writes (#1758). Takes `serde_json::to_value(&setting)`.
 fn fit_option_token(
     value: serde_json::Result<serde_json::Value>,
@@ -12427,7 +12430,7 @@ fn scoring_settings_to_r(s: &ferx_core::ScoringSettings) -> std::result::Result<
         inner_restarts = count_to_r(*inner_restarts),
         inner_screen = count_to_r(*inner_screen),
         inner_twin_seed = *inner_twin_seed,
-        inner_kick = *inner_kick,
+        inner_kick = fit_option_token(serde_json::to_value(inner_kick))?,
         mu_referencing = *mu_referencing,
         n_agq = count_to_r(*n_agq),
         inner_optimizer = fit_option_token(serde_json::to_value(inner_optimizer))?,

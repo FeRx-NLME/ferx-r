@@ -543,20 +543,35 @@ test_that("S13b: inner_twin_seed is recorded, and reads FALSE when absent (ferx-
   expect_identical(fit_r(list())$scoring_settings$inner_twin_seed, TRUE)
 })
 
-test_that("S13c: inner_kick is recorded, and reads FALSE when absent (ferx-core #3159)", {
+test_that("S13c: inner_kick is recorded as its token, and reads \"false\" when absent (ferx-core #3159, #3219)", {
   sc <- ferx:::.ferx_default_settings("scoring_settings")
-  expect_identical(sc$inner_kick, FALSE)
+  # The default is "auto" since ferx-core #3219.
+  expect_identical(sc$inner_kick, "auto")
+  # A record without the key was written by a fit that never kicked: "false"
+  # (`InnerKick::Never`), not today's "auto".
   mem <- sc[names(sc) != "inner_kick"]
   expect_identical(
-    ferx:::ferx_rust_settings_record("scoring_settings", mem, "", "")$inner_kick, FALSE
+    ferx:::ferx_rust_settings_record("scoring_settings", mem, "", "")$inner_kick, "false"
   )
-  # settings = list(inner_kick =) reaches the engine's record.
+  # A logical from a record written while the option was a bool reads as the
+  # token it ran under.
+  for (v in list(list(TRUE, "true"), list(FALSE, "false"))) {
+    mem$inner_kick <- v[[1]]
+    expect_identical(
+      ferx:::ferx_rust_settings_record("scoring_settings", mem, "", "")$inner_kick, v[[2]]
+    )
+  }
+  # settings = list(inner_kick =) reaches the engine's record: R's TRUE/FALSE
+  # and "auto".
   ex <- ferx_example("warfarin")
   fit_r <- function(settings) {
     suppressWarnings(ferx_fit(ex$model, ex$data, covariance = FALSE,
                               verbose = FALSE, settings = settings))
   }
-  expect_identical(fit_r(list(inner_kick = TRUE))$scoring_settings$inner_kick, TRUE)
+  expect_identical(fit_r(list(inner_kick = TRUE))$scoring_settings$inner_kick, "true")
+  expect_identical(fit_r(list(inner_kick = FALSE))$scoring_settings$inner_kick, "false")
+  expect_identical(fit_r(list(inner_kick = "auto"))$scoring_settings$inner_kick, "auto")
+  expect_identical(fit_r(list())$scoring_settings$inner_kick, "auto")
 })
 
 test_that("S14: settings = list(inner_screen =) reaches the engine as the model file's does (#589)", {
@@ -590,7 +605,7 @@ test_that("S14: settings = list(inner_screen =) reaches the engine as the model 
 # is refused when missing. A key added to the records must be added here or
 # to the refusals on purpose: the test walks the engine's own record.
 ps_missing_fills <- list(inner_restarts = 1L, inner_screen = 0L, inner_twin_seed = FALSE,
-                         inner_kick = FALSE,
+                         inner_kick = "false",
                          gradient_method = "auto",
                          nn_l2_lambda = NA_real_, nn_smooth_lambda = NA_real_)
 
@@ -603,7 +618,7 @@ test_that("S16: a missing key is filled as ferx-core's wire fills it, or refused
   sc$inner_restarts <- 4L
   sc$inner_screen <- 7L
   sc$inner_twin_seed <- TRUE
-  sc$inner_kick <- TRUE
+  sc$inner_kick <- "true"
   sc$gradient_method <- "fd"
   sc$nn_l2_lambda <- 0.5
   sc$nn_smooth_lambda <- 0.25
