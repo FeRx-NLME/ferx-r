@@ -343,10 +343,11 @@ test_that("the regex fallback reads IIV/IOV names as the engine does for every b
 test_that("the regex fallback drops the ~ 0 FIX placeholders the engine drops (ferx-core #3150, #3201, #3381)", {
   # The engine takes a zero FIX omega or kappa out of the model; it takes out
   # every eta only under a FOCE / FOCEI / Laplace method chain with no kappa
-  # and no [mixture], and never the last kappa. Each case is checked against
-  # the engine and against the names expected, so a rule both sides lost
-  # still fails.
-  model <- function(params, fit_options = NULL) {
+  # and no [mixture], and never the last kappa. One case per rule: each is
+  # checked against the engine and against the names expected, so a rule
+  # both sides lost still fails (#860 review r1, row 1).
+  model <- function(params, error = NULL, extra = NULL,
+                    indiv = c("  CL = TVCL * exp(ETA_CL)", "  V = TVV * exp(ETA_V)")) {
     path <- tempfile(fileext = ".ferx")
     writeLines(c(
       "[parameters]",
@@ -355,40 +356,75 @@ test_that("the regex fallback drops the ~ 0 FIX placeholders the engine drops (f
       params,
       "  sigma PROP_ERR ~ 0.1",
       "[individual_parameters]",
-      "  CL = TVCL * exp(ETA_CL)",
-      "  V = TVV * exp(ETA_V)",
+      indiv,
       "[structural_model]",
       "  pk one_cpt_iv(cl=CL, v=V)",
       "[error_model]",
       "  DV ~ proportional(PROP_ERR)",
-      if (!is.null(fit_options)) c("[fit_options]", fit_options)
+      error,
+      extra
     ), path)
     path
   }
   zero_both <- c("  omega ETA_CL ~ 0 FIX", "  omega ETA_V ~ 0.0 FIX")
+  both <- c("ETA_CL", "ETA_V")
+  method <- function(m) c("[fit_options]", paste("  method =", m))
+  # name = list(path, expected iiv, expected iov, expected iov_weights)
   cases <- list(
     default_method = list(model(zero_both), character(0)),
-    foce_laplace   = list(model(zero_both, "  method = [foce, laplace]"), character(0)),
-    gn_hybrid      = list(model(zero_both, "  method = gn_hybrid"), c("ETA_CL", "ETA_V")),
-    saem_chain     = list(model(zero_both, "  method = [saem, focei]"), c("ETA_CL", "ETA_V")),
+    foce_laplace   = list(model(zero_both, extra = method("[foce, laplace]")), character(0)),
+    # One unbracketed token, which the engine reads as FOCEI.
+    unbracketed    = list(model(zero_both, extra = method("saem, foce_interaction")),
+                          character(0)),
+    gn_hybrid      = list(model(zero_both, extra = method("gn_hybrid")), both),
+    saem_chain     = list(model(zero_both, extra = method("[saem, focei]")), both),
+    mixture        = list(model(zero_both, extra = c("[mixture]", "  nsub = 2",
+                                                     "  logit(1) = 0")), both),
+    empty_mixture  = list(model(zero_both, extra = "[mixture]"), character(0)),
     one_of_two     = list(model(c("  omega ETA_CL ~ 0 FIX", "  omega ETA_V ~ 0.1")), "ETA_V"),
+    zero_not_fixed = list(model(c("  omega ETA_CL ~ 0", "  omega ETA_V ~ 0.0 FIX")), "ETA_CL"),
     zero_block     = list(model(c("  block_omega (ETA_CL, ETA_V) = [0,", "    0, 0] FIX")),
                           character(0)),
-    nonzero_block  = list(model(c("  block_omega (ETA_CL, ETA_V) = [0.1, 0, 0.1] FIX")),
-                          c("ETA_CL", "ETA_V")),
+    bare_fix_line  = list(model(c("  block_omega (ETA_CL, ETA_V) = [0, 0, 0]", "  FIX")),
+                          character(0)),
+    nonzero_block  = list(model(c("  block_omega (ETA_CL, ETA_V) = [0.1, 0, 0.1] FIX")), both),
+    prior          = list(model(c("  omega ETA_CL ~ 0 FIX prior(0.1, rse = 30%)",
+                                  "  omega ETA_V ~ 0 FIX")), "ETA_CL"),
+    error_mention  = list(model(zero_both, error = "  iiv_on_ruv = ETA_CL"), "ETA_CL"),
+    # A mention in another case keeps the placeholder too, as in the engine.
+    any_case       = list(model(zero_both, extra = c("[output]", "  eta_cl")), "ETA_CL"),
+    initial_values = list(model(c("  omega ETA_CL ~ 0 FIX", "  omega ETA_V ~ 0.1"),
+                                extra = c("[initial_values]", "  ETA_CL = 0")), "ETA_V"),
+    # ETA_CL is also a kappa's name, so its declaration is not its one mention.
+    named_twice    = list(model(c(zero_both, "  kappa ETA_CL ~ 0.1")), "ETA_CL", "ETA_CL"),
     with_kappa     = list(model(c(zero_both, "  kappa KAPPA_CL ~ 0 FIX", "  kappa KAPPA_V ~ 0.1")),
-                          c("ETA_CL", "ETA_V"), "KAPPA_V")
+                          both, "KAPPA_V"),
+    last_kappa     = list(model(c(zero_both, "  kappa KAPPA_CL ~ 0 FIX")), both, "KAPPA_CL"),
+    weighted_kappa = list(model(c(zero_both, "  kappa KAPPA_CL ~ 0 FIX weight = NARM",
+                                  "  kappa KAPPA_V ~ 0.1 weight = NARM"),
+                                indiv = c("  CL = TVCL * exp(ETA_CL + KAPPA_CL)",
+                                          "  V = TVV * exp(ETA_V + KAPPA_V)")),
+                          both, "KAPPA_V", "NARM")
   )
   for (nm in names(cases)) {
-    path <- cases[[nm]][[1L]]
-    eng <- ferx:::ferx_rust_model_structure(normalizePath(path))
-    rx  <- ferx:::.ferx_parse_structure_regex(path)
-    expect_identical(as.character(eng$iiv), cases[[nm]][[2L]], label = sprintf("engine iiv, %s", nm))
-    expect_identical(rx$iiv, as.character(eng$iiv), label = sprintf("regex iiv, %s", nm))
-    iov <- if (length(cases[[nm]]) > 2L) cases[[nm]][[3L]] else character(0)
-    expect_identical(as.character(eng$iov), iov, label = sprintf("engine iov, %s", nm))
-    expect_identical(rx$iov, as.character(eng$iov), label = sprintf("regex iov, %s", nm))
+    cs <- cases[[nm]]
+    expected <- list(iiv = cs[[2L]],
+                     iov = if (length(cs) > 2L) cs[[3L]] else character(0),
+                     iov_weights = if (length(cs) > 3L) cs[[4L]] else character(0))
+    eng <- suppressWarnings(ferx:::ferx_rust_model_structure(normalizePath(cs[[1L]])))
+    rx  <- suppressWarnings(ferx:::.ferx_parse_structure_regex(cs[[1L]]))
+    for (f in names(expected)) {
+      expect_identical(as.character(eng[[f]]), expected[[f]],
+                       label = sprintf("engine %s, %s", f, nm))
+      expect_identical(rx[[f]], as.character(eng[[f]]),
+                       label = sprintf("regex %s, %s", f, nm))
+    }
   }
+  # A [fit_options] block the engine refuses keeps the placeholders, as the
+  # engine's own pass does before it reports the error.
+  refused <- model(zero_both, extra = c("[fit_options]", "  bogus_key = 1"))
+  expect_error(ferx:::ferx_rust_model_structure(normalizePath(refused)))
+  expect_identical(suppressWarnings(ferx:::.ferx_parse_structure_regex(refused))$iiv, both)
 })
 test_that("ferx_model_inspect(fit) reads from the Rust-supplied structure post-fit", {
   fit <- warfarin_fit()
