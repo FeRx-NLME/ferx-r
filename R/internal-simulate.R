@@ -253,6 +253,10 @@ validate_fit_for_params <- function(fit) {
 # E_POPULATION_MISMATCH. A fit that records no reader settings is refused when
 # it was read with settings its model file does not state
 # (`.ferx_refuse_unrecorded_selection()`); `remedy` is the caller's way out.
+# Under either selection the list carries `fit$scoring_settings`, whose ODE
+# settings the step integrates at (#853): the `ode_abstol` ferx-core scaled
+# to the fit's data and any `ferx_fit(settings =)` tolerance, which the model
+# file does not state. NULL, a fit that records none, keeps the file's.
 #
 # `model_path` / `data_path` are the files the step reads; `model` / `data`
 # the caller's overrides, NULL when the step reads the fit's own. An override
@@ -267,7 +271,8 @@ validate_fit_for_params <- function(fit) {
                               model = NULL, data = NULL) {
   if (identical(selection, "all")) {
     return(list(fit_rows = FALSE, reader_settings = "", model_is_fits = FALSE,
-                population_fingerprint = ""))
+                population_fingerprint = "",
+                scoring_settings = fit$scoring_settings))
   }
   # A `model =` override keeps its own reader settings and has no recorded
   # hash; only the fit's selection is replayed on it (#526 review 3, 4).
@@ -297,7 +302,8 @@ validate_fit_for_params <- function(fit) {
     fingerprint = fingerprint
   )
   list(fit_rows = TRUE, reader_settings = reader_args$reader_settings,
-       model_is_fits = model_is_fits, population_fingerprint = fingerprint)
+       model_is_fits = model_is_fits, population_fingerprint = fingerprint,
+       scoring_settings = fit$scoring_settings)
 }
 
 # TRUE when the file at `path` hashes to `hash` (a fit's `model_hash`, the
