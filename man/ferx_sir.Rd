@@ -135,7 +135,9 @@ record existed) runs with the engine's defaults for every argument left at
 (tolerances written in the model file's \verb{[fit_options]} are kept). On such
 a fit, settings passed to \code{ferx_fit()} through \verb{settings =} (an
 \code{inner_maxiter}, an \code{ode_reltol}) are not used: the engine reads them only
-from a SIR record (ferx-core #1806).
+from a SIR record (ferx-core #1806). On a fit that records no scoring
+settings either, an argument you pass changes that one setting and leaves
+the model file's ODE tolerances standing (ferx-core #3579).
 }
 
 \subsection{Data selection}{

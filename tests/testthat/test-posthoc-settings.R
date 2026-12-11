@@ -287,8 +287,9 @@ test_that("S10: the .fitrx spelling of both records is ferx-core's", {
   expect_null(w$ode_stiff_abort_after)
 
   # The covariate-NN penalty strengths (ferx-core #1352) are optional, and the
-  # default record leaves them unrecorded: R edits it into a fit with no record,
-  # and a recorded 0 would win over the model file's strength.
+  # default record leaves them unrecorded: R builds the SIR record of a fit with
+  # no SIR record from it, and a recorded 0 would win over the model file's
+  # strength.
   sc <- ferx:::.ferx_default_settings("scoring_settings")
   expect_identical(sc$nn_l2_lambda, NA_real_)
   expect_identical(sc$nn_smooth_lambda, NA_real_)
@@ -400,8 +401,8 @@ test_that("S7: a fit with no record is scored as it always was, and says nothing
   }
   f0 <- bare(ps_cov_fit(ps_cov_rows[[3L]]))
   expect_no_warning(cov <- ferx_covariance(f0))
-  # An explicit argument on a record-less fit edits the engine's default record:
-  # at the default value it is the same run.
+  # An explicit argument on a record-less fit is an engine option (ferx-core
+  # #3579): at the default value it is the same run.
   expect_identical(cov$cov_matrix,
                    ferx_covariance(f0, mu_referencing = TRUE)$cov_matrix)
 
@@ -683,10 +684,13 @@ test_that("S18: a regularized [covariate_nn] fit records its NN penalty strength
   bare <- fit
   bare <- unsealed_fit(bare)
   bare$scoring_settings <- NULL
+  # With no record R writes none (ferx-core #3579): the arguments go to the
+  # engine as options, so the model file's strength stands.
   args <- ferx:::.ferx_fit_record_args(bare, scoring = list(mu_referencing = TRUE),
                                        sir = list(samples = 300L))
-  expect_identical(args$scoring_settings$nn_l2_lambda, NA_real_)
-  expect_identical(args$sir_settings$scoring$nn_l2_lambda, NA_real_)
+  expect_null(args$scoring_settings)
+  expect_null(args$sir_settings)
+  expect_identical(args$engine_options$keys, c("mu_referencing", "sir_samples"))
   # And the strength survives the bundle.
   expect_identical(ps_round_trip(fit)$scoring_settings, fit$scoring_settings)
 })
