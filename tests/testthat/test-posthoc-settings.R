@@ -382,7 +382,6 @@ test_that("S6: an explicit argument overrides the fit's record, even at its defa
                          ferx_covariance(sir_only)$cov_matrix))
 })
 
-
 test_that("S6b: on a fit with no record, an explicit argument reaches the step as an engine option (ferx-core #3579)", {
   # With neither record there is nothing to edit, so the argument goes to the
   # engine as an option: here a non-default one, on a fixture it moves, so a
@@ -393,6 +392,7 @@ test_that("S6b: on a fit with no record, an explicit argument reaches the step a
   expect_identical(off, fit$cov_matrix)
   expect_false(identical(off, ferx_covariance(bare)$cov_matrix))
 })
+
 test_that("S13: a resamples > samples refusal names where each value came from", {
   fit <- ps_sir_fit(ps_sir_rows[[1L]])  # recorded 300 / 100
   expect_error(ferx_sir(fit, sir_samples = 50L),

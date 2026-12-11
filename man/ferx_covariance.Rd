@@ -145,8 +145,10 @@ ferx-core wrote with six-decimal EBEs (before ferx-core #1847): the step
 restarts it from a cold solve. A fit
 whose estimates were edited after the fit does not use \code{packed_estimate}. A
 fit with no \code{scoring_settings} (a bundle saved before they were recorded) is
-scored with the engine's default scoring settings and the model file's ODE
-tolerances and covariance-step settings, as before; an explicit
+scored under its SIR record's scoring half when it carries one (a bundle
+written between ferx-core #1758 and #426), else with the engine's default
+scoring settings and the model file's ODE tolerances and covariance-step
+settings, as before; an explicit
 \code{mu_referencing} changes that one setting and leaves the file's ODE
 tolerances standing (ferx-core #3579). A \verb{[mixture]} fit with
 per-class overrides reads them from \code{fit$mixture_overrides} (ferx-core

@@ -130,10 +130,11 @@ gradient route the fit took (\code{gradient_method}), so a fit made with
 
 A fit with no SIR record (SIR never ran on it, or it was saved before the
 record existed) runs with the engine's defaults for every argument left at
-\code{NULL}: 1000 samples, 250 resamples, seed 12345, \code{sir_df = 5},
-\code{sir_scale = "packed"}. Its draws are scored under the fit's own scoring
-record, \code{fit$scoring_settings}: the inner-loop and ODE settings the fit ran,
-those passed to \code{ferx_fit()} through \verb{settings =} (an \code{inner_maxiter}, an
+\code{NULL}: 1000 samples, 250 resamples, seed 12345 (or the fit's own
+\code{sir_seed}, when it records one), \code{sir_df = 5}, \code{sir_scale = "packed"}.
+Its draws are scored under the fit's own scoring record,
+\code{fit$scoring_settings}: the inner-loop and ODE settings the fit ran, those
+passed to \code{ferx_fit()} through \verb{settings =} (an \code{inner_maxiter}, an
 \code{ode_reltol}) included (ferx-core #1806). A fit that records neither is
 scored with the engine's default scoring settings and the model file's ODE
 tolerances; an argument you pass changes that one setting and leaves the
