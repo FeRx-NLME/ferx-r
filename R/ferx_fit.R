@@ -319,24 +319,28 @@
 #'       other model or subject solves exactly as with \code{FALSE}.}
 #'     \item{\code{inner_kick}}{\code{"auto"} (default), \code{TRUE} or
 #'       \code{FALSE}. Kick the inner (EBE) solves: restart each from a small
-#'       kick of each coordinate and keep a lower mode, which reaches the
-#'       second local minimum a clipped prediction (\code{max}, \code{min},
-#'       \code{if}) can put a kink away, out of reach of \code{inner_restarts}
-#'       and \code{inner_screen}. \code{"auto"} kicks only on a model whose
+#'       kick of each coordinate and keep a lower mode, which reaches the second
+#'       local minimum a clipped prediction (\code{max}, \code{min}, \code{if})
+#'       can put a kink away, out of reach of \code{inner_restarts} and
+#'       \code{inner_screen}. \code{"auto"} kicks only on a model whose
 #'       prediction has a kink (an \code{if}, \code{min}, \code{max},
 #'       \code{clamp}, \code{abs}, \code{floor}, \code{ceil} or \code{round}
 #'       reading a random effect or a state, in \code{[individual_parameters]}
-#'       or a \code{[scaling]} readout), on the analytic inner gradient, and
-#'       not in the ODE tolerance re-score; any other model solves exactly as
-#'       with \code{FALSE} (ferx-core #3219). Under every value, an ODE model
-#'       with such a kink also runs the stall escape, which checks a stall at a
-#'       large gradient against the gradients around it and leaves a kink's
-#'       valley floor along it. \code{TRUE} kicks every solve that reads it
-#'       and runs the escape on every model, 2-20x slower on fast ODE models
-#'       without a kink (ferx-core #3159, #3210). \code{FALSE} never
-#'       kicks, the default before ferx-core #3219: set it to reproduce an
-#'       earlier fit of a kink-flagged model. \code{fit$scoring_settings}
-#'       records the value as \code{"auto"}, \code{"true"} or \code{"false"}.}
+#'       or a \code{[scaling]} readout), on the analytic inner gradient, and not
+#'       in the ODE tolerance re-score; any other model solves exactly as with
+#'       \code{FALSE} (ferx-core #3219). The solves of IMP and IMPMAP, of a
+#'       mixture model, of AGQ's finite-difference salvage and of the start
+#'       search never read it (ferx-core #3395). Under every value, an ODE model
+#'       with such a kink, on the analytic inner gradient, also runs the stall
+#'       escape, which checks a stall at a large gradient against the gradients
+#'       around it and leaves a kink's valley floor along it. \code{TRUE} kicks
+#'       every solve that reads it, on any model and gradient route, and runs
+#'       the escape on every model on the analytic inner gradient, 2-20x slower
+#'       on fast ODE models without a kink (ferx-core #3159, #3210).
+#'       \code{FALSE} never kicks, the default before ferx-core #3219: set it to
+#'       reproduce an earlier fit of a kink-flagged model.
+#'       \code{fit$scoring_settings} records the value as \code{"auto"},
+#'       \code{"true"} or \code{"false"}.}
 #'     \item{\code{inner_optimizer}}{\code{"auto"} (default), \code{"bfgs"},
 #'       \code{"lbfgs"} or \code{"nelder_mead"}. Inner-loop algorithm.
 #'       \code{"auto"} uses dense BFGS, switching to limited-memory L-BFGS above
@@ -1735,7 +1739,9 @@
 #'     \code{"auto"}, one before \code{inner_restarts} was recorded as
 #'     the default, \code{1}, and one saved before \code{inner_screen} was
 #'     recorded reads it as \code{0}, the screen that fit did not run (and
-#'     one before \code{inner_twin_seed} was recorded as \code{FALSE}). A
+#'     one before \code{inner_twin_seed} was recorded as \code{FALSE}, and
+#'     one before \code{inner_kick} was recorded as \code{"false"}, the
+#'     kicks that fit did not run, not today's default \code{"auto"}). A
 #'     record that names a setting this ferx does not know (one written by a
 #'     newer ferx-core) is refused by name; set it to \code{NULL} to use the
 #'     fit as one that records none.}
