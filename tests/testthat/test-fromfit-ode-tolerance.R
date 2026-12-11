@@ -9,9 +9,15 @@ ode_e4 <- function() {
        data = normalizePath(test_path("fixtures", "ode_abstol_e4.csv")))
 }
 
-fit_e4 <- function(...) {
-  x <- ode_e4()
-  suppressWarnings(ferx_fit(x$model, x$data, ...))
+fit_e4 <- function(..., model = ode_e4()$model) {
+  suppressWarnings(ferx_fit(model, ode_e4()$data, ...))
+}
+
+# A copy of the fixture's model with `lines` appended.
+e4_model_with <- function(lines) {
+  path <- withr::local_tempfile(fileext = ".ferx", .local_envir = parent.frame())
+  writeLines(c(readLines(ode_e4()$model), lines), path)
+  path
 }
 
 # The largest relative difference of two prediction columns.
@@ -78,24 +84,94 @@ test_that("a ferx_fit(settings =) ode_reltol reaches the from-fit step (#853)", 
   expect_gt(max_rel(pred_file$PRED, fit$sdtab$PRED), 1e-6)
 })
 
-test_that("a fit that records no scoring settings predicts at the model file's (#853)", {
+test_that("a ferx_fit(settings =) ode_method reaches the from-fit step (#853)", {
+  skip_on_cran()
+  x <- ode_e4()
+  fit <- fit_e4(settings = list(ode_method = "rodas4"))
+  expect_identical(fit$scoring_settings$ode_method, "rodas4")
+  pred <- ferx_predict(x$model, x$data, fit = fit)
+  expect_lt(max_rel(pred$PRED, fit$sdtab$PRED), 1e-12)
+  # Straddle: the same record with the file's (default) stepper; measured 2.5e-5.
+  file_method <- fitrx_edit_fit(fit, function(w) {
+    w$scoring_settings$ode_method <- "auto"
+    w
+  })
+  pred_file <- ferx_predict(x$model, x$data, fit = file_method)
+  expect_gt(max_rel(pred_file$PRED, fit$sdtab$PRED), 1e-6)
+})
+
+test_that("ferx_simulate_adaptive(fit =) integrates at the fit's record (#853)", {
   skip_on_cran()
   x <- ode_e4()
   fit <- fit_e4()
+  # The fit's model plus a controller whose one decision, at 48, comes after
+  # the last observation (24): at the observations only the data's own dose
+  # has been given, so the trajectory is the fit's at its EBEs. The override
+  # file states no ODE setting; the fit's record is used all the same.
+  adaptive <- e4_model_with(c(
+    "", "[adaptive_dosing]",
+    "  observe = central / V",
+    "  at = [48]",
+    "  start_dose = 2e-3",
+    "  route = bolus(cmt=1)",
+    "  dose_bounds = [1e-4, 1e-2]",
+    "  when signal < 1 : increase 25%"
+  ))
+  trajectory_ipred <- function(f) {
+    tr <- ferx_simulate_adaptive(adaptive, x$data, n_sim = 1L, seed = 1L,
+                                 fit = f, etas = f$ebe_etas)$trajectories
+    tr$IPRED[match(paste(fit$sdtab$ID, fit$sdtab$TIME), paste(tr$ID, tr$TIME))]
+  }
+  expect_lt(max_rel(trajectory_ipred(fit), fit$sdtab$IPRED), 1e-12)
+  # Straddle; measured 0.48.
+  expect_gt(max_rel(trajectory_ipred(without_record(fit)), fit$sdtab$IPRED), 1e-4)
+})
+
+test_that("a fit that records no scoring settings predicts at the model file's (#853)", {
+  skip_on_cran()
+  # A model file that states its own reltol, so "the file's" and "the
+  # defaults" (reltol 1e-4) are two different predictions.
+  model <- e4_model_with("  ode_reltol = 1e-8")
+  data <- ode_e4()$data
+  fit <- fit_e4(model = model)
+  expect_identical(fit$scoring_settings$ode_reltol, 1e-8)
   old <- without_record(fit)
   expect_null(old$scoring_settings)
-  # The model file states no ODE tolerance, so its are the defaults: the same
-  # prediction as a record holding them, bit for bit.
-  defaults <- fitrx_edit_fit(fit, function(w) {
-    w$scoring_settings$ode_reltol <- 1e-4
-    w$scoring_settings$ode_abstol <- 1e-6
-    w
-  })
-  expect_identical(ferx_predict(x$model, x$data, fit = old)$PRED,
-                   ferx_predict(x$model, x$data, fit = defaults)$PRED)
+  # A record holding the file's settings (its reltol, the default abstol)
+  # predicts the same, bit for bit; one holding the defaults does not.
+  record_of <- function(reltol) {
+    fitrx_edit_fit(fit, function(w) {
+      w$scoring_settings$ode_reltol <- reltol
+      w$scoring_settings$ode_abstol <- 1e-6
+      w
+    })
+  }
+  pred_old <- ferx_predict(model, data, fit = old)$PRED
+  expect_identical(pred_old, ferx_predict(model, data, fit = record_of(1e-8))$PRED)
+  expect_false(identical(pred_old, ferx_predict(model, data, fit = record_of(1e-4))$PRED))
   # A saved and reloaded record-less bundle too.
   path <- withr::local_tempfile(fileext = ".fitrx")
   ferx_save_fit(old, path)
-  expect_identical(ferx_predict(x$model, x$data, fit = ferx_load_fit(path))$PRED,
-                   ferx_predict(x$model, x$data, fit = old)$PRED)
+  expect_identical(ferx_predict(model, data, fit = ferx_load_fit(path))$PRED, pred_old)
+})
+
+test_that("the glue refuses a fit_reading list without its scoring_settings key (#853)", {
+  skip_on_cran()
+  x <- ode_e4()
+  fit <- fit_e4()
+  reading <- ferx:::.ferx_fit_reading(fit, "all", "ferx_predict", "",
+                                      model_path = x$model, data_path = x$data)
+  expect_true("scoring_settings" %in% names(reading))
+  pieces <- ferx:::validate_fit_for_params(fit)
+  call <- function(reading) {
+    ferx:::ferx_rust_predict_from_fit(
+      x$model, x$data, pieces$theta, pieces$omega_flat, pieces$omega_dim,
+      pieces$sigma, pieces$omega_iov_flat, pieces$omega_iov_dim,
+      pieces$residual_rho, pieces$residual_rho_pairs, pieces$mixture_overrides,
+      pieces$packed_estimate, pieces$fit_bindings, reading, pieces$iov_occasion
+    )
+  }
+  expect_s3_class(call(reading), "data.frame")
+  reading$scoring_settings <- NULL
+  expect_error(call(reading), "fit_reading\\$scoring_settings` is missing")
 })

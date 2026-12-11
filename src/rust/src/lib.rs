@@ -3607,7 +3607,9 @@ fn fit_reading_from_r(r: &List) -> std::result::Result<FitReading, String> {
         scoring: scoring_settings_from_r(
             "from-fit step",
             "fit$scoring_settings",
-            fields.get("scoring_settings").unwrap_or(&Robj::from(())),
+            fields
+                .get("scoring_settings")
+                .ok_or("internal: `fit_reading$scoring_settings` is missing")?,
         )?,
     })
 }
