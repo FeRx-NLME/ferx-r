@@ -9,6 +9,8 @@ ferx_rust_covariance(
   model_path,
   data_path,
   scoring_settings,
+  option_keys,
+  option_values,
   covariance_method,
   step_settings_keys,
   step_settings_values,

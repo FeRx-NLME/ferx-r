@@ -6206,28 +6206,49 @@ const COVARIANCE_STEP_KEYS: [&str; 4] = [
     "cov_inner_tol",
 ];
 
-/// Apply the fit's covariance-step settings to the replay's options, through
-/// the parser `ferx_fit()` uses, so a value is read exactly as the fit read it.
-fn apply_covariance_step_settings(
+/// The scoring arguments `ferx_covariance()` passes as engine options on a fit
+/// that records no scoring settings (ferx-core #3579); on a fit with a record
+/// R edits them into it.
+const COVARIANCE_ARGUMENT_KEYS: [&str; 1] = ["mu_referencing"];
+
+/// The SIR arguments `ferx_sir()` passes as engine options on a fit that
+/// records neither a SIR nor a scoring record (ferx-core #3579).
+const SIR_ARGUMENT_KEYS: [&str; 6] = [
+    "sir_samples",
+    "sir_resamples",
+    "sir_seed",
+    "sir_df",
+    "sir_scale",
+    "sir_keep_samples",
+];
+
+/// Apply `[fit_options]` key / value strings to a post-hoc step's options,
+/// through the parser `ferx_fit()` uses, so a value is read exactly as the fit
+/// read it. `allowed` is the keys the caller may pass; `whose` names where the
+/// values came from in a refusal ("the fit's", "the argument").
+fn apply_option_strings(
     opts: &mut FitOptions,
+    entry_point: &str,
+    whose: &str,
+    allowed: &[&str],
     keys: &[String],
     values: &[String],
 ) -> std::result::Result<(), String> {
     if keys.len() != values.len() {
         return Err(format!(
-            "internal: {} covariance step setting keys but {} values",
+            "internal: {} {entry_point} option keys but {} values",
             keys.len(),
             values.len()
         ));
     }
     for (k, v) in keys.iter().zip(values) {
-        if !COVARIANCE_STEP_KEYS.contains(&k.as_str()) {
-            return Err(format!("internal: `{k}` is not a covariance step setting"));
+        if !allowed.contains(&k.as_str()) {
+            return Err(format!("internal: `{k}` is not an option {entry_point} takes here"));
         }
         match ferx_core::parser::model_parser::apply_fit_option(opts, k, v) {
             Ok(true) => {}
             Ok(false) => return Err(format!("internal: the engine does not know `{k}`")),
-            Err(e) => return Err(format!("ferx_covariance: the fit's `{k}`: {e}")),
+            Err(e) => return Err(format!("{entry_point}: {whose} `{k}`: {e}")),
         }
     }
     Ok(())
@@ -12537,7 +12558,10 @@ fn is_na_scalar(v: &Robj) -> bool {
 /// How to recover from a settings record this ferx cannot read, for a record
 /// on a fit in memory (`fit$scoring_settings`, `fit$sir_settings$scoring`):
 /// drop the record, and the step runs as on a fit that records none (ferx-r
-/// #535). Empty for a record read from a bundle, which `ferx_load_fit()` drops
+/// #535): under the model file's settings, with the caller's explicit
+/// arguments passed as engine options rather than written into a synthesised
+/// default record, whose `ode_abstol` would override the file's (ferx-core
+/// #3579). Empty for a record read from a bundle, which `ferx_load_fit()` drops
 /// itself when it names a key this ferx does not know.
 /// `fix` is the edit that repairs the record in place.
 fn record_recovery_hint(field: &str, fix: &str) -> String {
@@ -12902,6 +12926,11 @@ fn ferx_rust_sir_samples(bundle: Raw, reported: bool) -> List {
 /// @param sir_settings The SIR record to run under, with the caller's arguments edited
 ///   in; NULL keeps the fit's. Every setting comes from it: default options defer to
 ///   the record (ferx-r #472).
+/// @param option_keys,option_values The caller's SIR arguments as `[fit_options]`
+///   key / value strings (`sir_samples`, `sir_resamples`, `sir_seed`, `sir_df`,
+///   `sir_scale`, `sir_keep_samples`), on a fit that records neither a SIR nor a
+///   scoring record: with no record to edit them into they go to the engine as
+///   options (ferx-core #3579). Empty on a fit with a record.
 /// @param threads Worker threads the step runs on: `0` the engine default, `n > 0`
 ///   pinned. `ferx_sir()` passes the fit's `n_threads_used` unless told otherwise
 ///   (ferx-r #527).
@@ -12914,6 +12943,8 @@ fn ferx_rust_sir(
     model_path: &str,
     data_path: &str,
     sir_settings: Robj,
+    option_keys: Vec<String>,
+    option_values: Vec<String>,
     threads: i32,
     verbose: bool,
 ) -> Raw {
@@ -12937,6 +12968,14 @@ fn ferx_rust_sir(
         let mut opts = FitOptions::default();
         opts.interaction = fit.interaction;
         opts.verbose = verbose;
+        apply_option_strings(
+            &mut opts,
+            "ferx_sir",
+            "the argument",
+            &SIR_ARGUMENT_KEYS,
+            &option_keys,
+            &option_values,
+        )?;
         let (step_threads, n_threads_used) = posthoc_step_threads(threads);
         opts.threads = step_threads;
 
@@ -12961,6 +13000,10 @@ fn ferx_rust_sir(
 /// @param scoring_settings The scoring record to run under, with the caller's arguments
 ///   edited in; NULL keeps the fit's. The new fit records the fit's own either way: it
 ///   describes how the estimates were scored, which this step did not change.
+/// @param option_keys,option_values The caller's scoring arguments as `[fit_options]`
+///   key / value strings (only `mu_referencing`), on a fit that records no scoring
+///   settings: with no record to edit them into they go to the engine as options,
+///   which no record overrides (ferx-core #3579). Empty on a fit with a record.
 /// @param covariance_method Covariance estimator: "r"/"hessian", "s"/"cross_product", or
 ///   "rsr"/"sandwich"; "" replays the fit's own (the model file's `[fit_options]`, then
 ///   the call's `step_settings`), with its explicit-or-defaulted flag (ferx-r #659).
@@ -12985,6 +13028,8 @@ fn ferx_rust_covariance(
     model_path: &str,
     data_path: &str,
     scoring_settings: Robj,
+    option_keys: Vec<String>,
+    option_values: Vec<String>,
     covariance_method: &str,
     step_settings_keys: Vec<String>,
     step_settings_values: Vec<String>,
@@ -13034,7 +13079,24 @@ fn ferx_rust_covariance(
         opts.analytic_cov_hessian = file.analytic_cov_hessian;
         opts.cov_inner_tol = file.cov_inner_tol;
         let mut method_source = if file.covariance_method_set { "model_file" } else { "default" };
-        apply_covariance_step_settings(&mut opts, &step_settings_keys, &step_settings_values)?;
+        apply_option_strings(
+            &mut opts,
+            "ferx_covariance",
+            "the fit's",
+            &COVARIANCE_STEP_KEYS,
+            &step_settings_keys,
+            &step_settings_values,
+        )?;
+        // An explicit argument on a fit that records no scoring settings, which no
+        // record can override (ferx-core #3579).
+        apply_option_strings(
+            &mut opts,
+            "ferx_covariance",
+            "the argument",
+            &COVARIANCE_ARGUMENT_KEYS,
+            &option_keys,
+            &option_values,
+        )?;
         if step_settings_keys.iter().any(|k| k == "covariance_method") {
             method_source = "call_settings";
         }

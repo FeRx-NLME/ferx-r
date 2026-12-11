@@ -34,12 +34,15 @@
 #'
 #' A fit with no SIR record (SIR never ran on it, or it was saved before the
 #' record existed) runs with the engine's defaults for every argument left at
-#' `NULL`: 1000 samples, 250 resamples, seed 12345, `sir_df = 5`,
-#' `sir_scale = "packed"`, and default inner-loop and ODE settings
-#' (tolerances written in the model file's `[fit_options]` are kept). On such
-#' a fit, settings passed to `ferx_fit()` through `settings =` (an
-#' `inner_maxiter`, an `ode_reltol`) are not used: the engine reads them only
-#' from a SIR record (ferx-core #1806).
+#' `NULL`: 1000 samples, 250 resamples, seed 12345 (or the fit's own
+#' `sir_seed`, when it records one), `sir_df = 5`, `sir_scale = "packed"`.
+#' Its draws are scored under the fit's own scoring record,
+#' `fit$scoring_settings`: the inner-loop and ODE settings the fit ran, those
+#' passed to `ferx_fit()` through `settings =` (an `inner_maxiter`, an
+#' `ode_reltol`) included (ferx-core #1806). A fit that records neither is
+#' scored with the engine's default scoring settings and the model file's ODE
+#' tolerances; an argument you pass changes that one setting and leaves the
+#' file's tolerances standing (ferx-core #3579).
 #'
 #' ## Data selection
 #'
@@ -265,9 +268,11 @@ ferx_sir <- function(fit,
     )
   }
 
-  # The explicit arguments, edited into the fit's SIR record (or the engine's
-  # default record when the fit has none); every argument left NULL keeps the
-  # recorded value, so `ferx_sir(fit)` repeats the fit's SIR (#472).
+  # The explicit arguments, edited into the fit's SIR record (or a default
+  # SIR record scored under the fit's stage record), or passed as engine
+  # options on a fit that records neither (ferx-core #3579); every argument
+  # left NULL keeps the recorded value, so `ferx_sir(fit)` repeats the fit's
+  # SIR (#472).
   explicit <- list(
     samples = if (!is.null(sir_samples)) as.integer(sir_samples),
     resamples = if (!is.null(sir_resamples)) as.integer(sir_resamples),
@@ -278,7 +283,8 @@ ferx_sir <- function(fit,
   )
   explicit <- explicit[!vapply(explicit, is.null, logical(1L))]
   record_args <- .ferx_fit_record_args(fit, sir = explicit)
-  resolved <- record_args$sir_settings %||% .ferx_default_settings("sir_settings")
+  resolved <- record_args$sir_settings %||%
+    utils::modifyList(.ferx_default_settings("sir_settings"), explicit)
   if (resolved$resamples > resolved$samples) {
     # Name where each value came from: an argument the caller did not pass is
     # the fit's recorded value, or the engine default on a fit with none.
@@ -313,6 +319,8 @@ ferx_sir <- function(fit,
     model_path = model_path,
     data_path = data_path,
     sir_settings = record_args$sir_settings,
+    option_keys = record_args$engine_options$keys,
+    option_values = record_args$engine_options$values,
     threads = threads_arg,
     verbose = isTRUE(verbose)
   ), model_path, data_path)

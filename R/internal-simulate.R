@@ -256,7 +256,10 @@ validate_fit_for_params <- function(fit) {
 # Under either selection the list carries `fit$scoring_settings`, whose ODE
 # settings the step integrates at (#853): the `ode_abstol` ferx-core scaled
 # to the fit's data and any `ferx_fit(settings =)` tolerance, which the model
-# file does not state. NULL, a fit that records none, keeps the file's.
+# file does not state. NULL, a fit that records none, keeps the file's, as
+# ferx_covariance() and ferx_sir() keep it on such a fit, an explicit
+# argument included: that goes to the engine as an option, not into a
+# synthesised default record (`.ferx_fit_record_args()`, ferx-core #3579).
 #
 # `model_path` / `data_path` are the files the step reads; `model` / `data`
 # the caller's overrides, NULL when the step reads the fit's own. An override
@@ -323,20 +326,29 @@ validate_fit_for_params <- function(fit) {
 # arguments those steps score what the fit scored.
 #
 # `scoring` / `sir` are the caller's explicit arguments, named as the record
-# names them. They are written into the record, never passed as engine
-# options: the engine takes a recorded value wherever an option equals its
-# default, so an explicit default passed as an option would lose to the
-# record. A fit with no record gets the record the engine would otherwise
-# have used to write them into: for the scoring settings the SIR record's
-# scoring half, which `run_covariance` falls back to (a bundle written between
-# ferx-core #1758 and #426 carries only that), and for the SIR settings the
-# default SIR record scored under the fit's stage record; else the engine's
-# default record, whose covariate-NN strengths are unrecorded (NA). With no explicit argument a fit keeps what it has, and a fit with
-# no record runs as it always did.
+# names them. On a fit with a record they are written into it, never passed
+# as engine options: the engine takes a recorded value wherever an option
+# equals its default, so an explicit default passed as an option would lose
+# to the record. A fit with no scoring record gets the SIR record's scoring
+# half, which `run_covariance` falls back to (a bundle written between
+# ferx-core #1758 and #426 carries only that), and a fit with no SIR record
+# the default SIR record scored under the fit's stage record. A fit with
+# neither record has nothing to edit: its arguments go to the engine as
+# options (`engine_options`, `[fit_options]` keys), which no record can
+# override (ferx-core #3579). A record written for it instead would be the
+# engine's default record, and the default `ode_abstol` a record carries
+# overrides the model file's. With no explicit argument a fit keeps what it
+# has, and a fit with no record runs as it always did.
 .ferx_fit_record_args <- function(fit, scoring = list(), sir = list()) {
-  edit <- function(record, fallback, kind, values) {
+  engine_options <- list()
+  edit <- function(record, fallback, values, option_prefix) {
     if (length(values) == 0L) return(record)
-    record <- record %||% fallback %||% .ferx_default_settings(kind)
+    record <- record %||% fallback
+    if (is.null(record)) {
+      names(values) <- paste0(option_prefix, names(values))
+      engine_options <<- c(engine_options, values)
+      return(NULL)
+    }
     record[names(values)] <- values
     record
   }
@@ -351,10 +363,13 @@ validate_fit_for_params <- function(fit) {
     sir_fallback <- .ferx_default_settings("sir_settings")
     sir_fallback$scoring <- fit$scoring_settings
   }
+  scoring_settings <- edit(fit$scoring_settings, fit$sir_settings$scoring,
+                           scoring, "")
+  sir_settings <- edit(fit$sir_settings, sir_fallback, sir, "sir_")
   list(
-    scoring_settings = edit(fit$scoring_settings, fit$sir_settings$scoring,
-                            "scoring_settings", scoring),
-    sir_settings = edit(fit$sir_settings, sir_fallback, "sir_settings", sir),
+    scoring_settings = scoring_settings,
+    sir_settings = sir_settings,
+    engine_options = .ferx_settings_to_strings(engine_options),
     packed_estimate = as.numeric(fit$packed_estimate %||% numeric()),
     # A [mixture] fit's fitted per-class Omega/Sigma overrides (numeric(0)
     # when none), which the engine reads ahead of `packed_estimate`: an SAEM

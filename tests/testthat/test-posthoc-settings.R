@@ -287,8 +287,9 @@ test_that("S10: the .fitrx spelling of both records is ferx-core's", {
   expect_null(w$ode_stiff_abort_after)
 
   # The covariate-NN penalty strengths (ferx-core #1352) are optional, and the
-  # default record leaves them unrecorded: R edits it into a fit with no record,
-  # and a recorded 0 would win over the model file's strength.
+  # default record leaves them unrecorded: R builds the SIR record of a fit with
+  # no SIR record from it, and a recorded 0 would win over the model file's
+  # strength.
   sc <- ferx:::.ferx_default_settings("scoring_settings")
   expect_identical(sc$nn_l2_lambda, NA_real_)
   expect_identical(sc$nn_smooth_lambda, NA_real_)
@@ -381,6 +382,17 @@ test_that("S6: an explicit argument overrides the fit's record, even at its defa
                          ferx_covariance(sir_only)$cov_matrix))
 })
 
+test_that("S6b: on a fit with no record, an explicit argument reaches the step as an engine option (ferx-core #3579)", {
+  # With neither record there is nothing to edit, so the argument goes to the
+  # engine as an option: here a non-default one, on a fixture it moves, so a
+  # glue that dropped or misapplied it would fail (#858 review 1).
+  fit <- ps_cov_fit(ps_cov_rows[[3L]])  # warfarin_iov, recorded mu_referencing = FALSE
+  bare <- ps_without(fit, "scoring_settings", "sir_settings")
+  off <- ferx_covariance(bare, mu_referencing = FALSE)$cov_matrix
+  expect_identical(off, fit$cov_matrix)
+  expect_false(identical(off, ferx_covariance(bare)$cov_matrix))
+})
+
 test_that("S13: a resamples > samples refusal names where each value came from", {
   fit <- ps_sir_fit(ps_sir_rows[[1L]])  # recorded 300 / 100
   expect_error(ferx_sir(fit, sir_samples = 50L),
@@ -400,8 +412,8 @@ test_that("S7: a fit with no record is scored as it always was, and says nothing
   }
   f0 <- bare(ps_cov_fit(ps_cov_rows[[3L]]))
   expect_no_warning(cov <- ferx_covariance(f0))
-  # An explicit argument on a record-less fit edits the engine's default record:
-  # at the default value it is the same run.
+  # An explicit argument on a record-less fit is an engine option (ferx-core
+  # #3579): at the default value it is the same run.
   expect_identical(cov$cov_matrix,
                    ferx_covariance(f0, mu_referencing = TRUE)$cov_matrix)
 
@@ -673,6 +685,9 @@ test_that("S17: ferx_sir(fit, args) on a fit with no SIR record scores under its
   expect_null(fit$sir_settings)
   ran <- ferx_sir(fit, 300L, 100L, sir_seed = 1L)
   expect_identical(ran$sir_settings$scoring$inner_maxiter, 5L)
+  # With no argument the engine falls back to the stage record itself, as
+  # ?ferx_sir says (ferx-core #1806, #859).
+  expect_identical(ferx_sir(fit)$sir_settings$scoring$inner_maxiter, 5L)
   # The record it wrote repeats the same draws.
   expect_identical(ps_sir_fields(ran), ps_sir_fields(ferx_sir(ran)))
   # Premise: under the engine default the draws score differently.
@@ -704,10 +719,13 @@ test_that("S18: a regularized [covariate_nn] fit records its NN penalty strength
   bare <- fit
   bare <- unsealed_fit(bare)
   bare$scoring_settings <- NULL
+  # With no record R writes none (ferx-core #3579): the arguments go to the
+  # engine as options, so the model file's strength stands.
   args <- ferx:::.ferx_fit_record_args(bare, scoring = list(mu_referencing = TRUE),
                                        sir = list(samples = 300L))
-  expect_identical(args$scoring_settings$nn_l2_lambda, NA_real_)
-  expect_identical(args$sir_settings$scoring$nn_l2_lambda, NA_real_)
+  expect_null(args$scoring_settings)
+  expect_null(args$sir_settings)
+  expect_identical(args$engine_options$keys, c("mu_referencing", "sir_samples"))
   # And the strength survives the bundle.
   expect_identical(ps_round_trip(fit)$scoring_settings, fit$scoring_settings)
 })
