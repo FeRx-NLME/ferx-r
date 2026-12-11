@@ -369,9 +369,9 @@ prediction has a kink (an \code{if}, \code{min}, \code{max},
 reading a random effect or a state, in \code{[individual_parameters]}
 or a \code{[scaling]} readout), on the analytic inner gradient, and not
 in the ODE tolerance re-score; any other model solves exactly as with
-\code{FALSE} (ferx-core #3219). The solves of IMP and IMPMAP, of a
-mixture model, of AGQ's finite-difference salvage and of the start
-search never read it (ferx-core #3395). Under every value, an ODE model
+\code{FALSE} (ferx-core #3219). The solves of IMP and IMPMAP, of
+AGQ's finite-difference salvage and of the start search never read
+it (ferx-core #3395). Under every value, an ODE model
 with such a kink, on the analytic inner gradient, also runs the stall
 escape, which checks a stall at a large gradient against the gradients
 around it and leaves a kink's valley floor along it. \code{TRUE} kicks
