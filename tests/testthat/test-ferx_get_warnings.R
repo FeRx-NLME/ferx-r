@@ -517,7 +517,7 @@ test_that(".ferx_warning_guidance returns negative-autocorrelation guidance", {
     "condition_number", "convergence", "covariance_failed",
     "covariance_regularized", "covariance_step", "data_quality",
     "degenerate_clearance_or_volume",
-    "dw_autocorrelation", "ebe_start_dependent", "eps_shrinkage",
+    "dw_autocorrelation", "ebe_not_stationary", "ebe_start_dependent", "eps_shrinkage",
     "eta_normality", "eta_shrinkage",
     "experimental", "flat_parameter", "flip_flop", "gradient_fallback",
     "high_correlation", "importance_sampling", "inflated_rse",

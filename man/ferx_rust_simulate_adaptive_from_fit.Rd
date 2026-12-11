@@ -18,6 +18,7 @@ ferx_rust_simulate_adaptive_from_fit(
   mixture_overrides,
   packed_estimate,
   fit_bindings,
+  scoring_settings,
   n_sim,
   seed,
   verify,
