@@ -70,14 +70,16 @@ Computes population-level predictions (eta = 0) for all subjects.
 }
 \details{
 Only continuous (Gaussian) endpoints are predicted. A \code{[binary_model]}
-or \code{[count_model]} endpoint has no rows here, and ferx gives no
-predicted category probabilities in R yet (ferx-r #274). Simulate instead:
-\code{\link{ferx_simulate}(..., fit = fit)} draws the outcome into
-\code{DV_SIM} on the endpoint's \code{CMT}, and the mean of \code{DV_SIM}
-over replicates estimates P(DV = 1) (or the mean count). The fit's own
-records carry theirs in \code{fit$sdtab}: \code{PRED} at eta = 0,
-\code{IPRED} at the EBEs. See the "Binary and count endpoints" section of
-the simulation article.
+or \code{[count_model]} endpoint has no rows here, and R cannot yet ask for
+its probabilities (or mean count) at eta = 0 or at the EBEs for new records
+(ferx-r #274). The fit's own records carry them in \code{fit$sdtab}:
+\code{PRED} at eta = 0, \code{IPRED} at the EBEs. For anything else,
+simulate: \code{\link{ferx_simulate}(..., fit = fit)} returns each
+record's draw in \code{DV_SIM} and the probability P(DV = 1) (or the mean
+count) it was drawn around in \code{IPRED}. Their mean over replicates is
+averaged over the random effects, so once the model has an eta it is
+neither \code{PRED} nor \code{IPRED}. See the "Binary and count
+endpoints" section of the simulation article.
 }
 \section{Errors raised by the engine}{
 

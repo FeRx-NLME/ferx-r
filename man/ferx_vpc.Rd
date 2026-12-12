@@ -119,9 +119,10 @@ co-timed dose reads the time since the previous dose (ferx-core #3422).
 endpoint has its own VPC, \code{\link{ferx_vpc_tte}()}; a joint PK-TTE fit's
 simulation needs \code{horizon =}, even though only the continuous endpoint
 is shown here. A \code{[binary_model]} or \code{[count_model]} endpoint has
-no VPC yet, and a fit with no continuous endpoint is refused:
-summarise the \code{DV_SIM} of \code{\link{ferx_simulate}(..., fit = fit)}
-on the endpoint's \code{CMT} instead (see \code{\link{ferx_predict}}).
+no VPC in ferx, and a fit with no continuous endpoint is refused.
+\code{vpc::vpc_cat()} draws one from the endpoint's rows of
+\code{\link{ferx_simulate}(..., fit = fit)} (\code{dv = "DV_SIM"},
+\code{sim = "SIM"}) and of \code{fit$sdtab}; see the simulation article.
 }
 \examples{
 \donttest{
