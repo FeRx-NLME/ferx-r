@@ -55,8 +55,8 @@ environment:
 CARGO_FEATURES="--no-default-features --features ci" R CMD INSTALL .
 ```
 
-Keep `ci`: it carries the covariance step. Time-to-event, binary, count and
-Markov-model support is not optional and ships in every build. A build without `nn` rejects a model
+Time-to-event, binary, count and Markov-model support is not optional and
+ships in every build. A build without `nn` rejects a model
 declaring `[covariate_nn]` with `E_NN_FEATURE_DISABLED`; everything else is
 unchanged.
 
