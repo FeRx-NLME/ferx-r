@@ -255,13 +255,18 @@ test_that("ferx_simulate returns 0/1 DV_SIM (not NA) for a [binary_model] endpoi
 })
 
 test_that("binary and count rows carry the probability / the mean in IPRED, as ?ferx_simulate says (#865)", {
-  # Pins the documented values: binary IPRED = plogis(logit) at the model's
+  # Pins the documented values: binary IPRED = plogis(logit) at the fit's
   # thetas (no eta), count IPRED = exp(log_lambda) with one eta per subject.
   ex <- ferx_example("binary_logistic")
   d <- utils::read.csv(ex$data)
-  sim <- ferx_simulate(ex$model, ex$data, n_sim = 1L, seed = 1L)
-  # The model file's initial thetas are all 0, so the probability is 0.5.
-  expect_equal(sim$IPRED, rep(0.5, nrow(d)), tolerance = 1e-12)
+  fit <- ferx_fit(ex$model, ex$data, verbose = FALSE, covariance = FALSE)
+  sim <- ferx_simulate(ex$model, ex$data, n_sim = 1L, seed = 1L, fit = fit)
+  # At the estimates, P(DV = 1) per record; 1 - p would differ by up to 0.84
+  # (#868 review, finding 6).
+  th <- fit$theta
+  p <- stats::plogis(th[["TH0"]] + th[["THX"]] * d$X + th[["THT"]] * d$TIME)
+  expect_equal(sim$IPRED, p, tolerance = 1e-12)
+  expect_gt(max(abs(p - 0.5)), 0.3)
   expect_true(all(is.na(sim$OBSERVED)))
 
   ex <- ferx_example("count_poisson")

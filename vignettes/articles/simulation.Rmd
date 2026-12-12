@@ -168,8 +168,9 @@ the fit's data. Time-to-event endpoints have their own VPC,
 A count endpoint (`[count_model]`) is drawn the same way, as percentiles of
 the count. A binary endpoint (`[binary_model]`) goes to `vpc::vpc_cat()`
 instead: the observed proportion of each outcome per bin against the
-simulated ones. `vpc::vpc_cat()` has no prediction correction, strata or
-limits, so `pred_corr`, `stratify`, `lloq` and `uloq` are refused for it.
+simulated ones. `vpc::vpc_cat()` has no prediction correction or strata,
+and a quantification limit does not apply to a 0/1 outcome, so `pred_corr`,
+`stratify`, `lloq` and `uloq` are refused for it.
 
 ```{r ferx-vpc-binary, eval = requireNamespace("vpc", quietly = TRUE), fig.width = 7, fig.height = 4.5}
 bin <- ferx_example("binary_logistic")

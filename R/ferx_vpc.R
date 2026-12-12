@@ -58,11 +58,16 @@
 #' go to \code{vpc::vpc()}: percentiles of the observed and the simulated
 #' values per bin. A binary endpoint (\code{[binary_model]}) goes to
 #' \code{vpc::vpc_cat()}: the proportion of each outcome per bin, observed
-#' against simulated. \code{vpc::vpc_cat()} has no prediction correction,
-#' strata or limits, so for a binary endpoint \code{pred_corr = TRUE},
-#' \code{stratify}, \code{lloq} and \code{uloq} are refused, as is any
-#' argument in \code{...} that \code{vpc::vpc_cat()} does not take. A Markov
-#' endpoint (\code{[markov_model]}) has no VPC: ferx cannot simulate it yet.
+#' against simulated. \code{vpc::vpc_cat()} has no prediction correction or
+#' strata, and a quantification limit does not apply to a 0/1 outcome, so for
+#' a binary endpoint \code{pred_corr = TRUE}, \code{stratify}, \code{lloq}
+#' and \code{uloq} are refused, as is any argument in \code{...} that
+#' \code{vpc::vpc_cat()} does not take. With \code{pred_corr = TRUE} a count
+#' endpoint's values are prediction-corrected, so they are no longer whole
+#' numbers. Under \code{stratify = "CMT"} a limit applies to every stratum, so
+#' one with a count stratum and another is refused: draw each with
+#' \code{cmt =}. A Markov endpoint (\code{[markov_model]}) has no VPC: ferx
+#' cannot simulate it yet.
 #'
 #' \strong{Several endpoints.} A fit with more than one endpoint
 #' \code{ferx_vpc()} can draw (\code{CMT} values in \code{fit$sdtab}) needs
@@ -92,6 +97,9 @@
 #' @param idv The x axis: the name of a numeric column of \code{fit$sdtab},
 #'   such as \code{"TIME"} (the default), \code{"TAD"} or \code{"TAFD"}. Not
 #'   \code{"ID"}, \code{"DV"} or \code{"PRED"}, nor a \code{stratify} column.
+#'   \code{TAD} and \code{TAFD} are \code{NaN} on every binary and count row
+#'   of \code{fit$sdtab} (ferx-core #3586), so for those endpoints use
+#'   \code{"TIME"}.
 #' @param ... Further arguments to \code{vpc::vpc()}, for example \code{bins},
 #'   \code{n_bins}, \code{pi}, \code{ci}, \code{log_y},
 #'   \code{pred_corr_lower_bnd}, \code{xlab} or \code{vpcdb = TRUE}; for a
@@ -218,15 +226,15 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   if (length(dots) == 0L) return(invisible())
   nms <- names(dots)
   if (is.null(nms) || any(!nzchar(nms))) {
-    .ferx_vpc_stop("Arguments passed on to vpc::vpc() through `...` must be named.")
+    .ferx_vpc_stop("Arguments passed on to vpc through `...` must be named.")
   }
   owned <- intersect(nms, names(.FERX_VPC_OWNED))
   if (length(owned) > 0L) {
     a <- owned[[1L]]
     .ferx_vpc_stop(paste0(
       "`", a, "` is built by ferx_vpc() from the fit and cannot be passed to ",
-      "vpc::vpc() through `...`; use ", .FERX_VPC_OWNED[[a]], " instead. ",
-      "To supply your own, call vpc::vpc() directly."
+      "vpc through `...`; use ", .FERX_VPC_OWNED[[a]], " instead. ",
+      "To supply your own, call vpc::vpc() or vpc::vpc_cat() directly."
     ))
   }
   invisible()
@@ -373,6 +381,9 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   x <- .ferx_vpc_idv_values(obs, idv)
   cens <- .ferx_vpc_censor(obs, lloq, uloq)
   obs <- cens$obs
+  if ("CMT" %in% names(obs)) {
+    .ferx_vpc_check_count_limit(obs$CMT, kinds, cens$lloq, cens$uloq)
+  }
   if (pred_corr && (!is.null(cens$lloq) || !is.null(cens$uloq)) &&
       .ferx_vpc_version() < .FERX_VPC_PC_LIMIT) {
     .ferx_vpc_refuse_pc_limit(cens$lloq, cens$uloq, lloq, uloq)
@@ -455,13 +466,21 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   tte <- names(k)[k %in% c("tte", "rtte")]
   markov <- names(k)[k %in% c("ctmm", "dtmm")]
   c(
-    if (length(tte) > 0L) paste0(
-      "CMT ", .ferx_vpc_list(as.numeric(tte)), " is a time-to-event endpoint: ",
+    if (length(tte) == 1L) paste0(
+      "CMT ", tte, " is a time-to-event endpoint: ",
       "use ferx_vpc_tte() or ferx_vpc_cif() for its VPC."
     ),
-    if (length(markov) > 0L) paste0(
-      "CMT ", .ferx_vpc_list(as.numeric(markov)), " is a Markov endpoint, ",
+    if (length(tte) > 1L) paste0(
+      "CMT ", .ferx_vpc_list(as.numeric(tte)), " are time-to-event endpoints: ",
+      "use ferx_vpc_tte() or ferx_vpc_cif() for their VPCs."
+    ),
+    if (length(markov) == 1L) paste0(
+      "CMT ", markov, " is a Markov endpoint, ",
       "which ferx cannot simulate yet, so it has no VPC."
+    ),
+    if (length(markov) > 1L) paste0(
+      "CMT ", .ferx_vpc_list(as.numeric(markov)), " are Markov endpoints, ",
+      "which ferx cannot simulate yet, so they have no VPC."
     )
   )
 }
@@ -504,20 +523,46 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   cmt
 }
 
-# A binary endpoint is drawn by vpc::vpc_cat(), which takes none of
-# vpc::vpc()'s prediction correction, strata or limits; refused before the
-# simulation, by name, as is a `...` argument vpc::vpc_cat() does not take.
+# vpc::vpc() applies one limit to every stratum, so under `stratify = "CMT"`
+# a limit set for (or taken from) a continuous endpoint would silently
+# censor a count endpoint's values past it (#868 review, finding 3). Refused
+# whenever the drawn rows mix a count endpoint with another one.
+.ferx_vpc_check_count_limit <- function(cmts, kinds, lloq, uloq) {
+  lim <- c(lloq = lloq, uloq = uloq)
+  shown <- as.character(unique(cmts))
+  counts <- intersect(names(kinds)[kinds == "count"], shown)
+  if (length(lim) == 0L || length(counts) == 0L || length(shown) < 2L) {
+    return(invisible())
+  }
+  .ferx_vpc_stop(paste0(
+    "`", names(lim)[[1L]], " = ", format(lim[[1L]]), "` would apply to every ",
+    "stratum of `stratify = \"CMT\"`, and vpc::vpc() would count the values ",
+    "of the count endpoint (CMT ", .ferx_vpc_list(as.numeric(counts)),
+    ") past it as censored. Pass `cmt =` to draw each endpoint on its own."
+  ))
+}
+
+# A binary endpoint is drawn by vpc::vpc_cat(), which has no prediction
+# correction or strata, and a quantification limit has no meaning on a 0/1
+# outcome (vpc::vpc_cat() takes one, but it would only drop outcomes); each is
+# refused before the simulation, by name, as is a `...` argument
+# vpc::vpc_cat() does not take (#868 review, finding 2).
 .ferx_vpc_check_binary <- function(cmt, pred_corr, stratify, lloq, uloq, dots) {
   given <- c(pred_corr = isTRUE(pred_corr), stratify = !is.null(stratify),
              lloq = !is.null(lloq), uloq = !is.null(uloq))
   bad <- c(names(given)[given],
            setdiff(names(dots), names(formals(vpc::vpc_cat))))
   if (length(bad) == 0L) return(invisible())
+  a <- bad[[1L]]
+  why <- if (a %in% c("lloq", "uloq")) {
+    "a quantification limit does not apply to a 0/1 outcome."
+  } else {
+    paste0("ferx_vpc() draws it with vpc::vpc_cat(), which has no `", a,
+           "` argument.")
+  }
   .ferx_vpc_stop(paste0(
-    "`", bad[[1L]], "` cannot be used here: CMT ", format(cmt),
-    " is a binary endpoint, ",
-    "which ferx_vpc() draws with vpc::vpc_cat(), and vpc::vpc_cat() has no `",
-    bad[[1L]], "` argument."
+    "`", a, "` cannot be used here: CMT ", format(cmt),
+    " is a binary endpoint, and ", why
   ))
 }
 
@@ -530,8 +575,8 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
         .ferx_vpc_stop(paste0(
           "This model's simulation needs an administrative horizon (it has a ",
           "drug-driven time-to-event endpoint): pass `horizon =`, the end of ",
-          "follow-up, to ferx_vpc(). The VPC still shows the continuous ",
-          "endpoint only."
+          "follow-up, to ferx_vpc(). The VPC still shows the endpoint `cmt` ",
+          "picks, not the time-to-event one."
         ), code = "E_SIMULATE_HORIZON")
       }
       stop(e)

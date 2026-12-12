@@ -47,7 +47,10 @@ joint PK-TTE model (see \code{\link{ferx_simulate}()}).}
 
 \item{idv}{The x axis: the name of a numeric column of \code{fit$sdtab},
 such as \code{"TIME"} (the default), \code{"TAD"} or \code{"TAFD"}. Not
-\code{"ID"}, \code{"DV"} or \code{"PRED"}, nor a \code{stratify} column.}
+\code{"ID"}, \code{"DV"} or \code{"PRED"}, nor a \code{stratify} column.
+\code{TAD} and \code{TAFD} are \code{NaN} on every binary and count row
+of \code{fit$sdtab} (ferx-core #3586), so for those endpoints use
+\code{"TIME"}.}
 
 \item{...}{Further arguments to \code{vpc::vpc()}, for example \code{bins},
 \code{n_bins}, \code{pi}, \code{ci}, \code{log_y},
@@ -124,11 +127,16 @@ continuous (Gaussian) endpoint and a count endpoint (\code{[count_model]})
 go to \code{vpc::vpc()}: percentiles of the observed and the simulated
 values per bin. A binary endpoint (\code{[binary_model]}) goes to
 \code{vpc::vpc_cat()}: the proportion of each outcome per bin, observed
-against simulated. \code{vpc::vpc_cat()} has no prediction correction,
-strata or limits, so for a binary endpoint \code{pred_corr = TRUE},
-\code{stratify}, \code{lloq} and \code{uloq} are refused, as is any
-argument in \code{...} that \code{vpc::vpc_cat()} does not take. A Markov
-endpoint (\code{[markov_model]}) has no VPC: ferx cannot simulate it yet.
+against simulated. \code{vpc::vpc_cat()} has no prediction correction or
+strata, and a quantification limit does not apply to a 0/1 outcome, so for
+a binary endpoint \code{pred_corr = TRUE}, \code{stratify}, \code{lloq}
+and \code{uloq} are refused, as is any argument in \code{...} that
+\code{vpc::vpc_cat()} does not take. With \code{pred_corr = TRUE} a count
+endpoint's values are prediction-corrected, so they are no longer whole
+numbers. Under \code{stratify = "CMT"} a limit applies to every stratum, so
+one with a count stratum and another is refused: draw each with
+\code{cmt =}. A Markov endpoint (\code{[markov_model]}) has no VPC: ferx
+cannot simulate it yet.
 
 \strong{Several endpoints.} A fit with more than one endpoint
 \code{ferx_vpc()} can draw (\code{CMT} values in \code{fit$sdtab}) needs

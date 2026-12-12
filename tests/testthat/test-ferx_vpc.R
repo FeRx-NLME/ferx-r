@@ -410,6 +410,9 @@ for (ids in c("numeric", "text")) {
     expect_match(conditionMessage(e), "`horizon =`", fixed = TRUE)
     expect_match(conditionMessage(e), "ferx_vpc()", fixed = TRUE)
     expect_no_match(conditionMessage(e), "ferx_vpc_tte", fixed = TRUE)
+    expect_match(conditionMessage(e),
+                 "The VPC still shows the endpoint `cmt` picks, not the time-to-event one.",
+                 fixed = TRUE)
     db <- ferx_vpc(fit, n_sim = 5L, horizon = 200, vpcdb = TRUE)
     obs <- vpc_obs(fit)
     expect_equal(nrow(db$obs), 12L)
@@ -888,11 +891,19 @@ test_that("binary: vpc::vpc() arguments vpc_cat() lacks are refused by name, bef
   for (a in args) {
     e <- vpc_err(do.call(ferx_vpc, c(list(fit, n_sim = 5L), a)))
     expect_s3_class(e, "ferx_vpc_error")
+    why <- if (names(a) %in% c("lloq", "uloq")) {
+      "a quantification limit does not apply to a 0/1 outcome."
+    } else {
+      paste0("ferx_vpc() draws it with vpc::vpc_cat(), which has no `",
+             names(a), "` argument.")
+    }
     expect_match(conditionMessage(e), paste0(
-      "`", names(a), "` cannot be used here: CMT 3 is a binary endpoint, which ",
-      "ferx_vpc() draws with vpc::vpc_cat(), and vpc::vpc_cat() has no `",
-      names(a), "` argument."), fixed = TRUE)
+      "`", names(a), "` cannot be used here: CMT 3 is a binary endpoint, and ",
+      why), fixed = TRUE)
   }
+  # vpc_cat() does take lloq / uloq: the limit's reason must not claim
+  # otherwise (#868 review, finding 2).
+  expect_true(all(c("lloq", "uloq") %in% names(formals(vpc::vpc_cat))))
   # vpc_cat()'s own arguments pass.
   e <- vpc_err(ferx_vpc(fit, n_sim = 5L, n_bins = 3, ci = c(0.1, 0.9)))
   expect_identical(conditionMessage(e), "simulated")
@@ -910,4 +921,51 @@ test_that("an endpoint the model declares and the fit has no rows of is a pairin
   expect_match(conditionMessage(e), paste0(
     "the model declares a count endpoint on CMT 7 and the fit has no ",
     "observations on it. This is a ferx bug"), fixed = TRUE)
+})
+
+test_that("binary: the x axis is the idv column, in obs and sim (#868 review, finding 5)", {
+  # Mutation: vpc_cat's sim_cols / obs_cols idv hard-coded to "TIME".
+  fit <- vpc_fit("binary_logistic")
+  db <- ferx_vpc(fit, n_sim = 3L, idv = "IPRED", n_bins = 3, vpcdb = TRUE)
+  expect_equal(db$obs$idv, fit$sdtab$IPRED)
+  expect_equal(db$sim$idv, rep(fit$sdtab$IPRED, 3L))
+})
+
+test_that("stratify = \"CMT\" refuses a limit that would censor a count stratum (#868 review, finding 3)", {
+  # Mutation: the count-limit check removed (count values below a PK lloq are
+  # then counted as censored, silently).
+  fit <- vpc_joint_fit()
+  local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
+  for (a in list(list(lloq = 0.5), list(uloq = 50))) {
+    e <- vpc_err(do.call(ferx_vpc, c(list(fit, n_sim = 5L, stratify = "CMT"), a)))
+    expect_s3_class(e, "ferx_vpc_error")
+    expect_match(conditionMessage(e), paste0(
+      "`", names(a), " = ", a[[1]], "` would apply to every stratum of ",
+      "`stratify = \"CMT\"`, and vpc::vpc() would count the values of the ",
+      "count endpoint (CMT 4) past it as censored. Pass `cmt =` to draw each ",
+      "endpoint on its own."), fixed = TRUE)
+  }
+  # One endpoint at a time, the limit is the user's to set.
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 4, lloq = 0.5))
+  expect_identical(conditionMessage(e), "simulated")
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 1, lloq = 0.5))
+  expect_identical(conditionMessage(e), "simulated")
+})
+
+test_that("a Markov or TTE cmt among drawable endpoints is named with what it has instead (#868 review, findings 9, 10)", {
+  # Mutations: the Markov sentence dropped from the pick_cmt route; the plural
+  # forms replaced by the singular.
+  fit <- vpc_fit("emax_pkpd")
+  local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
+  local_mocked_bindings(ferx_rust_model_endpoints = function(...) list(cmt = 5L, kind = "dtmm"))
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 5))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_identical(conditionMessage(e), paste0(
+    "`cmt = 5` is not an endpoint ferx_vpc() can draw; its continuous ",
+    "endpoints are CMT 2, 3. CMT 5 is a Markov endpoint, which ferx cannot ",
+    "simulate yet, so it has no VPC."))
+  kinds <- c("5" = "dtmm", "6" = "ctmm", "7" = "tte", "8" = "rtte")
+  expect_identical(.ferx_vpc_elsewhere(kinds), c(
+    "CMT 7, 8 are time-to-event endpoints: use ferx_vpc_tte() or ferx_vpc_cif() for their VPCs.",
+    "CMT 5, 6 are Markov endpoints, which ferx cannot simulate yet, so they have no VPC."))
 })
