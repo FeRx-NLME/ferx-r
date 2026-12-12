@@ -570,11 +570,15 @@ print.ferx_data <- function(x, n = 6L, ...) {
     # ID (Rust `str::trim`, Unicode whitespace), so ` 2` is subject `2`
     # (#795 review, round 2).
     if (!is.null(txt) && length(txt) == length(id_col)) {
-      return(trimws(txt, whitespace = "[\\h\\v]"))
+      return(.ferx_trim_id(txt))
     }
   }
   as.character(id_col)
 }
+
+# A subject ID as the engine's reader takes it: every field trimmed (Rust
+# `str::trim`, Unicode whitespace), so ` 2` is subject `2`.
+.ferx_trim_id <- function(x) trimws(x, whitespace = "[\\h\\v]")
 
 # `path` when it names an existing file, else NULL (a loaded fit's model_path
 # can be NA or point at a file that has since gone).

@@ -53,6 +53,11 @@
 #'     refused, since pairing on study and time would difference one
 #'     endpoint against another. The simulation still runs on the whole data
 #'     file; only the chosen endpoint's records are paired.
+#'   \item The observation records are the ones the simulation returns, each
+#'     with the \code{DV} and columns of its own data record, found by
+#'     \code{CMT}, \code{ID}, \code{TIME} and order within repeated times. So
+#'     a time-to-event endpoint's event records and the records a
+#'     \code{selection = "fit"} passed in \code{...} leaves out take no part.
 #'   \item A censored record (\code{CENS != 0}) is left out, counted in one
 #'     warning: its \code{DV} is a limit, not a measurement, and the
 #'     simulation does not censor.
@@ -214,9 +219,19 @@ ferx_contrast_vpc <- function(fit, by, ref, within = "ID", arm = NULL,
          call. = FALSE)
   }
 
-  obs <- .ferx_cvpc_obs_rows(data, model, keys)
-  # The records that take part in the pairing. Every observation record is
-  # still simulated (the design is the whole data file); only these pair.
+  # The records are the ones the simulation has (a data selection or a
+  # time-to-event endpoint leaves some of the data's out), each with the
+  # columns of its data record. The columns are checked before simulating.
+  data_rows <- .ferx_cvpc_obs_rows(data, model, keys)
+  # The simulated records are a subset of the data's, so a `ref` or a `cmt`
+  # no data record has is refused before simulating; the checks a selection
+  # can change wait for the records (#873 review round 2).
+  .ferx_cvpc_check_cmt(cmt, sort(unique(.ferx_record_col(data_rows, "CMT"))))
+  .ferx_cvpc_check_ref(data_rows[[by]], by, ref)
+  sim <- ferx_simulate(model, data, n_sim = n_sim, seed = seed, fit = fit, ...)
+  rec <- .ferx_cvpc_records(sim, data_rows, n_sim)
+  obs <- rec$obs
+  # The records that take part in the pairing; only these pair.
   eligible <- .ferx_cvpc_eligible(obs, cmt, within, time)
   pairing <- .ferx_cvpc_pair(obs[eligible, , drop = FALSE], by = by, ref = ref,
                              within = within, arm = arm, time = time)
@@ -226,7 +241,7 @@ ferx_contrast_vpc <- function(fit, by, ref, within = "ID", arm = NULL,
          ") and an active arm at the same ", time,
          "; there is no contrast to check.", call. = FALSE)
   }
-  # Back to rows of `obs`, which line up with the simulated records.
+  # Back to rows of `obs`, which are the rows of rec$y_sim.
   rows <- which(eligible)
   pairing$active <- rows[pairing$active]
   pairing$ref <- rows[pairing$ref]
@@ -242,8 +257,7 @@ ferx_contrast_vpc <- function(fit, by, ref, within = "ID", arm = NULL,
          "). Drop those records, or choose another `scale`.", call. = FALSE)
   }
 
-  sim <- ferx_simulate(model, data, n_sim = n_sim, seed = seed, fit = fit, ...)
-  y_sim <- .ferx_cvpc_sim_matrix(sim, obs, n_sim)
+  y_sim <- rec$y_sim
   # Under `log(DV) ~ ...` the engine logs DV at load and simulates on the log
   # scale; the data file holds DV on the natural scale. Put DV_SIM back on the
   # data's scale so both sides of every contrast are on one scale.
@@ -372,34 +386,36 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
   }
 }
 
-# The data rows ferx_simulate() returns a record for, in file order: not a
-# dose (EVID 0, or no AMT where there is no EVID column) and not MDV = 1.
+# The data's observation records (`.ferx_data_obs_rows()`), refused unless
+# every column the contrast reads is there under the name it was given.
 .ferx_cvpc_obs_rows <- function(data, model, cols) {
-  d <- utils::read.csv(data, stringsAsFactors = FALSE, check.names = FALSE,
-                       na.strings = c("NA", ".", ""), colClasses = "character")
-  # Columns under the names the engine's reader gives them (a [data] map).
-  d <- .ferx_apply_column_map(d, .ferx_model_column_map(model))
-  # ID stays text, spelled as in the file (`001`), as ferx_simulate() returns
-  # it; every other column is typed as read.csv() would type it.
-  for (nm in setdiff(names(d), "ID")) {
-    d[[nm]] <- utils::type.convert(d[[nm]], as.is = TRUE)
-  }
+  d <- .ferx_data_obs_rows(data, model)
   need <- unique(c("ID", "TIME", "DV", cols))
   miss <- setdiff(need, names(d))
   if (length(miss)) {
     stop("Column", if (length(miss) > 1L) "s" else "", " not found in the data: ",
          paste(miss, collapse = ", "), ".", call. = FALSE)
   }
-  keep <- rep(TRUE, nrow(d))
-  if ("EVID" %in% names(d)) {
-    keep <- keep & !is.na(d$EVID) & d$EVID == 0
-  } else if ("AMT" %in% names(d)) {
-    keep <- keep & (is.na(d$AMT) | d$AMT == 0)
-  }
-  if ("MDV" %in% names(d)) keep <- keep & (is.na(d$MDV) | d$MDV != 1)
-  d <- d[keep, , drop = FALSE]
-  rownames(d) <- NULL
   d
+}
+
+# Refuses unless some value of `b`, the `by` column, is `ref`.
+.ferx_cvpc_check_ref <- function(b, by, ref) {
+  if (!any(as.character(b) %in% as.character(ref))) {
+    stop("No observation record has ", by, " == ", format(ref),
+         "; `ref` must be a value of the `by` column (found: ",
+         paste(utils::head(sort(unique(b)), 10L), collapse = ", "), ").",
+         call. = FALSE)
+  }
+}
+
+# Refuses a `cmt` that is not one of the observation records' CMT values
+# `have`; NULL passes.
+.ferx_cvpc_check_cmt <- function(cmt, have) {
+  if (!is.null(cmt) && !as.character(cmt) %in% as.character(have)) {
+    stop("`cmt = ", cmt, "` matches no observation record (observed CMT: ",
+         paste(have, collapse = ", "), ").", call. = FALSE)
+  }
 }
 
 # Index the reference row for every active row, by (within, time).
@@ -409,13 +425,8 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
     stop("The `by` column ", by, " is missing on ", sum(is.na(b)),
          " observation record(s).", call. = FALSE)
   }
+  .ferx_cvpc_check_ref(b, by, ref)
   is_ref <- as.character(b) == as.character(ref)
-  if (!any(is_ref)) {
-    stop("No observation record has ", by, " == ", format(ref),
-         "; `ref` must be a value of the `by` column (found: ",
-         paste(utils::head(sort(unique(b)), 10L), collapse = ", "), ").",
-         call. = FALSE)
-  }
   w <- as.character(obs[[within]])
   arm_id <- as.character(if (is.null(arm)) b else obs[[arm]])
 
@@ -484,16 +495,13 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
 
 # Which observation records take part in the pairing: one endpoint (`cmt`),
 # and no censored record. Refuses data that would pair one endpoint against
-# another, and reports censored records in one warning.
+# another, and reports censored records in one warning. `obs$CMT` is the
+# engine's (.ferx_cvpc_records()).
 .ferx_cvpc_eligible <- function(obs, cmt, within, time) {
   ok <- rep(TRUE, nrow(obs))
-  have <- if ("CMT" %in% names(obs)) sort(unique(obs$CMT[!is.na(obs$CMT)])) else NULL
+  have <- sort(unique(obs$CMT))
+  .ferx_cvpc_check_cmt(cmt, have)
   if (!is.null(cmt)) {
-    if (!as.character(cmt) %in% as.character(have)) {
-      stop("`cmt = ", cmt, "` matches no observation record (observed CMT: ",
-           if (length(have)) paste(have, collapse = ", ") else "no CMT column",
-           ").", call. = FALSE)
-    }
     ok <- ok & as.character(obs$CMT) %in% as.character(cmt)
   } else if (length(have) > 1L) {
     # Pairing is on (within, time) only: two endpoints would be differenced
@@ -542,32 +550,32 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
             err, ignore.case = TRUE))
 }
 
-# DV_SIM as an (observation record) x (replicate) matrix. Each replicate holds
-# the data's observation records in file order; that is checked here on ID and
-# TIME rather than assumed.
-.ferx_cvpc_sim_matrix <- function(sim, obs, n_sim) {
-  n <- nrow(obs)
-  cont <- is.na(sim$OBSERVED)
-  sim <- sim[cont, , drop = FALSE]
-  if (nrow(sim) != n * n_sim || is.unsorted(sim$SIM)) {
-    stop("ferx_simulate() returned ", nrow(sim), " continuous records for ",
-         n_sim, " replicates of ", n, " observation records; the contrast ",
-         "cannot be paired by position. Records the simulation adds or drops ",
-         "relative to the data file (binary or time-to-event rows, a data ",
-         "selection the engine applies) are not supported.", call. = FALSE)
+# The simulation's observation records and their simulated values: `obs`,
+# replicate 1's records (time-to-event rows, which have a sampled TIME, left
+# out) in its order, each the row of `data` (.ferx_cvpc_obs_rows()) that is
+# its record (.ferx_data_record_match()), CMT as the engine resolved it; and
+# `y_sim`, DV_SIM as an (observation record) x (replicate) matrix, every
+# replicate paired with replicate 1 (.ferx_vpc_match(), exact: both sides
+# are the engine's). The engine says which records exist, so a data
+# selection or a time-to-event endpoint needs no rule here (#873 review,
+# finding 3).
+.ferx_cvpc_records <- function(sim, data, n_sim) {
+  sim <- sim[is.na(sim$OBSERVED), , drop = FALSE]
+  first <- sim[sim$SIM == sim$SIM[1L], c("CMT", "ID", "TIME"), drop = FALSE]
+  m <- .ferx_data_record_match(first, data)
+  if (anyNA(m)) {
+    i <- which(is.na(m))[[1L]]
+    .ferx_vpc_mismatch(sprintf(
+      "%d of replicate 1's %d records have no observation record in the data (first: ID %s, CMT %s, TIME %s)",
+      sum(is.na(m)), length(m), first$ID[[i]], format(first$CMT[[i]]),
+      format(first$TIME[[i]], digits = 15L)
+    ), "ferx_contrast_vpc()")
   }
-  first <- sim[sim$SIM == sim$SIM[1L], , drop = FALSE]
-  same <- as.character(first$ID) == as.character(obs$ID) &
-    abs(as.numeric(first$TIME) - as.numeric(obs$TIME)) <= 1e-8 *
-      pmax(1, abs(as.numeric(obs$TIME)))
-  if (!all(same)) {
-    i <- which(!same)[1L]
-    stop("ferx_simulate()'s records do not line up with the data's ",
-         "observation records (first mismatch at record ", i, ": data ID ",
-         obs$ID[i], " TIME ", obs$TIME[i], ", simulated ID ", first$ID[i],
-         " TIME ", first$TIME[i], ").", call. = FALSE)
-  }
-  matrix(sim$DV_SIM, nrow = n, ncol = n_sim)
+  idx <- .ferx_vpc_match(first, sim, n_sim, caller = "ferx_contrast_vpc()")
+  obs <- data[m, , drop = FALSE]
+  obs$CMT <- first$CMT
+  rownames(obs) <- NULL
+  list(obs = obs, y_sim = matrix(sim$DV_SIM[idx], nrow = nrow(first), ncol = n_sim))
 }
 
 # Per (by, TIME): the observed median contrast over pairs, and the quantiles

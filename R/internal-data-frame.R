@@ -218,3 +218,65 @@
   }
   path
 }
+
+# -- A data file's observation records ----------------------------------------
+
+# The data rows ferx_simulate() returns a record for, in file order: not a
+# dose and not MDV = 1. The headers stay as written (after the model's
+# `[data]` map), so a caller's column arguments name them; the record columns
+# the filter and a key read are resolved by the engine's own rule,
+# `.ferx_record_col()`. The ID stays text, spelled as in the file (`001`) and
+# trimmed as the engine trims it, as ferx_simulate() returns it; every other
+# column is typed as read.csv() would type it.
+.ferx_data_obs_rows <- function(data, model) {
+  d <- utils::read.csv(data, stringsAsFactors = FALSE, check.names = FALSE,
+                       na.strings = c("NA", ".", ""), colClasses = "character")
+  d <- .ferx_apply_column_map(d, .ferx_model_column_map(model))
+  id <- ferx_rust_record_column(names(d), "ID")
+  for (j in setdiff(seq_along(d), id)) {
+    d[[j]] <- utils::type.convert(d[[j]], as.is = TRUE)
+  }
+  if (!is.na(id)) d[[id]] <- .ferx_trim_id(d[[id]])
+  keep <- .ferx_record_col(d, "EVID") %in% 0 & !.ferx_record_col(d, "MDV") %in% 1
+  d <- d[keep, , drop = FALSE]
+  rownames(d) <- NULL
+  d
+}
+
+# The column of `d` the engine's reader takes as the record column `role`
+# (`columns::record_column`: any case, case twins refused), or for an absent
+# one the value the reader gives it (`CMT` 1, `MDV` 0, `EVID` from `AMT`;
+# NULL for `ID` and `TIME`). A `CMT` cell the reader cannot read as a
+# compartment number - missing (`.`, blank, `NA`) or not a whole number - is
+# compartment 1, as the reader makes it (`resolve_row_cmt`, W_CMT_DEFAULTED;
+# a negative CMT on an observation is refused there, E_NEGATIVE_CMT).
+.ferx_record_col <- function(d, role) {
+  i <- ferx_rust_record_column(names(d), role)
+  if (is.na(i)) return(.ferx_absent_standard_column(role, d))
+  if (toupper(role) != "CMT") return(d[[i]])
+  cmt <- suppressWarnings(as.numeric(d[[i]]))
+  cmt[!is.finite(cmt) | cmt < 0 | cmt != round(cmt)] <- 1
+  # Integer, as the engine's CMT is: a double 1e5 would key as `1e+05`.
+  as.integer(cmt)
+}
+
+# For each engine row of `rows` (its CMT, ID and TIME: an sdtab or a
+# simulation row), the row of `data` (.ferx_data_obs_rows()) that is its
+# record, or NA. Found by key - CMT (left out with `cmt = FALSE`), ID, TIME
+# and the occurrence among records sharing those - never by row order: the
+# engine emits a subject's Gaussian rows first, then its time-to-event,
+# binary and count rows (#872). The data's record columns are read as the
+# engine reads them (.ferx_record_col()), and TIME is keyed at 12 digits
+# (.ferx_vpc_key()). Occurrence is counted among `rows` and among the data's
+# records, so where a data selection drops the first of two records sharing a
+# key, the kept one reads the dropped one's columns; only a column that
+# differs between such twins shows it. FeRx-NLME/ferx-core#3591 asks for the
+# exact key, the source row on every engine row.
+.ferx_data_record_match <- function(rows, data, cmt = TRUE) {
+  match(
+    .ferx_vpc_key(if (cmt) rows$CMT else 1, rows$ID, rows$TIME, 12L),
+    .ferx_vpc_key(if (cmt) .ferx_record_col(data, "CMT") else 1,
+                  .ferx_record_col(data, "ID"), .ferx_record_col(data, "TIME"),
+                  12L)
+  )
+}
