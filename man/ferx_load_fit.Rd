@@ -66,9 +66,10 @@ loads without that setting: \code{fit$scoring_settings} /
 \code{fit$sir_settings} holds every other setting of the record, and one
 warning of class \code{ferx_settings_record_dropped_warning} names the
 dropped keys (\code{keys}) and the record (\code{record}).
-\code{\link{ferx_covariance}} and \code{\link{ferx_sir}} then re-score
-under the rest of the record, without the dropped settings. A setting the record lacks (one written before the
-engine recorded it) is filled with the value that engine ran under.
+\code{\link{ferx_covariance}} and \code{\link{ferx_sir}}, where they
+read that record, re-score under the rest of it, without the dropped
+settings. A setting the record lacks (one written before the engine
+recorded it) is filled with the value that engine ran under.
 
 An \code{iov_occasion} this ferx does not recognise (not
 \code{"column"}, \code{"per_dose"} or \code{{"time_windows": [...]}}) -
