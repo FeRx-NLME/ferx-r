@@ -620,6 +620,31 @@ test_that(".ferx_dropped_output_warning() is silent when every column arrived", 
   expect_null(.ferx_dropped_output_warning(fit))
 })
 
+test_that(".ferx_dropped_output_warning() says an [output] ROW is the data-file row (ferx-core #3591)", {
+  # The sdtab's ROW arrives, so the delivered-name check alone is silent; the
+  # data column of that name does not. Mutation: the ROW sentence removed
+  # (NULL); ROW counted as dropped ("not written to sdtab").
+  for (name in c("ROW", "row")) {
+    fit <- list(
+      model_text = paste0("[output]\n  WT ", name),
+      sdtab      = data.frame(ID = 1, ROW = 2, WT = 70),
+      eta_names  = character(0)
+    )
+    msg <- .ferx_dropped_output_warning(fit)
+    expect_identical(msg, paste0(
+      "`", name, "` named in [output] is the data-file row ferx writes itself, ",
+      "not a data column of that name; to keep such a column, rename it in ",
+      "[data] (e.g. `SRCROW = ROW`) and name the new name in [output]."))
+  }
+  # With a dropped eta, both sentences.
+  fit$model_text <- "[output]\n  ROW ETA_CL"
+  fit$eta_names <- "ETA_CL"
+  msg <- .ferx_dropped_output_warning(fit)
+  expect_match(msg, "is the data-file row", fixed = TRUE)
+  expect_match(msg, "`ETA_CL` named in [output] is an ETA estimate", fixed = TRUE)
+  expect_no_match(msg, "not written to sdtab", fixed = TRUE)
+})
+
 test_that(".ferx_dropped_output_warning() needs a block and model text", {
   expect_null(.ferx_dropped_output_warning(list(model_text = NULL)))
   expect_null(.ferx_dropped_output_warning(
