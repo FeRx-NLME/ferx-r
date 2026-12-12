@@ -161,9 +161,21 @@ ferx_vpc(fit, n_sim = 200L, seed = 1L)
 ferx_vpc(fit, n_sim = 200L, seed = 1L, pred_corr = TRUE)
 ```
 
-A fit with several continuous endpoints needs `cmt =`; `stratify =` takes
-columns of the fit's data. Time-to-event endpoints have their own VPC,
+A fit with several endpoints needs `cmt =`; `stratify =` takes columns of
+the fit's data. Time-to-event endpoints have their own VPC,
 `ferx_vpc_tte()`.
+
+A count endpoint (`[count_model]`) is drawn the same way, as percentiles of
+the count. A binary endpoint (`[binary_model]`) goes to `vpc::vpc_cat()`
+instead: the observed proportion of each outcome per bin against the
+simulated ones. `vpc::vpc_cat()` has no prediction correction, strata or
+limits, so `pred_corr`, `stratify`, `lloq` and `uloq` are refused for it.
+
+```{r ferx-vpc-binary, eval = requireNamespace("vpc", quietly = TRUE), fig.width = 7, fig.height = 4.5}
+bin <- ferx_example("binary_logistic")
+bin_fit <- ferx_fit(bin$model, bin$data, verbose = FALSE)
+ferx_vpc(bin_fit, n_sim = 200L, seed = 1L)
+```
 
 With multiple doses a VPC against absolute time is hard to read. `idv =`
 picks another x axis from the fit's `sdtab`, usually `"TAD"` (time after
@@ -241,20 +253,15 @@ column. Multi-endpoint data are contrasted one endpoint at a time with
 
 ### Binary and count endpoints: simulate instead
 
-Two things are missing in R for a `[binary_model]` or `[count_model]`
-endpoint:
-
-- **No prediction function.** `ferx_predict()` predicts the continuous
-  endpoints only, and there is no `ferx_predict_categorical()` yet
-  (planned for 0.6.0,
-  [ferx-r#274](https://github.com/FeRx-NLME/ferx-r/issues/274)), so R
-  has no call that returns a record's category probabilities without
-  simulating. The fit's own records do carry theirs: on a binary row of
-  `fit$sdtab`, `PRED` is P(DV = 1) at eta = 0 and `IPRED` at the
-  subject's EBEs; on a count row they are the mean count.
-- **No VPC in ferx.** `ferx_vpc()` shows continuous observations only, and
-  a fit with none is refused. `vpc::vpc_cat()` draws one from the
-  simulation below.
+R has no prediction function for a `[binary_model]` or `[count_model]`
+endpoint. `ferx_predict()` predicts the continuous endpoints only, and
+there is no `ferx_predict_categorical()` yet (planned for 0.6.0,
+[ferx-r#274](https://github.com/FeRx-NLME/ferx-r/issues/274)), so R has
+no call that returns a record's category probabilities without
+simulating. The fit's own records do carry theirs: on a binary row of
+`fit$sdtab`, `PRED` is P(DV = 1) at eta = 0 and `IPRED` at the subject's
+EBEs; on a count row they are the mean count. (The VPC is `ferx_vpc()`,
+above.)
 
 Simulate instead. `ferx_simulate(..., fit = fit)` returns one row per
 record on the endpoint's `CMT`: the 0/1 draw in `DV_SIM`, and the
@@ -293,14 +300,7 @@ bin_obs <- bin_fit$sdtab[bin_fit$sdtab$CMT == 3, ]
 tapply(bin_obs$DV, bin_obs$TIME, mean)
 ```
 
-`vpc::vpc_cat()` draws the same comparison as a plot, from those two
-frames:
-
-```{r binary-vpc-cat, eval = requireNamespace("vpc", quietly = TRUE), message = FALSE, fig.width = 7, fig.height = 4.5}
-vpc::vpc_cat(sim = bin_sim, obs = bin_obs,
-             sim_cols = list(id = "ID", idv = "TIME", dv = "DV_SIM", sim = "SIM"),
-             obs_cols = list(id = "ID", idv = "TIME", dv = "DV"))
-```
+`ferx_vpc(bin_fit)` draws the same comparison as a plot (see above).
 
 A count endpoint is summarised the same way, with the mean count, or
 `mean(DV_SIM == k)` for P(DV = k), in place of the proportion of 1s

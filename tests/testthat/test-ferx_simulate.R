@@ -254,6 +254,28 @@ test_that("ferx_simulate returns 0/1 DV_SIM (not NA) for a [binary_model] endpoi
   expect_false(identical(sim$DV_SIM, sim2$DV_SIM[seq_len(nrow(sim))]))
 })
 
+test_that("binary and count rows carry the probability / the mean in IPRED, as ?ferx_simulate says (#865)", {
+  # Pins the documented values: binary IPRED = plogis(logit) at the model's
+  # thetas (no eta), count IPRED = exp(log_lambda) with one eta per subject.
+  ex <- ferx_example("binary_logistic")
+  d <- utils::read.csv(ex$data)
+  sim <- ferx_simulate(ex$model, ex$data, n_sim = 1L, seed = 1L)
+  # The model file's initial thetas are all 0, so the probability is 0.5.
+  expect_equal(sim$IPRED, rep(0.5, nrow(d)), tolerance = 1e-12)
+  expect_true(all(is.na(sim$OBSERVED)))
+
+  ex <- ferx_example("count_poisson")
+  d <- utils::read.csv(ex$data)
+  sim <- ferx_simulate(ex$model, ex$data, n_sim = 1L, seed = 1L)
+  expect_true(all(sim$DV_SIM == round(sim$DV_SIM)))
+  expect_true(all(is.na(sim$OBSERVED)))
+  # Initial thetas: BASE 3, BETA 0, GAM 0, so log(lambda) = log(3) + ETA_C.
+  eta <- log(sim$IPRED) - log(3)
+  expect_equal(as.numeric(tapply(eta, sim$ID, stats::sd)), rep(0, length(unique(d$ID))),
+               tolerance = 1e-12)
+  expect_gt(stats::sd(tapply(eta, sim$ID, mean)), 0)
+})
+
 # ---- Simulating from a fitted IOV model (ferx-core #1019) ----
 # `params_from_fit()` used to hardcode `omega_iov = None`, so the engine's
 # occasion-aware kappa draw unwrapped a missing IOV covariance and panicked
