@@ -228,6 +228,33 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      # README "Building without Deep Compartment Models" documents a no-`nn`
+      # install (`CARGO_FEATURES="--no-default-features --features ci"`), and
+      # nothing else here builds it: the check below compiles the shipped
+      # `ci,nn` set. A feature subset broke unnoticed before: from PR #738 the
+      # glue named survival-only ferx-core items, so `--features ci` did not
+      # compile until PR #863 (#755). Since then `nn` is the only feature that
+      # changes what is built, so type-checking the glue without it is enough
+      # (#866). `--release`, as Makevars builds, so a profile-dependent cfg is
+      # seen as the install sees it. Against the revision Cargo.lock pins:
+      # `--locked` refuses to rewrite the lock, and the pin check re-reads it
+      # afterwards. The features are Makevars' default set less `nn`, read
+      # from Makevars, so a feature added to the default is checked here too.
+      - name: Check the glue compiles without the nn feature
+        working-directory: src/rust
+        run: |
+          default=$(sed -n 's/^CARGO_FEATURES ?= *//p' ../Makevars)
+          case "$default" in
+            "--no-default-features --features "*) ;;
+            *) echo "::error file=src/Makevars::CARGO_FEATURES default is not '--no-default-features --features <list>': '$default'"; exit 1 ;;
+          esac
+          features=$(printf '%s\n' "${default#--no-default-features --features }" | tr ',' '\n' | grep -vx nn | paste -sd, -)
+          [ "$features" != "${default#--no-default-features --features }" ] || {
+            echo "::error file=src/Makevars::CARGO_FEATURES default has no nn, so this step checks nothing the R CMD check build does not: '$default'"; exit 1; }
+          echo "no-nn features: '${features}'"
+          cargo check --release --locked --no-default-features ${features:+--features "$features"}
+          bash ../../tools/check-ferx-core-pin.sh
+
       # inst/THIRD-PARTY-NOTICES.txt lists every crate the compiled package
       # links, with its license files and the pinned ferx-core commit (#773).
       # A pin bump or a new dependency changes that list, so a stale copy would
