@@ -372,33 +372,16 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
   }
 }
 
-# The data rows ferx_simulate() returns a record for, in file order: not a
-# dose (EVID 0, or no AMT where there is no EVID column) and not MDV = 1.
+# The data's observation records (`.ferx_data_obs_rows()`), refused unless
+# every column the contrast reads is there under the name it was given.
 .ferx_cvpc_obs_rows <- function(data, model, cols) {
-  d <- utils::read.csv(data, stringsAsFactors = FALSE, check.names = FALSE,
-                       na.strings = c("NA", ".", ""), colClasses = "character")
-  # Columns under the names the engine's reader gives them (a [data] map).
-  d <- .ferx_apply_column_map(d, .ferx_model_column_map(model))
-  # ID stays text, spelled as in the file (`001`), as ferx_simulate() returns
-  # it; every other column is typed as read.csv() would type it.
-  for (nm in setdiff(names(d), "ID")) {
-    d[[nm]] <- utils::type.convert(d[[nm]], as.is = TRUE)
-  }
+  d <- .ferx_data_obs_rows(data, model)
   need <- unique(c("ID", "TIME", "DV", cols))
   miss <- setdiff(need, names(d))
   if (length(miss)) {
     stop("Column", if (length(miss) > 1L) "s" else "", " not found in the data: ",
          paste(miss, collapse = ", "), ".", call. = FALSE)
   }
-  keep <- rep(TRUE, nrow(d))
-  if ("EVID" %in% names(d)) {
-    keep <- keep & !is.na(d$EVID) & d$EVID == 0
-  } else if ("AMT" %in% names(d)) {
-    keep <- keep & (is.na(d$AMT) | d$AMT == 0)
-  }
-  if ("MDV" %in% names(d)) keep <- keep & (is.na(d$MDV) | d$MDV != 1)
-  d <- d[keep, , drop = FALSE]
-  rownames(d) <- NULL
   d
 }
 

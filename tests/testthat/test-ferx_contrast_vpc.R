@@ -261,7 +261,7 @@ test_that("the observed records are the rows ferx_simulate() returns: no doses, 
   rows <- function(d) {
     p <- tempfile(fileext = ".csv")
     utils::write.csv(d, p, row.names = FALSE, na = ".")
-    ferx:::.ferx_cvpc_obs_rows(p, NULL, character(0))
+    ferx:::.ferx_data_obs_rows(p, NULL)
   }
   # EVID without MDV: the dose records go on EVID alone.
   d <- data.frame(ID = 1, TIME = 0:3, DV = c(NA, 1, 2, 3), EVID = c(1, 0, 0, 0),
@@ -272,6 +272,16 @@ test_that("the observed records are the rows ferx_simulate() returns: no doses, 
   # MDV = 1 is excluded even on an EVID = 0 record.
   d$MDV <- c(1, 0, 1, 0)
   expect_identical(rows(d)$TIME, c(1L, 3L))
+  # The record columns in lower case, as the engine reads them (#872): the
+  # dose and the MDV = 1 record still go. Mutation: EVID/AMT/MDV looked up by
+  # exact upper-case name (every row kept).
+  lower <- d
+  names(lower) <- c("ID", "TIME", "DV", "evid", "amt", "mdv")
+  expect_identical(rows(lower)$TIME, c(1L, 3L))
+  expect_identical(rows(lower[, c("ID", "TIME", "DV", "amt")])$TIME, 1:3)
+  # The ID stays text, trimmed as the engine trims it.
+  d$ID <- c(" 01", "01 ", "01", "01")
+  expect_identical(rows(d)$ID, c("01", "01"))
 })
 
 test_that("simulated records are paired by position only after checking they line up", {

@@ -218,3 +218,36 @@
   }
   path
 }
+
+# -- A data file's observation records ----------------------------------------
+
+# The data rows ferx_simulate() returns a record for, in file order: not a
+# dose and not MDV = 1. The headers stay as written (after the model's
+# `[data]` map), so a caller's column arguments name them; the record columns
+# the filter and a key read are resolved by the engine's own rule,
+# `.ferx_record_col()`. The ID stays text, spelled as in the file (`001`) and
+# trimmed as the engine trims it, as ferx_simulate() returns it; every other
+# column is typed as read.csv() would type it.
+.ferx_data_obs_rows <- function(data, model) {
+  d <- utils::read.csv(data, stringsAsFactors = FALSE, check.names = FALSE,
+                       na.strings = c("NA", ".", ""), colClasses = "character")
+  d <- .ferx_apply_column_map(d, .ferx_model_column_map(model))
+  id <- ferx_rust_record_column(names(d), "ID")
+  for (j in setdiff(seq_along(d), id)) {
+    d[[j]] <- utils::type.convert(d[[j]], as.is = TRUE)
+  }
+  if (!is.na(id)) d[[id]] <- .ferx_trim_id(d[[id]])
+  keep <- .ferx_record_col(d, "EVID") %in% 0 & !.ferx_record_col(d, "MDV") %in% 1
+  d <- d[keep, , drop = FALSE]
+  rownames(d) <- NULL
+  d
+}
+
+# The column of `d` the engine's reader takes as the record column `role`
+# (`columns::record_column`: any case, case twins refused), or for an absent
+# one the value the reader gives it (`CMT` 1, `MDV` 0, `EVID` from `AMT`;
+# NULL for `ID` and `TIME`).
+.ferx_record_col <- function(d, role) {
+  i <- ferx_rust_record_column(names(d), role)
+  if (is.na(i)) .ferx_absent_standard_column(role, d) else d[[i]]
+}
