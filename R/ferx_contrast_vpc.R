@@ -223,6 +223,11 @@ ferx_contrast_vpc <- function(fit, by, ref, within = "ID", arm = NULL,
   # time-to-event endpoint leaves some of the data's out), each with the
   # columns of its data record. The columns are checked before simulating.
   data_rows <- .ferx_cvpc_obs_rows(data, model, keys)
+  # The simulated records are a subset of the data's, so a `ref` or a `cmt`
+  # no data record has is refused before simulating; the checks a selection
+  # can change wait for the records (#873 review round 2).
+  .ferx_cvpc_check_cmt(cmt, sort(unique(.ferx_record_col(data_rows, "CMT"))))
+  .ferx_cvpc_check_ref(data_rows[[by]], by, ref)
   sim <- ferx_simulate(model, data, n_sim = n_sim, seed = seed, fit = fit, ...)
   rec <- .ferx_cvpc_records(sim, data_rows, n_sim)
   obs <- rec$obs
@@ -394,6 +399,25 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
   d
 }
 
+# Refuses unless some value of `b`, the `by` column, is `ref`.
+.ferx_cvpc_check_ref <- function(b, by, ref) {
+  if (!any(as.character(b) %in% as.character(ref))) {
+    stop("No observation record has ", by, " == ", format(ref),
+         "; `ref` must be a value of the `by` column (found: ",
+         paste(utils::head(sort(unique(b)), 10L), collapse = ", "), ").",
+         call. = FALSE)
+  }
+}
+
+# Refuses a `cmt` that is not one of the observation records' CMT values
+# `have`; NULL passes.
+.ferx_cvpc_check_cmt <- function(cmt, have) {
+  if (!is.null(cmt) && !as.character(cmt) %in% as.character(have)) {
+    stop("`cmt = ", cmt, "` matches no observation record (observed CMT: ",
+         paste(have, collapse = ", "), ").", call. = FALSE)
+  }
+}
+
 # Index the reference row for every active row, by (within, time).
 .ferx_cvpc_pair <- function(obs, by, ref, within, arm, time = "TIME") {
   b <- obs[[by]]
@@ -401,13 +425,8 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
     stop("The `by` column ", by, " is missing on ", sum(is.na(b)),
          " observation record(s).", call. = FALSE)
   }
+  .ferx_cvpc_check_ref(b, by, ref)
   is_ref <- as.character(b) == as.character(ref)
-  if (!any(is_ref)) {
-    stop("No observation record has ", by, " == ", format(ref),
-         "; `ref` must be a value of the `by` column (found: ",
-         paste(utils::head(sort(unique(b)), 10L), collapse = ", "), ").",
-         call. = FALSE)
-  }
   w <- as.character(obs[[within]])
   arm_id <- as.character(if (is.null(arm)) b else obs[[arm]])
 
@@ -481,11 +500,8 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
 .ferx_cvpc_eligible <- function(obs, cmt, within, time) {
   ok <- rep(TRUE, nrow(obs))
   have <- sort(unique(obs$CMT))
+  .ferx_cvpc_check_cmt(cmt, have)
   if (!is.null(cmt)) {
-    if (!as.character(cmt) %in% as.character(have)) {
-      stop("`cmt = ", cmt, "` matches no observation record (observed CMT: ",
-           paste(have, collapse = ", "), ").", call. = FALSE)
-    }
     ok <- ok & as.character(obs$CMT) %in% as.character(cmt)
   } else if (length(have) > 1L) {
     # Pairing is on (within, time) only: two endpoints would be differenced

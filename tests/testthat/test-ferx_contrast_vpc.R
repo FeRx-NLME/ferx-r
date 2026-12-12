@@ -119,6 +119,20 @@ test_that("`ref` must be a value of `by`; argument checks", {
   expect_error(ferx_contrast_vpc(list(), by = "DOSE", ref = 0), "ferx_fit object")
 })
 
+test_that("a `ref` or `cmt` no data record has is refused before simulating (#873 review round 2)", {
+  # Mutation: either check left only after the simulation (the mocked
+  # simulation's error comes first).
+  fit <- mbma_fit()
+  local_mocked_bindings(ferx_simulate = function(...) stop("simulated"))
+  expect_error(ferx_contrast_vpc(fit, by = "DOSE", ref = 7, n_sim = 5L),
+               paste0("No observation record has DOSE == 7; `ref` must be a ",
+                      "value of the `by` column \\(found: 0, "))
+  expect_error(ferx_contrast_vpc(fit, by = "DOSE", ref = 0, cmt = 9, n_sim = 5L),
+               "`cmt = 9` matches no observation record \\(observed CMT: 1\\)\\.")
+  # A valid call reaches the simulation.
+  expect_error(ferx_contrast_vpc(fit, by = "DOSE", ref = 0, n_sim = 5L), "simulated")
+})
+
 test_that("(b) study-level random effects cancel: a 100x study omega widens the arm VPC, not the contrast", {
   ex <- ferx_example("mbma_placebo")
   fit <- mbma_fit()
