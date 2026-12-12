@@ -8506,24 +8506,40 @@ fn pk_model_type_label(model: &CompiledModel) -> String {
 /// declares it and, where the block has several kinds, which one (#790). An
 /// endpoint-only model is labelled by these instead of its placeholder `pk_model`.
 fn endpoint_labels(model: &CompiledModel) -> Vec<&'static str> {
-    use ferx_core::types::{CountFamily, EndpointLikelihood as E, TteRecurrence};
     let mut out: Vec<&'static str> = Vec::new();
     for e in model.endpoints.values() {
-        let label = match e {
-            E::Gaussian(_) => "error_model",
-            E::Tte { recurrence: TteRecurrence::Repeated { .. }, .. } => "event_model rtte",
-            E::Tte { .. } => "event_model tte",
-            E::Binary { .. } => "binary_model",
-            E::Count { family: CountFamily::Poisson, .. } => "count_model poisson",
-            E::Count { family: CountFamily::NegBin, .. } => "count_model negbin",
-            E::Ctmm { .. } => "markov_model ctmm",
-            E::Dtmm { .. } => "markov_model dtmm",
-        };
+        let (_, label) = endpoint_kind(e);
         if !out.contains(&label) {
             out.push(label);
         }
     }
     out
+}
+
+/// One endpoint's kind (`gaussian`, `tte`, `rtte`, `binary`, `count`, `ctmm`,
+/// `dtmm`: what `ferx_vpc()` routes on, #865) and its `model_type` label (the
+/// declaring block and, where it has several kinds, which one, #790). The one
+/// match over the endpoint variants, shared by `endpoint_labels()` and
+/// `ferx_rust_model_endpoints()`.
+fn endpoint_kind(e: &ferx_core::types::EndpointLikelihood) -> (&'static str, &'static str) {
+    use ferx_core::types::{CountFamily, EndpointLikelihood as E, TteRecurrence};
+    match e {
+        E::Gaussian(_) => ("gaussian", "error_model"),
+        E::Tte { recurrence: TteRecurrence::Repeated { .. }, .. } => ("rtte", "event_model rtte"),
+        E::Tte { .. } => ("tte", "event_model tte"),
+        E::Binary { .. } => ("binary", "binary_model"),
+        E::Count { family: CountFamily::Poisson, .. } => ("count", "count_model poisson"),
+        E::Count { family: CountFamily::NegBin, .. } => ("count", "count_model negbin"),
+        E::Ctmm { .. } => ("ctmm", "markov_model ctmm"),
+        E::Dtmm { .. } => ("dtmm", "markov_model dtmm"),
+    }
+}
+
+/// The model's per-CMT endpoints, in CMT order, as `list(cmt, kind)` (kinds as
+/// `endpoint_kind()` names them). Empty for a model whose observations are all
+/// Gaussian on one implicit endpoint, as core's `endpoints` map is.
+fn model_endpoint_kinds(model: &CompiledModel) -> (Vec<i32>, Vec<&'static str>) {
+    model.endpoints.iter().map(|(c, e)| (*c as i32, endpoint_kind(e).0)).unzip()
 }
 
 /// One endpoint's residual-error label. Under log-transform-both-sides the error
@@ -11919,6 +11935,30 @@ fn ferx_rust_model_structure(model_path: &str) -> Robj {
     entry(move || {
         match ferx_core::parser::model_parser::parse_full_model_file(Path::new(model_path)) {
             Ok(p) => Ok(model_structure_list(&p.model)),
+            Err(e) => Err(format!("Error parsing model: {e}")),
+        }
+    })
+}
+
+/// Return a model file's per-CMT endpoints and their kinds.
+///
+/// `ferx_vpc()` routes on the kind: a binary and a count endpoint share the
+/// sdtab's discrete rows, and only the model says which is which (#865).
+///
+/// @param model_path Path to .ferx model file
+/// @return Named list: `cmt` (integer) and `kind` (character: `gaussian`,
+///   `tte`, `rtte`, `binary`, `count`, `ctmm` or `dtmm`), one element per
+///   declared endpoint in CMT order; both empty for a model with one implicit
+///   Gaussian endpoint.
+/// @export
+#[extendr]
+fn ferx_rust_model_endpoints(model_path: &str) -> Robj {
+    entry(move || {
+        match ferx_core::parser::model_parser::parse_full_model_file(Path::new(model_path)) {
+            Ok(p) => {
+                let (cmt, kind) = model_endpoint_kinds(&p.model);
+                Ok(list!(cmt = cmt, kind = kind).into())
+            }
             Err(e) => Err(format!("Error parsing model: {e}")),
         }
     })
@@ -18315,6 +18355,7 @@ extendr_module! {
     fn ferx_rust_column_match;
     fn ferx_rust_record_column;
     fn ferx_rust_model_structure;
+    fn ferx_rust_model_endpoints;
     fn ferx_rust_inits_from_nca;
     fn ferx_rust_prepare_frem;
     fn ferx_rust_export_dcm;
