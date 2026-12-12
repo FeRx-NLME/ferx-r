@@ -204,7 +204,9 @@
 #'       \code{\link{ferx_simulate}} (\code{OBSERVED} is \code{NA} here: the
 #'       adaptive path has no time-to-event endpoint). A \code{[mixture]}
 #'       model adds an integer \code{MIXNUM} column, the class each subject
-#'       was drawn into for that replicate; it is absent otherwise.}
+#'       was drawn into for that replicate; it is absent otherwise. An
+#'       integer \code{ROW} column, last, gives each row's data-file row, as
+#'       in \code{\link{ferx_simulate}}.}
 #'     \item{\code{doses}}{The realized dose ledger, \strong{controller-issued
 #'       doses only} (pre-scheduled base doses are excluded): DRAW, SIM, REP, ID, TIME,
 #'       AMT, CMT, RATE, DECISION, SIGNAL (the value the controller titrated on -

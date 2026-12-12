@@ -93,7 +93,9 @@ event indicator of a TTE row (1 = the event fired before \code{horizon},
 \code{DV}.
 A \code{[mixture]} model adds an integer \code{MIXNUM} column, the class
 each subject was drawn into for that \code{DRAW} and \code{SIM}; it is
-absent for any other model.
+absent for any other model. A record simulated from a data file adds an
+integer \code{ROW} column, last: its data-file row, as in
+\code{\link{ferx_simulate}}.
 Row count: \code{n_uncertainty_draws * n_sim_per_draw * n_obs}.
 
 The frame carries the parameters each subject was drawn with - under its

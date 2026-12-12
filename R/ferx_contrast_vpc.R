@@ -561,7 +561,8 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
 # finding 3).
 .ferx_cvpc_records <- function(sim, data, n_sim) {
   sim <- sim[is.na(sim$OBSERVED), , drop = FALSE]
-  first <- sim[sim$SIM == sim$SIM[1L], c("CMT", "ID", "TIME"), drop = FALSE]
+  first <- sim[sim$SIM == sim$SIM[1L],
+               intersect(c("CMT", "ID", "TIME", "ROW"), names(sim)), drop = FALSE]
   m <- .ferx_data_record_match(first, data)
   if (anyNA(m)) {
     i <- which(is.na(m))[[1L]]
@@ -569,7 +570,8 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
       "%d of replicate 1's %d records have no observation record in the data (first: ID %s, CMT %s, TIME %s)",
       sum(is.na(m)), length(m), first$ID[[i]], format(first$CMT[[i]]),
       format(first$TIME[[i]], digits = 15L)
-    ), "ferx_contrast_vpc()")
+    ), "ferx_contrast_vpc()",
+    if (.ferx_has_row(first)) "ROW" else "(CMT, ID, TIME, occurrence)")
   }
   idx <- .ferx_vpc_match(first, sim, n_sim, caller = "ferx_contrast_vpc()")
   obs <- data[m, , drop = FALSE]

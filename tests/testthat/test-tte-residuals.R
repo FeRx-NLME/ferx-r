@@ -143,3 +143,43 @@ test_that("ferx_calc_npde() on a joint PK-TTE fit fills the Gaussian and the TTE
   expect_true(all(is.finite(out$sdtab$NPDE[-tte])))
   expect_true(all(is.finite(out$sdtab$NPD[-tte])))
 })
+
+test_that("a bundle written before core kept the TTE rows gives them back their ROW (ferx-core #3591)", {
+  # Only the glue's sdtab_endpoint_rows.csv holds the TTE rows (no
+  # predictions_tte.csv), as in a bundle written before ferx-core #911. The
+  # glue rebuilds them on the fit with their ROW, so core's predictions_tte.csv
+  # carries it when a step writes the bundle again. Mutation: the rebuilt row
+  # left `None` (core then writes no ROW).
+  skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
+  fit <- joint_fit()
+  n_tte <- sum(fit$subject_summary$n_obs_tte)
+  tte <- seq.int(nrow(fit$sdtab) - n_tte + 1L, nrow(fit$sdtab))
+  expect_false(anyNA(fit$sdtab$ROW[tte]))
+  saved <- tempfile(fileext = ".fitrx")
+  ferx_save_fit(fit, saved)
+  # Such a bundle's ebes.csv has no n_obs_tte either.
+  staging <- tempfile("fitrx_old_")
+  dir.create(staging)
+  utils::unzip(saved, files = "ebes.csv", exdir = staging)
+  ebes_file <- file.path(staging, "ebes.csv")
+  ebes <- utils::read.csv(ebes_file, colClasses = "character", check.names = FALSE,
+                          na.strings = character())
+  expect_true("n_obs_tte" %in% names(ebes))
+  utils::write.table(ebes[names(ebes) != "n_obs_tte"], ebes_file, sep = ",",
+                     quote = FALSE, row.names = FALSE)
+  path <- fitrx_replace_entry(saved, "ebes.csv", ebes_file)
+  status <- utils::zip(path, "predictions_tte.csv", flags = "-qd")
+  skip_if(status != 0L, "zip -d failed")
+  bytes <- readBin(path, "raw", file.info(path)$size)
+  sd <- fit$sdtab
+  sd$NPDE <- NA_real_
+  sd$NPDE[tte] <- seq_along(tte) / 10
+  out <- ferx_rust_bundle_with_sdtab(bytes, as.list(sd))
+  staging <- tempfile("fitrx_tte_")
+  dir.create(staging)
+  out_path <- file.path(staging, "out.fitrx")
+  writeBin(out, out_path)
+  utils::unzip(out_path, files = "predictions_tte.csv", exdir = staging)
+  core <- utils::read.csv(file.path(staging, "predictions_tte.csv"))
+  expect_identical(as.integer(core$ROW), as.integer(fit$sdtab$ROW[tte]))
+})

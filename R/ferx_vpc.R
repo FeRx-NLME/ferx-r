@@ -603,15 +603,29 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 # engine's in the last bit where R's strtod has no long double (arm64 macOS;
 # x86_64 Linux parses as the engine does), #872.
 .ferx_vpc_key <- function(cmt, id, time, digits = 17L) {
-  k <- paste(cmt, as.character(id),
-             sprintf(paste0("%.", digits, "g"), as.numeric(time)), sep = "|")
+  k <- .ferx_record_key(cmt, id, time, digits)
   occ <- stats::ave(seq_along(k), k, FUN = seq_along)
   paste(k, occ, sep = "#")
 }
 
+# Whether every row of `d` carries `ROW`, the 1-based data-file row of its
+# record (ferx-core #3591): the exact key from an engine row to its record. A
+# fit or bundle from a ferx before it has none, nor does a sampled
+# time-to-event row.
+.ferx_has_row <- function(d) {
+  "ROW" %in% names(d) && !anyNA(d$ROW)
+}
+
+# .ferx_vpc_key() without the occurrence: compartment, subject and time.
+.ferx_record_key <- function(cmt, id, time, digits) {
+  paste(cmt, as.character(id),
+        sprintf(paste0("%.", digits, "g"), as.numeric(time)), sep = "|")
+}
+
 # For each replicate, in `obs` order, the row of `sim` that simulates each
 # observation. Refuses, naming `caller`, unless every replicate matches every
-# observation once. `digits` is the TIME key's (.ferx_vpc_key()).
+# observation once. The key is ROW when both sides carry it
+# (.ferx_has_row()), else .ferx_vpc_key() with `digits` for the TIME.
 #
 # Every replicate simulates the same records in the same order, so only the
 # first is keyed. A replicate with the same CMT, ID and TIME at every position
@@ -627,16 +641,20 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     ), caller)
   }
   n_obs <- nrow(obs)
-  k_obs <- .ferx_vpc_key(obs$CMT, obs$ID, obs$TIME, digits)
+  by_row <- .ferx_has_row(obs) && .ferx_has_row(sim)
+  key <- function(d, r) {
+    if (by_row) d$ROW[r] else .ferx_vpc_key(d$CMT[r], d$ID[r], d$TIME[r], digits)
+  }
+  k_obs <- key(obs, seq_len(n_obs))
   rows <- unname(split(seq_len(nrow(sim)), factor(sim$SIM, levels = reps)))
   pair <- function(j) {
     r <- rows[[j]]
-    m <- match(k_obs, .ferx_vpc_key(sim$CMT[r], sim$ID[r], sim$TIME[r], digits))
+    m <- match(k_obs, key(sim, r))
     if (anyNA(m)) {
       .ferx_vpc_mismatch(sprintf(
         "replicate %s matches %d of the fit's %d observations",
         format(reps[[j]]), sum(!is.na(m)), n_obs
-      ), caller)
+      ), caller, if (by_row) "ROW" else "(CMT, ID, TIME, occurrence)")
     }
     m
   }
@@ -646,8 +664,9 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   if (any(same)) {
     pos <- unlist(rows[same], use.names = FALSE)
     ref <- rep(first, sum(same))
-    eq <- (sim$CMT[pos] == sim$CMT[ref] & sim$ID[pos] == sim$ID[ref] &
-             sim$TIME[pos] == sim$TIME[ref]) %in% TRUE
+    eq <- (if (by_row) sim$ROW[pos] == sim$ROW[ref] else
+      sim$CMT[pos] == sim$CMT[ref] & sim$ID[pos] == sim$ID[ref] &
+        sim$TIME[pos] == sim$TIME[ref]) %in% TRUE
     same[same] <- colSums(matrix(!eq, nrow = length(first))) == 0L
   }
   idx <- lapply(seq_along(rows), function(j) {
@@ -656,10 +675,13 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   unlist(idx, use.names = FALSE)
 }
 
-.ferx_vpc_mismatch <- function(what, caller = "ferx_vpc()") {
+# `key` names the pairing key: "ROW" where both sides carry it
+# (.ferx_has_row()).
+.ferx_vpc_mismatch <- function(what, caller = "ferx_vpc()",
+                               key = "(CMT, ID, TIME, occurrence)") {
   .ferx_vpc_stop(paste0(
     caller, " could not pair the simulation with the fit's observations by ",
-    "(CMT, ID, TIME, occurrence): ", what, ". This is a ferx bug, not a ",
+    key, ": ", what, ". This is a ferx bug, not a ",
     "problem with your data; please report it at ",
     "https://github.com/FeRx-NLME/ferx-r/issues."
   ))
@@ -790,7 +812,8 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   }
   # In any case, as the record columns among them are read (#873 review, 5).
   reserved <- cols[toupper(cols) %in% c("ID", "TIME", "DV", "DV_SIM", "SIM",
-                                        "PRED", "IPRED", "OBSERVED", "DRAW")]
+                                        "PRED", "IPRED", "OBSERVED", "DRAW",
+                                        "ROW")]
   if (length(reserved) > 0L) {
     .ferx_vpc_stop(paste0("`stratify` cannot use the column `", reserved[[1L]],
                           "`, which the VPC itself is built from."))

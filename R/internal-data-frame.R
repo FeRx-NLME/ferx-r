@@ -227,7 +227,9 @@
 # the filter and a key read are resolved by the engine's own rule,
 # `.ferx_record_col()`. The ID stays text, spelled as in the file (`001`) and
 # trimmed as the engine trims it, as ferx_simulate() returns it; every other
-# column is typed as read.csv() would type it.
+# column is typed as read.csv() would type it. Attribute `data_row` holds each
+# kept record's 1-based row among the file's data records, header excluded:
+# the engine's `ROW` (ferx-core #3591), counted as its reader counts.
 .ferx_data_obs_rows <- function(data, model) {
   d <- utils::read.csv(data, stringsAsFactors = FALSE, check.names = FALSE,
                        na.strings = c("NA", ".", ""), colClasses = "character")
@@ -240,6 +242,7 @@
   keep <- .ferx_record_col(d, "EVID") %in% 0 & !.ferx_record_col(d, "MDV") %in% 1
   d <- d[keep, , drop = FALSE]
   rownames(d) <- NULL
+  attr(d, "data_row") <- which(keep)
   d
 }
 
@@ -260,23 +263,29 @@
   as.integer(cmt)
 }
 
-# For each engine row of `rows` (its CMT, ID and TIME: an sdtab or a
-# simulation row), the row of `data` (.ferx_data_obs_rows()) that is its
-# record, or NA. Found by key - CMT (left out with `cmt = FALSE`), ID, TIME
-# and the occurrence among records sharing those - never by row order: the
-# engine emits a subject's Gaussian rows first, then its time-to-event,
-# binary and count rows (#872). The data's record columns are read as the
-# engine reads them (.ferx_record_col()), and TIME is keyed at 12 digits
-# (.ferx_vpc_key()). Occurrence is counted among `rows` and among the data's
-# records, so where a data selection drops the first of two records sharing a
-# key, the kept one reads the dropped one's columns; only a column that
-# differs between such twins shows it. FeRx-NLME/ferx-core#3591 asks for the
-# exact key, the source row on every engine row.
+# For each engine row of `rows` (an sdtab or a simulation row), the row of
+# `data` (.ferx_data_obs_rows()) that is its record, or NA - never by row
+# order: the engine emits a subject's Gaussian rows first, then its
+# time-to-event, binary and count rows (#872). The key is CMT (left out with
+# `cmt = FALSE`), ID, TIME and the occurrence among records sharing those:
+# the data's record columns read as the engine reads them
+# (.ferx_record_col()), TIME keyed at 12 digits (.ferx_vpc_key()).
+# Occurrence is counted among `rows` and among the data's records, so where a
+# data selection drops the first of two records sharing a key, the kept one
+# would read the dropped one's columns. A row carrying `ROW`, its data-file
+# row (ferx-core #3591), takes that record instead, exactly, when it has the
+# row's CMT, ID and TIME; when it does not (rows added or removed since the
+# fit) the key decides, so a record the data no longer has is still NA.
 .ferx_data_record_match <- function(rows, data, cmt = TRUE) {
-  match(
-    .ferx_vpc_key(if (cmt) rows$CMT else 1, rows$ID, rows$TIME, 12L),
-    .ferx_vpc_key(if (cmt) .ferx_record_col(data, "CMT") else 1,
-                  .ferx_record_col(data, "ID"), .ferx_record_col(data, "TIME"),
-                  12L)
-  )
+  rc <- if (cmt) rows$CMT else 1
+  dc <- if (cmt) .ferx_record_col(data, "CMT") else rep(1, nrow(data))
+  did <- .ferx_record_col(data, "ID")
+  dt <- .ferx_record_col(data, "TIME")
+  m <- match(.ferx_vpc_key(rc, rows$ID, rows$TIME, 12L),
+             .ferx_vpc_key(dc, did, dt, 12L))
+  if (!.ferx_has_row(rows)) return(m)
+  r <- match(rows$ROW, attr(data, "data_row"))
+  same <- .ferx_record_key(rc, rows$ID, rows$TIME, 12L) ==
+    .ferx_record_key(dc[r], did[r], dt[r], 12L)
+  ifelse(same %in% TRUE, r, m)
 }

@@ -5666,6 +5666,8 @@ fn recorded_rows(
                     // ferx-core #1889: a bundle old enough to need this path
                     // predates TTE npde, so the column is absent and reads NaN.
                     npde: number("NPDE"),
+                    // ferx-core #3591: blank in a bundle written before `ROW`.
+                    row: data_row(number("ROW")),
                 });
             }
         }
@@ -5712,6 +5714,7 @@ fn recorded_rows(
                         "PRED" => d.pred,
                         "IPRED" => d.ipred,
                         "IWRES" => d.iwres,
+                        "ROW" => row_number(d.row),
                         "EBE_OFV" => sr.ofv_contribution,
                         "MIXNUM" => mixnum(sr),
                         _ => f64::NAN,
@@ -5737,6 +5740,7 @@ fn recorded_rows(
                             "CMT" => t.cmt as f64,
                             "TIME" => t.time,
                             "DV" => t.dv,
+                            "ROW" => row_number(t.row),
                             "EBE_OFV" => sr.ofv_contribution,
                             "MIXNUM" => mixnum(sr),
                             "COXSNELL" => t.coxsnell,
@@ -5751,6 +5755,16 @@ fn recorded_rows(
         }
     }
     Ok((cols, subjects, occasions))
+}
+
+/// A `ROW` cell (ferx-core #3591) as a data-file row: `None` for a blank one.
+fn data_row(cell: f64) -> Option<usize> {
+    (cell.is_finite() && cell >= 1.0).then_some(cell as usize)
+}
+
+/// A data-file row as a `ROW` cell: NaN (blank) for none.
+fn row_number(row: Option<usize>) -> f64 {
+    row.map_or(f64::NAN, |r| r as f64)
 }
 
 /// Whether `subject` holds time-to-event rows.
@@ -8336,6 +8350,14 @@ fn sim_results_to_df(results: &[ferx_core::api::SimulationResult]) -> Robj {
     if results.iter().any(|r| r.mixnum.is_some()) {
         let mixnum: Vec<Option<i32>> = results.iter().map(|r| r.mixnum.map(|k| k as i32)).collect();
         cols.push(("MIXNUM", mixnum.into()));
+    }
+    // ROW: the 1-based data-file row of the record a row simulates (ferx-core
+    // #3591), the exact key back to the data. Appended only when a row has one, so a
+    // `[simulation]` design or an in-memory population keeps its columns; a sampled
+    // time-to-event row, which has no record, is NA.
+    if results.iter().any(|r| r.row.is_some()) {
+        let row: Vec<Option<i32>> = results.iter().map(|r| r.row.map(|k| k as i32)).collect();
+        cols.push(("ROW", row.into()));
     }
     finish_df(cols, nrow)
 }
