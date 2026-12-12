@@ -2,7 +2,7 @@
 % Please edit documentation in R/ferx_vpc.R
 \name{ferx_vpc}
 \alias{ferx_vpc}
-\title{Visual predictive check of a fit's continuous observations}
+\title{Visual predictive check of a fit's continuous, count or binary observations}
 \usage{
 ferx_vpc(
   fit,
@@ -29,13 +29,14 @@ the simulation.}
 
 \item{pred_corr}{\code{TRUE} for a prediction-corrected VPC.}
 
-\item{cmt}{The continuous endpoint's compartment. Required when the fit has
-more than one, unless \code{stratify} includes \code{"CMT"}, which shows
-every continuous endpoint, one stratum each.}
+\item{cmt}{The compartment of the endpoint to show: continuous, count or
+binary. Required when the fit has more than one, unless \code{stratify}
+includes \code{"CMT"}, which shows every continuous and count endpoint,
+one stratum each (a binary endpoint is never a stratum).}
 
 \item{stratify}{Optional character vector of data columns to stratify by
 (read from the fit's data file, observation records), or \code{"CMT"}.
-Passed to \code{vpc::vpc()}.}
+Passed to \code{vpc::vpc()}; refused for a binary endpoint.}
 
 \item{lloq, uloq}{Lower / upper limit of quantification; at most one. With
 both \code{NULL}, each is taken from the fit's \code{CENS = 1} /
@@ -50,26 +51,30 @@ such as \code{"TIME"} (the default), \code{"TAD"} or \code{"TAFD"}. Not
 
 \item{...}{Further arguments to \code{vpc::vpc()}, for example \code{bins},
 \code{n_bins}, \code{pi}, \code{ci}, \code{log_y},
-\code{pred_corr_lower_bnd}, \code{xlab} or \code{vpcdb = TRUE}. The
+\code{pred_corr_lower_bnd}, \code{xlab} or \code{vpcdb = TRUE}; for a
+binary endpoint, to \code{vpc::vpc_cat()} (\code{bins}, \code{n_bins},
+\code{ci}, \code{xlab}, \code{vpcdb = TRUE}, ...). The
 arguments \code{ferx_vpc()} builds itself (\code{sim}, \code{obs},
 \code{sim_cols}, \code{obs_cols}, \code{psn_folder}, \code{software}) are
 refused.}
 }
 \value{
-What \code{vpc::vpc()} returns: a ggplot object, or with
+What \code{vpc::vpc()} (or, for a binary endpoint,
+\code{vpc::vpc_cat()}) returns: a ggplot object, or with
 \code{vpcdb = TRUE} its data (\code{obs} and \code{sim} with \pkg{vpc}'s
 column names, the \code{idv} column - \code{TIME} by default - as
 \code{idv}).
 }
 \description{
 Simulates \code{n_sim} replicates of the fit's design at its estimates and
-hands them, with the fit's own observations, to \code{vpc::vpc()}. With
-\code{pred_corr = TRUE} the result is a prediction-corrected VPC (pcVPC).
-Binning, the prediction intervals and the plot are the \pkg{vpc}
-package's; \code{ferx_vpc()} only decides which rows go in.
+hands them, with the fit's own observations, to \code{vpc::vpc()}, or for
+a binary endpoint to \code{vpc::vpc_cat()}. With \code{pred_corr = TRUE}
+the result is a prediction-corrected VPC (pcVPC). Binning, the prediction
+intervals and the plot are the \pkg{vpc} package's; \code{ferx_vpc()} only
+decides which rows go in.
 }
 \details{
-The observations are the continuous (Gaussian) rows of \code{fit$sdtab}: the
+The observations are the rows of \code{fit$sdtab} on one endpoint: the
 records the fit used, after any \code{[data_selection]} block and with its
 \code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit)})
 covers the whole data file, so each replicate is matched to those
@@ -114,8 +119,20 @@ with a warning of class \code{ferx_vpc_idv_dropped}. At a dose time the
 sdtab's \code{TAD} follows record order: a sample listed before its
 co-timed dose reads the time since the previous dose (ferx-core #3422).
 
-\strong{Several endpoints.} A fit with more than one continuous endpoint
-(\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event
+\strong{Endpoint kinds.} The model file says what each endpoint is. A
+continuous (Gaussian) endpoint and a count endpoint (\code{[count_model]})
+go to \code{vpc::vpc()}: percentiles of the observed and the simulated
+values per bin. A binary endpoint (\code{[binary_model]}) goes to
+\code{vpc::vpc_cat()}: the proportion of each outcome per bin, observed
+against simulated. \code{vpc::vpc_cat()} has no prediction correction,
+strata or limits, so for a binary endpoint \code{pred_corr = TRUE},
+\code{stratify}, \code{lloq} and \code{uloq} are refused, as is any
+argument in \code{...} that \code{vpc::vpc_cat()} does not take. A Markov
+endpoint (\code{[markov_model]}) has no VPC: ferx cannot simulate it yet.
+
+\strong{Several endpoints.} A fit with more than one endpoint
+\code{ferx_vpc()} can draw (\code{CMT} values in \code{fit$sdtab}) needs
+\code{cmt =}, also when only one of them is continuous. A time-to-event
 endpoint has its own VPC, \code{\link{ferx_vpc_tte}()}; a joint PK-TTE fit's
 simulation needs \code{horizon =}, even though only the continuous endpoint
 is shown here. A \code{[binary_model]} or \code{[count_model]} endpoint has
@@ -136,6 +153,11 @@ if (requireNamespace("vpc", quietly = TRUE)) {
   ex <- ferx_example("warfarin_iov")
   fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
   ferx_vpc(fit, n_sim = 100, idv = "TAD", stratify = "OCC")
+
+  # A binary endpoint: the proportion of 0s and 1s per bin
+  ex <- ferx_example("binary_logistic")
+  fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
+  ferx_vpc(fit, n_sim = 100)
 }
 }
 

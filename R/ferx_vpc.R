@@ -1,13 +1,14 @@
-#' Visual predictive check of a fit's continuous observations
+#' Visual predictive check of a fit's continuous, count or binary observations
 #'
 #' Simulates \code{n_sim} replicates of the fit's design at its estimates and
-#' hands them, with the fit's own observations, to \code{vpc::vpc()}. With
-#' \code{pred_corr = TRUE} the result is a prediction-corrected VPC (pcVPC).
-#' Binning, the prediction intervals and the plot are the \pkg{vpc}
-#' package's; \code{ferx_vpc()} only decides which rows go in.
+#' hands them, with the fit's own observations, to \code{vpc::vpc()}, or for
+#' a binary endpoint to \code{vpc::vpc_cat()}. With \code{pred_corr = TRUE}
+#' the result is a prediction-corrected VPC (pcVPC). Binning, the prediction
+#' intervals and the plot are the \pkg{vpc} package's; \code{ferx_vpc()} only
+#' decides which rows go in.
 #'
 #' @details
-#' The observations are the continuous (Gaussian) rows of \code{fit$sdtab}: the
+#' The observations are the rows of \code{fit$sdtab} on one endpoint: the
 #' records the fit used, after any \code{[data_selection]} block and with its
 #' \code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit)})
 #' covers the whole data file, so each replicate is matched to those
@@ -52,8 +53,20 @@
 #' sdtab's \code{TAD} follows record order: a sample listed before its
 #' co-timed dose reads the time since the previous dose (ferx-core #3422).
 #'
-#' \strong{Several endpoints.} A fit with more than one continuous endpoint
-#' (\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event
+#' \strong{Endpoint kinds.} The model file says what each endpoint is. A
+#' continuous (Gaussian) endpoint and a count endpoint (\code{[count_model]})
+#' go to \code{vpc::vpc()}: percentiles of the observed and the simulated
+#' values per bin. A binary endpoint (\code{[binary_model]}) goes to
+#' \code{vpc::vpc_cat()}: the proportion of each outcome per bin, observed
+#' against simulated. \code{vpc::vpc_cat()} has no prediction correction,
+#' strata or limits, so for a binary endpoint \code{pred_corr = TRUE},
+#' \code{stratify}, \code{lloq} and \code{uloq} are refused, as is any
+#' argument in \code{...} that \code{vpc::vpc_cat()} does not take. A Markov
+#' endpoint (\code{[markov_model]}) has no VPC: ferx cannot simulate it yet.
+#'
+#' \strong{Several endpoints.} A fit with more than one endpoint
+#' \code{ferx_vpc()} can draw (\code{CMT} values in \code{fit$sdtab}) needs
+#' \code{cmt =}, also when only one of them is continuous. A time-to-event
 #' endpoint has its own VPC, \code{\link{ferx_vpc_tte}()}; a joint PK-TTE fit's
 #' simulation needs \code{horizon =}, even though only the continuous endpoint
 #' is shown here. A \code{[binary_model]} or \code{[count_model]} endpoint has
@@ -68,12 +81,13 @@
 #' @param n_sim Number of simulated replicates.
 #' @param seed Random seed for the simulation (a non-negative integer).
 #' @param pred_corr \code{TRUE} for a prediction-corrected VPC.
-#' @param cmt The continuous endpoint's compartment. Required when the fit has
-#'   more than one, unless \code{stratify} includes \code{"CMT"}, which shows
-#'   every continuous endpoint, one stratum each.
+#' @param cmt The compartment of the endpoint to show: continuous, count or
+#'   binary. Required when the fit has more than one, unless \code{stratify}
+#'   includes \code{"CMT"}, which shows every continuous and count endpoint,
+#'   one stratum each (a binary endpoint is never a stratum).
 #' @param stratify Optional character vector of data columns to stratify by
 #'   (read from the fit's data file, observation records), or \code{"CMT"}.
-#'   Passed to \code{vpc::vpc()}.
+#'   Passed to \code{vpc::vpc()}; refused for a binary endpoint.
 #' @param lloq,uloq Lower / upper limit of quantification; at most one. With
 #'   both \code{NULL}, each is taken from the fit's \code{CENS = 1} /
 #'   \code{CENS = -1} rows.
@@ -84,12 +98,15 @@
 #'   \code{"ID"}, \code{"DV"} or \code{"PRED"}, nor a \code{stratify} column.
 #' @param ... Further arguments to \code{vpc::vpc()}, for example \code{bins},
 #'   \code{n_bins}, \code{pi}, \code{ci}, \code{log_y},
-#'   \code{pred_corr_lower_bnd}, \code{xlab} or \code{vpcdb = TRUE}. The
+#'   \code{pred_corr_lower_bnd}, \code{xlab} or \code{vpcdb = TRUE}; for a
+#'   binary endpoint, to \code{vpc::vpc_cat()} (\code{bins}, \code{n_bins},
+#'   \code{ci}, \code{xlab}, \code{vpcdb = TRUE}, ...). The
 #'   arguments \code{ferx_vpc()} builds itself (\code{sim}, \code{obs},
 #'   \code{sim_cols}, \code{obs_cols}, \code{psn_folder}, \code{software}) are
 #'   refused.
 #'
-#' @return What \code{vpc::vpc()} returns: a ggplot object, or with
+#' @return What \code{vpc::vpc()} (or, for a binary endpoint,
+#'   \code{vpc::vpc_cat()}) returns: a ggplot object, or with
 #'   \code{vpcdb = TRUE} its data (\code{obs} and \code{sim} with \pkg{vpc}'s
 #'   column names, the \code{idv} column - \code{TIME} by default - as
 #'   \code{idv}).
@@ -106,6 +123,11 @@
 #'   ex <- ferx_example("warfarin_iov")
 #'   fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
 #'   ferx_vpc(fit, n_sim = 100, idv = "TAD", stratify = "OCC")
+#'
+#'   # A binary endpoint: the proportion of 0s and 1s per bin
+#'   ex <- ferx_example("binary_logistic")
+#'   fit <- ferx_fit(ex$model, ex$data, verbose = FALSE)
+#'   ferx_vpc(fit, n_sim = 100)
 #' }
 #' }
 #'
@@ -147,8 +169,20 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   frames <- .ferx_vpc_frames(fit, n_sim = n_sim, seed = seed, cmt = cmt,
                              stratify = stratify, lloq = lloq, uloq = uloq,
                              horizon = horizon, pred_corr = pred_corr,
-                             idv = idv)
+                             idv = idv, dots = dots)
 
+  if (identical(frames$kind, "binary")) {
+    args <- c(
+      list(
+        sim = frames$sim,
+        obs = frames$obs,
+        sim_cols = list(id = "ID", dv = "DV_SIM", idv = idv, sim = "SIM"),
+        obs_cols = list(id = "ID", dv = "DV", idv = idv)
+      ),
+      dots
+    )
+    return(do.call(vpc::vpc_cat, args))
+  }
   args <- c(
     list(
       sim = frames$sim,
@@ -272,33 +306,73 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
         collapse = ", ")
 }
 
-# The observation and simulation frames vpc::vpc() gets, with the limits it
-# draws. `obs` has ID, TIME, DV (censored rows coded past the limit), PRED, CMT, the
-# `stratify` columns and `idv`; `sim` the same keys with SIM and DV_SIM, one
-# block of rows per replicate in `obs` order. Rows whose `idv` is not finite
-# are left out of both.
+# Endpoint kinds ferx_vpc() draws: through vpc::vpc() (percentiles) and
+# through vpc::vpc_cat() (the proportion in each category).
+.FERX_VPC_PERCENTILE <- c("gaussian", "count")
+.FERX_VPC_DRAWN <- c(.FERX_VPC_PERCENTILE, "binary")
+
+# How a kind reads in a message.
+.FERX_VPC_KIND_LABEL <- c(gaussian = "continuous", binary = "binary",
+                          count = "count", tte = "time-to-event",
+                          rtte = "repeated time-to-event", ctmm = "Markov",
+                          dtmm = "Markov")
+
+# The fit's endpoints, a kind per CMT (names): the ones the model file
+# declares, as the engine parses it (binary and count rows are both the
+# sdtab's discrete rows, and only the model tells them apart, #865), plus the
+# Gaussian CMTs of the sdtab that the engine leaves implicit. Read from
+# fit$model_path, the file the simulation runs.
+.ferx_vpc_kinds <- function(fit, sdtab, blocks) {
+  e <- ferx_rust_model_endpoints(fit$model_path)
+  kinds <- stats::setNames(as.character(e$kind), e$cmt)
+  if ("CMT" %in% names(sdtab)) {
+    g <- setdiff(as.character(unique(sdtab$CMT[blocks$gaussian])), names(kinds))
+    kinds[g] <- "gaussian"
+  }
+  kinds[order(as.numeric(names(kinds)))]
+}
+
+# The observation and simulation frames vpc::vpc() or vpc::vpc_cat() gets,
+# with the limits vpc::vpc() draws and the endpoint's `kind`. `obs` has ID,
+# TIME, DV (censored rows coded past the limit), PRED, CMT, the `stratify`
+# columns and `idv`; `sim` the same keys with SIM and DV_SIM, one block of
+# rows per replicate in `obs` order. Rows whose `idv` is not finite are left
+# out of both.
 .ferx_vpc_frames <- function(fit, n_sim, seed, cmt, stratify, lloq, uloq,
-                             horizon, pred_corr = FALSE, idv = "TIME") {
+                             horizon, pred_corr = FALSE, idv = "TIME",
+                             dots = list()) {
   sdtab <- fit$sdtab
   blocks <- .fitrx_sdtab_blocks(fit)
-  if (length(blocks$gaussian) == 0L) {
-    .ferx_vpc_stop(paste0(
-      "ferx_vpc() shows continuous observations, and this fit has none. ",
-      "For a time-to-event endpoint use ferx_vpc_tte() or ferx_vpc_cif(); ",
-      "for a categorical endpoint, vpc::vpc_cat()."
-    ))
-  }
-  obs <- sdtab[blocks$gaussian, , drop = FALSE]
+  kinds <- .ferx_vpc_kinds(fit, sdtab, blocks)
+  rows <- c(blocks$gaussian, blocks$discrete)
+  if (length(rows) == 0L) .ferx_vpc_refuse_none(kinds)
+  obs <- sdtab[rows, , drop = FALSE]
   rownames(obs) <- NULL
 
-  # The endpoint: from the sdtab's CMT when the fit has several endpoints
-  # (only then does it carry one), else from the simulation below.
-  # `stratify = "CMT"` with no `cmt` keeps every continuous endpoint, one
-  # stratum each; the key carries CMT, so each still matches its own rows.
-  if ("CMT" %in% names(obs) && !(is.null(cmt) && "CMT" %in% stratify)) {
-    tte_cmt <- if (length(blocks$tte) > 0L) sdtab$CMT[blocks$tte]
-    cmt <- .ferx_vpc_pick_cmt(cmt, obs$CMT, tte_cmt)
-    obs <- obs[obs$CMT == cmt, , drop = FALSE]
+  # The endpoint: from the sdtab's CMT when the fit has several endpoints or
+  # a non-Gaussian one (only then does it carry one), else from the
+  # simulation below. `stratify = "CMT"` with no `cmt` keeps every endpoint
+  # vpc::vpc() draws, one stratum each (a binary endpoint is never one); the
+  # key carries CMT, so each still matches its own rows.
+  kind <- "gaussian"
+  if ("CMT" %in% names(obs)) {
+    strata <- names(kinds)[kinds %in% .FERX_VPC_PERCENTILE]
+    if (is.null(cmt) && "CMT" %in% stratify && length(strata) > 0L) {
+      obs <- obs[as.character(obs$CMT) %in% strata, , drop = FALSE]
+    } else {
+      cmt <- .ferx_vpc_pick_cmt(cmt, kinds)
+      kind <- kinds[[as.character(cmt)]]
+      obs <- obs[obs$CMT == cmt, , drop = FALSE]
+      if (nrow(obs) == 0L) {
+        .ferx_vpc_mismatch(sprintf(
+          "the model declares a %s endpoint on CMT %s and the fit has no observations on it",
+          .FERX_VPC_KIND_LABEL[[kind]], format(cmt)
+        ))
+      }
+    }
+  }
+  if (identical(kind, "binary")) {
+    .ferx_vpc_check_binary(cmt, pred_corr, stratify, lloq, uloq, dots)
   }
   x <- .ferx_vpc_idv_values(obs, idv)
   cens <- .ferx_vpc_censor(obs, lloq, uloq)
@@ -321,7 +395,7 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
         length(sim_cmt), .ferx_vpc_list(sim_cmt)
       ))
     }
-    cmt <- .ferx_vpc_pick_cmt(cmt, sim_cmt, NULL)
+    cmt <- .ferx_vpc_pick_cmt(cmt, stats::setNames("gaussian", sim_cmt))
     obs$CMT <- rep(cmt, nrow(obs))
   }
   # The key carries CMT, so the other endpoints' rows simply go unmatched.
@@ -359,38 +433,96 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     rownames(obs_out) <- NULL
     rownames(sim_out) <- NULL
   }
-  list(obs = obs_out, sim = sim_out, lloq = cens$lloq, uloq = cens$uloq)
+  list(obs = obs_out, sim = sim_out, lloq = cens$lloq, uloq = cens$uloq,
+       kind = kind)
 }
 
-# `cmt` checked against the continuous endpoints `cmts` (the TTE ones,
-# `tte_cmt`, named in the refusal when `cmt` is one of them).
-.ferx_vpc_pick_cmt <- function(cmt, cmts, tte_cmt) {
-  cmts <- sort(unique(cmts))
+# "its continuous endpoint is CMT 1, its binary endpoint is CMT 3 and its
+# count endpoint is CMT 4": the endpoints `kinds` (a kind per CMT, in CMT
+# order) by kind.
+.ferx_vpc_describe <- function(kinds) {
+  parts <- vapply(unique(kinds), function(k) {
+    cmts <- names(kinds)[kinds == k]
+    paste0("its ", .FERX_VPC_KIND_LABEL[[k]],
+           if (length(cmts) == 1L) " endpoint is CMT " else " endpoints are CMT ",
+           .ferx_vpc_list(as.numeric(cmts)))
+  }, character(1))
+  if (length(parts) <= 1L) return(parts)
+  paste0(paste(parts[-length(parts)], collapse = ", "), " and ",
+         parts[[length(parts)]])
+}
+
+# What a fit's endpoints that ferx_vpc() does not draw have instead: the TTE
+# VPCs, or nothing yet for a Markov endpoint, which ferx cannot simulate.
+.ferx_vpc_elsewhere <- function(kinds, which = names(kinds)) {
+  k <- kinds[which]
+  tte <- names(k)[k %in% c("tte", "rtte")]
+  markov <- names(k)[k %in% c("ctmm", "dtmm")]
+  c(
+    if (length(tte) > 0L) paste0(
+      "CMT ", .ferx_vpc_list(as.numeric(tte)), " is a time-to-event endpoint: ",
+      "use ferx_vpc_tte() or ferx_vpc_cif() for its VPC."
+    ),
+    if (length(markov) > 0L) paste0(
+      "CMT ", .ferx_vpc_list(as.numeric(markov)), " is a Markov endpoint, ",
+      "which ferx cannot simulate yet, so it has no VPC."
+    )
+  )
+}
+
+# A fit with no continuous, binary or count observations.
+.ferx_vpc_refuse_none <- function(kinds) {
+  .ferx_vpc_stop(paste(c(
+    "This fit has no endpoint ferx_vpc() can draw (a continuous, binary or count endpoint).",
+    .ferx_vpc_elsewhere(kinds)
+  ), collapse = " "))
+}
+
+# `cmt` checked against the endpoints ferx_vpc() draws among `kinds` (a kind
+# per CMT); the others are named with what they have instead.
+.ferx_vpc_pick_cmt <- function(cmt, kinds) {
+  drawn <- kinds[kinds %in% .FERX_VPC_DRAWN]
+  if (length(drawn) == 0L) .ferx_vpc_refuse_none(kinds)
   if (is.null(cmt)) {
-    if (length(cmts) > 1L) {
+    if (length(drawn) > 1L) {
       .ferx_vpc_stop(paste0(
-        "This fit has ", length(cmts), " continuous endpoints (CMT ",
-        .ferx_vpc_list(cmts), "); pass `cmt =` to choose the one to show."
+        "This fit has ", length(drawn), " endpoints ferx_vpc() can draw: ",
+        .ferx_vpc_describe(drawn), ". Pass `cmt =` to choose the one to show."
       ))
     }
-    return(cmts[[1L]])
+    return(as.numeric(names(drawn)))
   }
   if (!is.numeric(cmt) || length(cmt) != 1L || !is.finite(cmt) ||
-      !cmt %in% cmts) {
+      !as.character(cmt) %in% names(drawn)) {
     shown <- if (is.atomic(cmt) && length(cmt) == 1L) format(cmt) else "this value"
-    msg <- paste0(
-      "`cmt = ", shown, "` is not a continuous endpoint of this fit; ",
-      if (length(cmts) == 1L) "its continuous endpoint is CMT " else
-        "its continuous endpoints are CMT ",
-      .ferx_vpc_list(cmts), "."
-    )
-    if (is.numeric(cmt) && length(cmt) == 1L && cmt %in% tte_cmt) {
-      msg <- paste0(msg, " CMT ", format(cmt), " is a time-to-event endpoint: ",
-                    "use ferx_vpc_tte() for its VPC.")
+    other <- if (is.numeric(cmt) && length(cmt) == 1L &&
+                 as.character(cmt) %in% names(kinds)) {
+      .ferx_vpc_elsewhere(kinds, as.character(cmt))
     }
-    .ferx_vpc_stop(msg)
+    .ferx_vpc_stop(paste(c(
+      paste0("`cmt = ", shown, "` is not an endpoint ferx_vpc() can draw; ",
+             .ferx_vpc_describe(drawn), "."),
+      other
+    ), collapse = " "))
   }
   cmt
+}
+
+# A binary endpoint is drawn by vpc::vpc_cat(), which takes none of
+# vpc::vpc()'s prediction correction, strata or limits; refused before the
+# simulation, by name, as is a `...` argument vpc::vpc_cat() does not take.
+.ferx_vpc_check_binary <- function(cmt, pred_corr, stratify, lloq, uloq, dots) {
+  given <- c(pred_corr = isTRUE(pred_corr), stratify = !is.null(stratify),
+             lloq = !is.null(lloq), uloq = !is.null(uloq))
+  bad <- c(names(given)[given],
+           setdiff(names(dots), names(formals(vpc::vpc_cat))))
+  if (length(bad) == 0L) return(invisible())
+  .ferx_vpc_stop(paste0(
+    "`", bad[[1L]], "` cannot be used here: CMT ", format(cmt),
+    " is a binary endpoint, ",
+    "which ferx_vpc() draws with vpc::vpc_cat(), and vpc::vpc_cat() has no `",
+    bad[[1L]], "` argument."
+  ))
 }
 
 .ferx_vpc_simulate <- function(fit, n_sim, seed, horizon) {

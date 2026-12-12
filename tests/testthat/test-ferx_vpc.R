@@ -46,6 +46,64 @@ vpc_err <- function(expr) {
   }, error = function(e) e)
 }
 
+# A joint Gaussian + binary + count model (#865): warfarin's PK on CMT 1, a
+# binary endpoint on CMT 3 (logit TH0) and a Poisson count on CMT 4
+# (log mean LBASE).
+vpc_joint_model <- local({
+  path <- NULL
+  function() {
+    if (is.null(path)) {
+      m <- readLines(ferx_example("warfarin")$model)
+      at <- grep("theta TVKA", m, fixed = TRUE)
+      m <- append(m, c("  theta TH0(0.0, -10.0, 10.0)",
+                       "  theta LBASE(1.0, -10.0, 10.0)"), after = at)
+      m <- c(m, "", "[binary_model]", "  cmt   = 3", "  logit = TH0", "",
+             "[count_model]", "  cmt        = 4", "  type       = poisson",
+             "  log_lambda = LBASE")
+      path <<- tempfile(fileext = ".ferx")
+      writeLines(m, path)
+    }
+    path
+  }
+})
+
+# Its fit on warfarin's data plus three binary and three count records per
+# subject, at TIME 24, 48 and 72.
+vpc_joint_fit <- local({
+  fit <- NULL
+  function() {
+    if (is.null(fit)) {
+      d <- utils::read.csv(ferx_example("warfarin")$data, colClasses = "character",
+                           check.names = FALSE)
+      ids <- unique(d$ID)
+      n <- 3L * length(ids)
+      set.seed(865)
+      extra <- function(cmt, dv) {
+        x <- d[rep(1L, n), , drop = FALSE]
+        x[] <- lapply(x, function(v) rep(".", n))
+        x$ID <- rep(ids, each = 3L)
+        x$TIME <- rep(c("24", "48", "72"), length(ids))
+        x$DV <- as.character(dv)
+        x$CMT <- as.character(cmt)
+        x$EVID <- "0"
+        x$MDV <- "0"
+        x$RATE <- "0"
+        x
+      }
+      # The counts are 0/1 too, so their DV cannot tell the two endpoints
+      # apart: only the model can.
+      d <- rbind(d, extra(3, stats::rbinom(n, 1, 0.4)), extra(4, stats::rbinom(n, 1, 0.5)))
+      d <- d[order(match(d$ID, ids), as.numeric(d$TIME), seq_len(nrow(d))), ]
+      data <- tempfile(fileext = ".csv")
+      utils::write.csv(d, data, row.names = FALSE, quote = FALSE)
+      fit <<- suppressWarnings(ferx_fit(vpc_joint_model(), data, verbose = FALSE,
+                                        covariance = FALSE,
+                                        settings = list(maxiter = 30L)))
+    }
+    fit
+  }
+})
+
 for (ids in c("numeric", "text")) {
 
   test_that(paste0("plain VPC: every replicate simulates exactly the fit's observations (", ids, " IDs)"), {
@@ -564,14 +622,57 @@ test_that("not a ferx_fit: the message names ferx_fit() / ferx_load_fit()", {
   expect_no_match(conditionMessage(e), "path")
 })
 
-test_that("no continuous rows: TTE and categorical VPCs are named", {
-  # Mutation: the empty-Gaussian refusal removed.
+test_that("no drawable rows: a TTE fit is pointed at the TTE VPCs (#865)", {
+  # Mutation: the no-rows refusal removed, or its TTE sentence.
   fit <- vpc_fit("tte_weibull")
+  local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
   e <- vpc_err(ferx_vpc(fit, n_sim = 5L))
   expect_s3_class(e, "ferx_vpc_error")
-  expect_match(conditionMessage(e), "ferx_vpc_tte() or ferx_vpc_cif()", fixed = TRUE)
-  expect_match(conditionMessage(e), "vpc::vpc_cat()", fixed = TRUE)
-  expect_no_match(conditionMessage(e), "empty")
+  expect_match(conditionMessage(e), "no endpoint ferx_vpc() can draw (a continuous, binary or count endpoint)",
+               fixed = TRUE)
+  expect_match(conditionMessage(e), "CMT 2 is a time-to-event endpoint: use ferx_vpc_tte() or ferx_vpc_cif()",
+               fixed = TRUE)
+  expect_no_match(conditionMessage(e), "vpc_cat", fixed = TRUE)
+  expect_no_match(conditionMessage(e), "Markov", fixed = TRUE)
+  expect_no_match(conditionMessage(e), "continuous observations", fixed = TRUE)
+})
+
+test_that("a Markov fit is refused as not simulable, with no vpc_cat pointer (#865)", {
+  # Mutation: the Markov sentence removed, or the "time-to-event" branch taken.
+  fit <- vpc_fit("dtmm_2state")
+  expect_equal(nrow(fit$sdtab), 0L)
+  for (c in list(NULL, 5)) {
+    e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = c))
+    expect_s3_class(e, "ferx_vpc_error")
+    expect_match(conditionMessage(e), "CMT 5 is a Markov endpoint, which ferx cannot simulate yet, so it has no VPC.",
+                 fixed = TRUE)
+    expect_no_match(conditionMessage(e), "vpc_cat", fixed = TRUE)
+    expect_no_match(conditionMessage(e), "has none", fixed = TRUE)
+    expect_no_match(conditionMessage(e), "time-to-event", fixed = TRUE)
+  }
+})
+
+test_that("ferx_rust_model_endpoints() gives each declared endpoint's CMT and kind (#865)", {
+  # Mutation: an endpoint_kind() arm mapped to another kind.
+  ends <- function(name) {
+    ferx:::ferx_rust_model_endpoints(normalizePath(ferx_example(name)$model))
+  }
+  expect_identical(ends("binary_logistic"), list(cmt = 3L, kind = "binary"))
+  expect_identical(ends("count_poisson"), list(cmt = 1L, kind = "count"))
+  expect_identical(ends("count_negbin")$kind, "count")
+  expect_identical(ends("tte_weibull"), list(cmt = 2L, kind = "tte"))
+  expect_identical(ends("rtte_exponential")$kind, "rtte")
+  expect_identical(ends("dtmm_2state"), list(cmt = 5L, kind = "dtmm"))
+  expect_identical(ends("ctmm_2state"), list(cmt = 5L, kind = "ctmm"))
+  expect_identical(ends("warfarin"), list(cmt = integer(0), kind = character(0)))
+  expect_identical(ferx:::ferx_rust_model_endpoints(vpc_joint_model()),
+                   list(cmt = c(3L, 4L), kind = c("binary", "count")))
+  # The labels model_type is built from share the match.
+  structure_of <- function(name) {
+    ferx:::ferx_rust_model_structure(normalizePath(ferx_example(name)$model))
+  }
+  expect_match(structure_of("binary_logistic")$model_type, "binary_model", fixed = TRUE)
+  expect_match(structure_of("count_negbin")$model_type, "count_model negbin", fixed = TRUE)
 })
 
 test_that("an adapter-owned argument in ... is refused with its replacement", {
@@ -673,4 +774,140 @@ test_that("censored rows are coded strictly past the limit in use, at any magnit
   obs$DV[c(2, 4)] <- 9
   cens <- .ferx_vpc_censor(obs, lloq = NULL, uloq = 8)
   expect_equal(cens$obs$DV, c(5, 17, 7, 17))
+})
+
+# -- Binary and count endpoints (#865) --
+
+test_that("binary: vpc_cat's observed proportions are the data's, the simulated ones the closed form (#865)", {
+  # Mutations: binary routed to vpc::vpc(); the simulated dv taken from IPRED
+  # (p, never exactly 1); the observed dv taken from PRED.
+  fit <- vpc_fit("binary_logistic")
+  db <- ferx_vpc(fit, n_sim = 500L, seed = 42L, vpcdb = TRUE)
+  expect_s3_class(db, "vpcdb_categorical")
+  d <- utils::read.csv(ferx_example("binary_logistic")$data)
+  obs1 <- db$aggr_obs[db$aggr_obs$strat == "1", ]
+  obs1 <- obs1[order(obs1$bin_mid), ]
+  expect_equal(obs1$bin_mid, c(0, 1, 2))
+  expect_equal(obs1$obs50, as.numeric(tapply(d$DV, d$TIME, mean)), tolerance = 1e-12)
+  # The GLM intercept score: the fitted mean probability is the observed one.
+  expect_equal(mean(as.character(db$obs$dv) == "1"), mean(fit$sdtab$PRED),
+               tolerance = 1e-8)
+  # Each replicate's proportion of 1s per TIME against the model's own mean
+  # probability, plogis(TH0 + THX * X + THT * TIME) averaged over subjects.
+  expect_true(all(as.character(db$sim$dv) %in% c("0", "1")))
+  th <- fit$theta
+  p <- stats::plogis(th[["TH0"]] + th[["THX"]] * d$X + th[["THT"]] * d$TIME)
+  closed <- tapply(p, d$TIME, mean)
+  for (t in c(0, 1, 2)) {
+    s <- db$sim[db$sim$idv == t, ]
+    per_rep <- tapply(as.character(s$dv) == "1", s$sim, mean)
+    expect_length(per_rep, 500L)
+    se <- stats::sd(per_rep) / sqrt(length(per_rep))
+    expect_lt(abs(mean(per_rep) - closed[[as.character(t)]]), 4 * se)
+  }
+})
+
+test_that("count: vpc::vpc() percentiles are the Poisson-lognormal mixture's quantiles (#865)", {
+  # Mutations: count routed to vpc::vpc_cat(); the simulated dv taken from
+  # IPRED (lambda) instead of DV_SIM.
+  fit <- vpc_fit("count_poisson")
+  db <- ferx_vpc(fit, n_sim = 500L, seed = 42L, vpcdb = TRUE,
+                 bins = c(-3.5, 3.5, 10.5, 17.5, 24.5, 31.5, 38.5))
+  expect_s3_class(db, "vpcdb_continuous")
+  expect_true(all(db$sim$dv == round(db$sim$dv)))
+  d <- utils::read.csv(ferx_example("count_poisson")$data)
+  th <- fit$theta
+  sd_eta <- sqrt(fit$omega[1, 1])
+  loglam <- log(th[["BASE"]]) + th[["BETA"]] * (d$WT / 70 - 1) + th[["GAM"]] * d$TRT
+  # The marginal CDF of the count at each record, pooled over a TIME's records.
+  cdf <- function(y, ll) {
+    mean(vapply(ll, function(l) {
+      stats::integrate(function(e) stats::ppois(y, exp(l + e)) * stats::dnorm(e, 0, sd_eta),
+                       -8 * sd_eta, 8 * sd_eta)$value
+    }, numeric(1)))
+  }
+  quant <- function(prob, ll) {
+    y <- 0
+    while (cdf(y, ll) < prob) y <- y + 1
+    y
+  }
+  vd <- as.data.frame(db$vpc_dat)
+  vd <- vd[order(vd$bin), ]
+  times <- sort(unique(d$TIME))
+  expect_equal(nrow(vd), length(times))
+  for (i in seq_along(times)) {
+    ll <- loglam[d$TIME == times[[i]]]
+    sim_q <- c(vd$q5.med[[i]], vd$q50.med[[i]], vd$q95.med[[i]])
+    mix_q <- c(quant(0.05, ll), quant(0.5, ll), quant(0.95, ll))
+    expect_lt(max(abs(sim_q - mix_q)), 0.1)
+  }
+})
+
+test_that("joint Gaussian + binary + count: cmt picks the endpoint and its vpc function (#865)", {
+  # Mutations: the kind read from the DV values (or from the sdtab block)
+  # instead of the model; `cmt` ignored for a discrete endpoint.
+  fit <- vpc_joint_fit()
+  sd <- fit$sdtab
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e), paste0(
+    "This fit has 3 endpoints ferx_vpc() can draw: its continuous endpoint is ",
+    "CMT 1, its binary endpoint is CMT 3 and its count endpoint is CMT 4. ",
+    "Pass `cmt =` to choose the one to show."), fixed = TRUE)
+  db1 <- ferx_vpc(fit, n_sim = 5L, cmt = 1, vpcdb = TRUE)
+  expect_s3_class(db1, "vpcdb_continuous")
+  g <- sd[.fitrx_sdtab_blocks(fit)$gaussian, ]
+  expect_equal(nrow(db1$obs), nrow(g))
+  expect_equal(db1$obs$dv, g$DV)
+  db3 <- ferx_vpc(fit, n_sim = 5L, cmt = 3, vpcdb = TRUE)
+  expect_s3_class(db3, "vpcdb_categorical")
+  expect_equal(nrow(db3$obs), 30L)
+  expect_setequal(as.character(unique(db3$aggr_obs$strat)), c("0", "1"))
+  expect_equal(as.numeric(as.character(db3$obs$dv)), sd$DV[sd$CMT == 3])
+  db4 <- ferx_vpc(fit, n_sim = 5L, cmt = 4, vpcdb = TRUE)
+  expect_s3_class(db4, "vpcdb_continuous")
+  expect_equal(db4$obs$dv, sd$DV[sd$CMT == 4])
+  expect_equal(nrow(db4$sim), 5L * 30L)
+  expect_true(all(db4$sim$CMT == 4))
+  # stratify = "CMT": every vpc::vpc() endpoint, never the binary one.
+  dbs <- ferx_vpc(fit, n_sim = 5L, stratify = "CMT", vpcdb = TRUE)
+  expect_setequal(unique(dbs$obs$CMT), c(1, 4))
+  expect_equal(nrow(dbs$obs), nrow(g) + 30L)
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 2))
+  expect_match(conditionMessage(e), "`cmt = 2` is not an endpoint ferx_vpc() can draw; its continuous",
+               fixed = TRUE)
+})
+
+test_that("binary: vpc::vpc() arguments vpc_cat() lacks are refused by name, before simulating (#865)", {
+  # Mutations: each refusal removed (pred_corr, stratify, lloq, uloq, the
+  # formals check on `...`).
+  fit <- vpc_fit("binary_logistic")
+  local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
+  args <- list(list(pred_corr = TRUE), list(stratify = "X"), list(lloq = 0),
+               list(uloq = 1), list(pi = c(0.1, 0.9)), list(log_y = TRUE))
+  for (a in args) {
+    e <- vpc_err(do.call(ferx_vpc, c(list(fit, n_sim = 5L), a)))
+    expect_s3_class(e, "ferx_vpc_error")
+    expect_match(conditionMessage(e), paste0(
+      "`", names(a), "` cannot be used here: CMT 3 is a binary endpoint, which ",
+      "ferx_vpc() draws with vpc::vpc_cat(), and vpc::vpc_cat() has no `",
+      names(a), "` argument."), fixed = TRUE)
+  }
+  # vpc_cat()'s own arguments pass.
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, n_bins = 3, ci = c(0.1, 0.9)))
+  expect_identical(conditionMessage(e), "simulated")
+})
+
+test_that("an endpoint the model declares and the fit has no rows of is a pairing bug (#865)", {
+  # Mutation: the zero-row check removed (vpc_cat then gets empty frames).
+  fit <- vpc_fit("binary_logistic")
+  local_mocked_bindings(
+    ferx_rust_model_endpoints = function(...) list(cmt = c(3L, 7L), kind = c("binary", "count")),
+    .ferx_vpc_simulate = function(...) stop("simulated")
+  )
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 7))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e), paste0(
+    "the model declares a count endpoint on CMT 7 and the fit has no ",
+    "observations on it. This is a ferx bug"), fixed = TRUE)
 })
