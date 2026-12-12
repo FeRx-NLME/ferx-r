@@ -508,7 +508,7 @@ dependencies = [
 [[package]]
 name = "ferx-core"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#e4456e488401d11ad7e0fdf9a53a625d6cec739a"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#c9730d7e00b7226fb6d2c1fd0ba567c0612f3a11"
 dependencies = [
  "argmin",
  "argmin-math",
@@ -537,7 +537,7 @@ dependencies = [
 [[package]]
 name = "ferx-model"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#e4456e488401d11ad7e0fdf9a53a625d6cec739a"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#c9730d7e00b7226fb6d2c1fd0ba567c0612f3a11"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -560,7 +560,7 @@ dependencies = [
 [[package]]
 name = "ferx-search"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#e4456e488401d11ad7e0fdf9a53a625d6cec739a"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#c9730d7e00b7226fb6d2c1fd0ba567c0612f3a11"
 dependencies = [
  "csv",
  "ferx-core",
@@ -576,7 +576,7 @@ dependencies = [
 [[package]]
 name = "ferx-tools"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#e4456e488401d11ad7e0fdf9a53a625d6cec739a"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#c9730d7e00b7226fb6d2c1fd0ba567c0612f3a11"
 dependencies = [
  "csv",
  "ferx-core",
@@ -732,9 +732,9 @@ dependencies = [
 
 [[package]]
 name = "indexmap"
-version = "2.14.2"
+version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",

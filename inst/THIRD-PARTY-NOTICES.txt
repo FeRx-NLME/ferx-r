@@ -13,7 +13,7 @@ licenses/.
 ferx-core, ferx-tools and ferx-search are built from the ferx-core repository
 at the commit src/rust/Cargo.lock pins, which is their complete source:
 
-  https://github.com/FeRx-NLME/ferx-core/tree/e4456e488401d11ad7e0fdf9a53a625d6cec739a
+  https://github.com/FeRx-NLME/ferx-core/tree/c9730d7e00b7226fb6d2c1fd0ba567c0612f3a11
 
 Crates linked into the compiled package (name, version, declared license):
 
@@ -80,7 +80,7 @@ Crates linked into the compiled package (name, version, declared license):
   hashbrown 0.16.1  MIT OR Apache-2.0
   hashbrown 0.17.2  MIT OR Apache-2.0
   hybrid-array 0.4.16  MIT OR Apache-2.0
-  indexmap 2.14.2  Apache-2.0 OR MIT
+  indexmap 2.15.0  Apache-2.0 OR MIT
   itoa 1.0.19  MIT OR Apache-2.0
   js-sys 0.3.107  MIT OR Apache-2.0
   libc 0.2.191  MIT OR Apache-2.0
@@ -381,7 +381,7 @@ Per-crate notes and license texts
 * hybrid-array 0.4.16 (MIT OR Apache-2.0)
   https://github.com/RustCrypto/hybrid-array
   texts: [a9040321c371], [70c9d40f1f95]
-* indexmap 2.14.2 (Apache-2.0 OR MIT)
+* indexmap 2.15.0 (Apache-2.0 OR MIT)
   https://github.com/indexmap-rs/indexmap
   texts: [a60eea817514], [ecc269ef87fd]
 * itoa 1.0.19 (MIT OR Apache-2.0)
@@ -1277,7 +1277,7 @@ fnv 1.0.7: LICENSE-APACHE
 gimli 0.33.0: LICENSE-APACHE
 hashbrown 0.16.1: LICENSE-APACHE
 hashbrown 0.17.2: LICENSE-APACHE
-indexmap 2.14.2: LICENSE-APACHE
+indexmap 2.15.0: LICENSE-APACHE
 js-sys 0.3.107: LICENSE-APACHE
 linux-raw-sys 0.12.1: LICENSE-APACHE
 log 0.4.35: LICENSE-APACHE
@@ -4720,7 +4720,7 @@ DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 [ecc269ef87fd]
-indexmap 2.14.2: LICENSE-MIT
+indexmap 2.15.0: LICENSE-MIT
 ==============================================================================
 Copyright (c) 2016--2017
 
