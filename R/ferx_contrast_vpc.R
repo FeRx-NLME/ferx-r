@@ -54,8 +54,10 @@
 #'     endpoint against another. The simulation still runs on the whole data
 #'     file; only the chosen endpoint's records are paired.
 #'   \item The observation records are the ones the simulation returns, each
-#'     with the \code{DV} and columns of its own data record, found by
-#'     \code{CMT}, \code{ID}, \code{TIME} and order within repeated times. So
+#'     with the \code{DV} and columns of its own data record, found by its
+#'     \code{ROW} (the data-file row) when that record has its \code{CMT},
+#'     \code{ID} and \code{TIME}, otherwise by those three and the order
+#'     within repeated times. So
 #'     a time-to-event endpoint's event records and the records a
 #'     \code{selection = "fit"} passed in \code{...} leaves out take no part.
 #'   \item A censored record (\code{CENS != 0}) is left out, counted in one
@@ -561,7 +563,8 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
 # finding 3).
 .ferx_cvpc_records <- function(sim, data, n_sim) {
   sim <- sim[is.na(sim$OBSERVED), , drop = FALSE]
-  first <- sim[sim$SIM == sim$SIM[1L], c("CMT", "ID", "TIME"), drop = FALSE]
+  first <- sim[sim$SIM == sim$SIM[1L],
+               intersect(c("CMT", "ID", "TIME", "ROW"), names(sim)), drop = FALSE]
   m <- .ferx_data_record_match(first, data)
   if (anyNA(m)) {
     i <- which(is.na(m))[[1L]]

@@ -643,3 +643,31 @@ test_that("scale = 'expit' and 'logit' transform both sides alike", {
   expect_identical(f("observed")(c(1, -2)), c(1, -2))
   expect_true(is.nan(f("log")(-1)))
 })
+
+test_that("the records pair with their data records by ROW when the simulation carries it (ferx-core #3591)", {
+  # Two data records share (ID, CMT, TIME) and a data selection simulates only
+  # the second (data-file row 5). By key, occurrence 1 reads the first twin's
+  # columns; ROW reads its own. Mutations: ROW left out of replicate 1's
+  # columns, or the ROW branch of .ferx_data_record_match() removed (ARM "a").
+  data <- data.frame(ID = c("1", "1", "1"), TIME = c(0, 1, 1),
+                     DV = c(10, 11, 12), ARM = c("x", "a", "b"))
+  attr(data, "data_row") <- c(2L, 4L, 5L)
+  sim <- data.frame(SIM = rep(1:2, each = 2L), ID = "1", TIME = c(0, 1, 0, 1),
+                    CMT = 1, DV_SIM = c(1, 2, 3, 4), OBSERVED = NA,
+                    ROW = c(2L, 5L, 2L, 5L))
+  rec <- ferx:::.ferx_cvpc_records(sim, data, 2L)
+  expect_identical(rec$obs$ARM, c("x", "b"))
+  expect_identical(rec$y_sim[, 2L], c(3, 4))
+  # The same simulation without ROW (a ferx before it) falls back to the key.
+  rec <- ferx:::.ferx_cvpc_records(sim[names(sim) != "ROW"], data, 2L)
+  expect_identical(rec$obs$ARM, c("x", "a"))
+  # Neither ROW nor the key finds a record: refused, naming the key.
+  e <- tryCatch(ferx:::.ferx_cvpc_records(transform(sim, ROW = ROW + 10L,
+                                                    TIME = TIME + 10),
+                                          data, 2L),
+                error = function(e) e)
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e),
+               "observations by (CMT, ID, TIME, occurrence): 2 of replicate 1's 2",
+               fixed = TRUE)
+})

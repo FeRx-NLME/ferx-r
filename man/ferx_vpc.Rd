@@ -38,10 +38,13 @@ one stratum each (a binary endpoint is never a stratum).}
 named as the fit's data file spells them (a column the model's
 \code{[data]} block renames goes by its new name), or \code{"CMT"}. Each
 observation reads them from its own record of the data file, found by
-its compartment, subject, time and occurrence (never by row order), and
+its \code{ROW} (the data-file row) when that record has the
+observation's compartment, subject and time, otherwise by those three
+and the occurrence among records sharing them (never by row order), and
 each simulated row takes the values of the observation it matches.
 Refused when an observation has no record there (the data changed since
-the fit). Passed to \code{vpc::vpc()}; refused for a binary endpoint.}
+the fit), and for \code{"ROW"}, the sdtab's own column. Passed to
+\code{vpc::vpc()}; refused for a binary endpoint.}
 
 \item{lloq, uloq}{Lower / upper limit of quantification; at most one. With
 both \code{NULL}, each is taken from the fit's \code{CENS = 1} /

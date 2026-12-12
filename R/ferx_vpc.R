@@ -90,10 +90,13 @@
 #'   named as the fit's data file spells them (a column the model's
 #'   \code{[data]} block renames goes by its new name), or \code{"CMT"}. Each
 #'   observation reads them from its own record of the data file, found by
-#'   its compartment, subject, time and occurrence (never by row order), and
+#'   its \code{ROW} (the data-file row) when that record has the
+#'   observation's compartment, subject and time, otherwise by those three
+#'   and the occurrence among records sharing them (never by row order), and
 #'   each simulated row takes the values of the observation it matches.
 #'   Refused when an observation has no record there (the data changed since
-#'   the fit). Passed to \code{vpc::vpc()}; refused for a binary endpoint.
+#'   the fit), and for \code{"ROW"}, the sdtab's own column. Passed to
+#'   \code{vpc::vpc()}; refused for a binary endpoint.
 #' @param lloq,uloq Lower / upper limit of quantification; at most one. With
 #'   both \code{NULL}, each is taken from the fit's \code{CENS = 1} /
 #'   \code{CENS = -1} rows.
@@ -603,20 +606,39 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 # engine's in the last bit where R's strtod has no long double (arm64 macOS;
 # x86_64 Linux parses as the engine does), #872.
 .ferx_vpc_key <- function(cmt, id, time, digits = 17L) {
-  k <- paste(cmt, as.character(id),
-             sprintf(paste0("%.", digits, "g"), as.numeric(time)), sep = "|")
+  k <- .ferx_record_key(cmt, id, time, digits)
   occ <- stats::ave(seq_along(k), k, FUN = seq_along)
   paste(k, occ, sep = "#")
 }
 
+# Whether every row of `d` carries `ROW`, the 1-based data-file row of its
+# record (ferx-core #3591): the exact key from an engine row to its record. A
+# fit or bundle from a ferx before it has none, nor does a sampled
+# time-to-event row.
+.ferx_has_row <- function(d) {
+  "ROW" %in% names(d) && !anyNA(d$ROW)
+}
+
+# .ferx_vpc_key() without the occurrence: compartment, subject and time.
+.ferx_record_key <- function(cmt, id, time, digits) {
+  paste(cmt, as.character(id),
+        sprintf(paste0("%.", digits, "g"), as.numeric(time)), sep = "|")
+}
+
 # For each replicate, in `obs` order, the row of `sim` that simulates each
 # observation. Refuses, naming `caller`, unless every replicate matches every
-# observation once. `digits` is the TIME key's (.ferx_vpc_key()).
+# observation once. Pairs by ROW (ferx-core #3591) when both sides carry it
+# (.ferx_has_row()) and every pair it makes has the same CMT, ID and TIME;
+# otherwise by .ferx_vpc_key() with `digits` for the TIME. The check matters:
+# the observations' ROW numbers the data file as it was fitted and the
+# simulation's the file as it is now, and a fit's old bundle may hold a data
+# column echoed under `[output] ROW`.
 #
 # Every replicate simulates the same records in the same order, so only the
-# first is keyed. A replicate with the same CMT, ID and TIME at every position
-# takes its pairing; any other is keyed on its own. Keying every row instead
-# cost ~5 s at 200 x 10,000 observations, more than the simulation (#796).
+# first is keyed. A replicate with the same CMT, ID, TIME (and ROW) at every
+# position takes its pairing; any other is keyed on its own. Keying every row
+# instead cost ~5 s at 200 x 10,000 observations, more than the simulation
+# (#796).
 .ferx_vpc_match <- function(obs, sim, n_sim, digits = 17L,
                             caller = "ferx_vpc()") {
   reps <- sort(unique(sim$SIM))
@@ -627,10 +649,20 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     ), caller)
   }
   n_obs <- nrow(obs)
+  by_row <- .ferx_has_row(obs) && .ferx_has_row(sim)
   k_obs <- .ferx_vpc_key(obs$CMT, obs$ID, obs$TIME, digits)
+  rec_obs <- .ferx_record_key(obs$CMT, obs$ID, obs$TIME, digits)
   rows <- unname(split(seq_len(nrow(sim)), factor(sim$SIM, levels = reps)))
   pair <- function(j) {
     r <- rows[[j]]
+    if (by_row) {
+      m <- match(obs$ROW, sim$ROW[r])
+      s <- r[m]
+      same <- rec_obs == .ferx_record_key(sim$CMT[s], sim$ID[s], sim$TIME[s], digits)
+      # Each observation its own row: an echoed `[output] ROW` could repeat
+      # (#874 review 2, N2).
+      if (all(same %in% TRUE) && !anyDuplicated(m)) return(m)
+    }
     m <- match(k_obs, .ferx_vpc_key(sim$CMT[r], sim$ID[r], sim$TIME[r], digits))
     if (anyNA(m)) {
       .ferx_vpc_mismatch(sprintf(
@@ -648,6 +680,7 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     ref <- rep(first, sum(same))
     eq <- (sim$CMT[pos] == sim$CMT[ref] & sim$ID[pos] == sim$ID[ref] &
              sim$TIME[pos] == sim$TIME[ref]) %in% TRUE
+    if (by_row) eq <- eq & (sim$ROW[pos] == sim$ROW[ref]) %in% TRUE
     same[same] <- colSums(matrix(!eq, nrow = length(first))) == 0L
   }
   idx <- lapply(seq_along(rows), function(j) {
@@ -789,8 +822,11 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     ))
   }
   # In any case, as the record columns among them are read (#873 review, 5).
+  # ROW exactly: the sdtab's own column, which the engine never reads from the
+  # data, so only that spelling collides with it (ferx-core #3591).
   reserved <- cols[toupper(cols) %in% c("ID", "TIME", "DV", "DV_SIM", "SIM",
-                                        "PRED", "IPRED", "OBSERVED", "DRAW")]
+                                        "PRED", "IPRED", "OBSERVED", "DRAW") |
+                     cols == "ROW"]
   if (length(reserved) > 0L) {
     .ferx_vpc_stop(paste0("`stratify` cannot use the column `", reserved[[1L]],
                           "`, which the VPC itself is built from."))

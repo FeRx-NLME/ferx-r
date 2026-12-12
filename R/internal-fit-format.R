@@ -440,12 +440,24 @@
   # case-insensitive compare covers those three, so a name the engine
   # delivered under another case is not reported as dropped.
   delivered <- tolower(names(result$sdtab))
-  dropped <- requested[!(tolower(requested) %in% delivered)]
-  if (length(dropped) == 0L) return(NULL)
+  # `ROW` is the engine's own column, the data-file row (ferx-core #3591): an
+  # `[output] ROW` arrives as that, never as a data column of the name, and the
+  # engine's W_OUTPUT_DUPLICATE saying so comes from the validation pass.
+  is_row <- toupper(requested) == "ROW"
+  dropped <- requested[!(tolower(requested) %in% delivered) & !is_row]
+  parts <- character(0)
+  if (any(is_row)) {
+    parts <- c(parts, paste0(
+      "`", requested[is_row][[1L]], "` named in [output] is the data-file row ",
+      "ferx writes itself, not a data column of that name; to keep such a ",
+      "column, rename it in [data] (e.g. `SRCROW = ROW`) and name the new ",
+      "name in [output]"
+    ))
+  }
+  if (length(dropped) == 0L && length(parts) == 0L) return(NULL)
 
   etas <- tolower(result$eta_names %||% character(0))
   is_eta <- tolower(dropped) %in% etas
-  parts <- character(0)
   if (any(is_eta)) {
     parts <- c(parts, sprintf(
       "%s named in [output] %s; sdtab holds per-observation rows only, so the declaration was ignored - the per-subject values are in `fit$ebe_etas`",

@@ -376,7 +376,7 @@ test_that("ferx_simulate on a [mixture] model returns the drawn class as MIXNUM"
                                         n_sim = 100L, seed = 7L))
 
   expect_identical(names(sim), c("DRAW", "SIM", "ID", "TIME", "CMT", "IPRED",
-                                 "DV_SIM", "OBSERVED", "MIXNUM"))
+                                 "DV_SIM", "OBSERVED", "MIXNUM", "ROW"))
   expect_type(sim$MIXNUM, "integer")
   expect_true(all(sim$MIXNUM %in% 1:2))
 
@@ -403,7 +403,7 @@ test_that("ferx_simulate on a non-mixture model has no MIXNUM column", {
   ex <- ferx_example("warfarin")
   sim <- ferx_simulate(ex$model, ex$data, n_sim = 1L, seed = 1L)
   expect_identical(names(sim), c("DRAW", "SIM", "ID", "TIME", "CMT", "IPRED",
-                                 "DV_SIM", "OBSERVED"))
+                                 "DV_SIM", "OBSERVED", "ROW"))
 })
 
 test_that("ferx_simulate(fit = ) on a [mixture] fit draws each class at its fitted Omega (#672)", {
@@ -514,11 +514,19 @@ test_that("T3: selection = \"fit\" leaves out a dose the fit dropped (#793)", {
   expect_identical(sum(rows$EVID == 1 & rows$TIME > 0), 10L)
   no_dose <- rs_csv_without(ex$data, rows$EVID == 1 & rows$TIME > 0)
   fit_rows <- sel_sim(ex$model, n_sim = 3L, seed = 1L, fit = fit, selection = "fit")
-  # The fit's reading is the data without those doses, value for value.
-  expect_identical(
-    fit_rows,
-    sel_sim(ex$model, no_dose, n_sim = 3L, seed = 1L, fit = fit, selection = "all")
-  )
+  # The fit's reading is the data without those doses, value for value; ROW
+  # numbers the rows of each file, the shorter one's after a dropped dose.
+  no_dose_rows <- sel_sim(ex$model, no_dose, n_sim = 3L, seed = 1L, fit = fit,
+                          selection = "all")
+  expect_identical(fit_rows[names(fit_rows) != "ROW"],
+                   no_dose_rows[names(no_dose_rows) != "ROW"])
+  # Each record's ROW in the full file: its row in the shorter one, plus the
+  # dropped doses before it. Mutation: ROW counted after the fit's selection
+  # (the two would then be equal, #874 review 1, finding 4).
+  dropped <- which(rows$EVID == 1 & rows$TIME > 0)
+  kept <- setdiff(seq_len(nrow(rows)), dropped)
+  expect_identical(fit_rows$ROW, kept[no_dose_rows$ROW])
+  expect_true(any(fit_rows$ROW > no_dose_rows$ROW))
   # Every record, the dose included: as many rows, other concentrations after it.
   all_rows <- sel_sim(ex$model, n_sim = 3L, seed = 1L, fit = fit)
   expect_identical(nrow(all_rows), nrow(fit_rows))
@@ -693,4 +701,27 @@ test_that("T9: ferx_simulate_with_uncertainty(selection = \"fit\") simulates the
   default <- run()
   expect_identical(default, run(selection = "all"))
   expect_identical(nrow(default), 220L)
+})
+
+test_that("ROW is each simulated record's data-file row, NA on a sampled TTE row (ferx-core #3591)", {
+  # Mutations: the ROW column not emitted; the rows shifted (header counted);
+  # a TTE row given its record's row.
+  ex <- ferx_example("warfarin")
+  sim <- ferx_simulate(ex$model, ex$data, n_sim = 2L, seed = 1L)
+  expect_identical(names(sim)[ncol(sim)], "ROW")
+  expect_type(sim$ROW, "integer")
+  d <- utils::read.csv(ex$data, colClasses = c(ID = "character"))
+  expect_identical(d$ID[sim$ROW], sim$ID)
+  expect_identical(as.numeric(d$TIME[sim$ROW]), sim$TIME)
+  expect_true(all(d$EVID[sim$ROW] == 0))
+  expect_identical(sim$ROW[sim$SIM == 2L], sim$ROW[sim$SIM == 1L])
+
+  ex <- ferx_example("pktte_joint")
+  sim <- suppressWarnings(ferx_simulate(ex$model, ex$data, n_sim = 1L,
+                                        seed = 1L, horizon = 200))
+  tte <- !is.na(sim$OBSERVED)
+  expect_true(any(tte))
+  expect_true(all(is.na(sim$ROW[tte])))
+  d <- utils::read.csv(ex$data, colClasses = c(ID = "character"))
+  expect_identical(as.numeric(d$TIME[sim$ROW[!tte]]), sim$TIME[!tte])
 })

@@ -124,7 +124,8 @@ test_that("trajectories carry MIXNUM on a [mixture] model only (ferx-core #2372)
   # helper-mixture-lint.R.
   res <- muffle_mixl_lint(ferx_simulate_adaptive(path, data, n_sim = 50L, seed = 1L))
   traj <- res$trajectories
-  expect_identical(tail(names(traj), 1L), "MIXNUM")
+  # MIXNUM, then ROW (ferx-core #3591), last.
+  expect_identical(tail(names(traj), 2L), c("MIXNUM", "ROW"))
   expect_type(traj$MIXNUM, "integer")
   per_run <- unique(traj[c("SIM", "ID", "MIXNUM")])
   expect_equal(nrow(per_run), nrow(unique(traj[c("SIM", "ID")])))

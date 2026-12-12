@@ -233,7 +233,7 @@
 #'       discrete-time Markov chain (below), nothing in this frame echoes the
 #'       data file's observations, since simulation is what produces that
 #'       column. Compare against the observed data by joining \code{data} on
-#'       ID/TIME yourself.}
+#'       \code{ROW} yourself.}
 #'     \item{\code{MIXNUM}}{\strong{Only for a \code{[mixture]} model}: the
 #'       1-based class the subject was simulated under, an integer. The class
 #'       is drawn from the mixing probabilities once per subject and replicate,
@@ -242,6 +242,13 @@
 #'       \code{$TABLE MIXNUM} under \code{$SIMULATION}: split a VPC by class
 #'       with \code{split(sim, sim$MIXNUM)}. The column is absent for any
 #'       other model.}
+#'     \item{\code{ROW}}{The 1-based row of \code{data} whose record this
+#'       row simulates, an integer: its position among the file's data
+#'       records, header excluded, counted before any \code{[data_selection]}
+#'       (the row in the file, not among the records kept). \code{NA} on a
+#'       time-to-event row, whose \code{TIME} is sampled. Last, and absent
+#'       when no row has one: a \code{[simulation]} design, or a model whose
+#'       only endpoint is time-to-event.}
 #'   }
 #'   Gaussian rows carry DRAW, SIM, ID, TIME, CMT, IPRED and DV_SIM, with
 #'   \code{OBSERVED = NA}. For a joint PK-TTE model each subject also yields a
@@ -268,13 +275,17 @@
 #'   discrete-time Markov rows, so
 #'   on a model with more than one kind of endpoint the frame is \strong{not} in
 #'   the row order of \code{data}. To put simulated values back into
-#'   \code{data}, take one \code{SIM} at a time and match on \code{ID},
-#'   \code{CMT}, \code{TIME} and, for repeated times, the order within them -
-#'   never by position. \code{ID} is the data file's text, so read the data's
-#'   ID column as text too (for example
-#'   \code{read.csv(path, colClasses = c(ID = "character"))}). A time-to-event
-#'   row's \code{TIME} is sampled, so it has no partner in \code{data}: match it
-#'   on \code{ID} and \code{CMT} only.
+#'   \code{data}, take one \code{SIM} at a time and match on \code{ROW},
+#'   never by position: \code{data[sim1$ROW, ]} is each simulated row's
+#'   record, for \code{data} the data frame passed or the file as
+#'   \code{read.csv()} reads it. A key of \code{ID}, \code{CMT} and
+#'   \code{TIME} is not exact: a \code{TIME} parsed in R can differ from the
+#'   engine's in its last bit, and repeated times pair only by order. A
+#'   time-to-event row's \code{TIME} is sampled and its \code{ROW} is
+#'   \code{NA}, so it has no partner in \code{data}: match it on \code{ID}
+#'   (the data file's text, so read that column as text, for example
+#'   \code{read.csv(path, colClasses = c(ID = "character"))}) and \code{CMT}
+#'   only.
 #'
 #'   The returned frame carries a \code{simulation_warnings} attribute (a
 #'   character vector, empty for a clean run) listing any per-subject simulation

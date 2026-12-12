@@ -452,3 +452,21 @@ test_that("a no-eta fit's ebes.csv has the engine's columns (#554)", {
   expect_identical(ferx:::.fitrx_parse_doubles(ebes$ofv_contribution),
                    fit$subject_summary$ofv_contribution)
 })
+
+test_that("a bundle ferx-core wrote for a model without Gaussian rows loads its ROW (#874 review 1, finding 3)", {
+  # Core's predictions.csv has no ROW column without a Gaussian row; the glue
+  # adds it for the binary rows it rebuilds. Mutation: the column not added
+  # (the loaded sdtab has no ROW).
+  skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
+  ex <- ferx_example("binary_logistic")
+  fit <- suppressWarnings(ferx_fit(ex$model, ex$data, covariance = FALSE,
+                                   verbose = FALSE))
+  expect_identical(sum(fit$subject_summary$n_obs), 0L)
+  expect_false(anyNA(fit$sdtab$ROW))
+  saved <- withr::local_tempfile(fileext = ".fitrx")
+  ferx_save_fit(fit, saved)
+  path <- fitrx_core_only_bundle(saved)
+  expect_false("ROW" %in% names(utils::read.csv(unz(path, "predictions.csv"))))
+  loaded <- suppressWarnings(ferx_load_fit(path))
+  expect_identical(loaded$sdtab$ROW, fit$sdtab$ROW)
+})
