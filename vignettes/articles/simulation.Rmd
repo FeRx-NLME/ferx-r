@@ -244,12 +244,12 @@ column. Multi-endpoint data are contrasted one endpoint at a time with
 Two things are missing in R for a `[binary_model]` or `[count_model]`
 endpoint:
 
-- **No predicted probabilities for new records.** `ferx_predict()`
-  predicts the continuous endpoints only, and there is no
-  `ferx_predict_categorical()` yet (planned for 0.6.0,
+- **No prediction function.** `ferx_predict()` predicts the continuous
+  endpoints only, and there is no `ferx_predict_categorical()` yet
+  (planned for 0.6.0,
   [ferx-r#274](https://github.com/FeRx-NLME/ferx-r/issues/274)), so R
-  cannot ask for P(DV = 1) at eta = 0 or at the EBEs for new data or new
-  times. The fit's own records do carry theirs: on a binary row of
+  has no call that returns a record's category probabilities without
+  simulating. The fit's own records do carry theirs: on a binary row of
   `fit$sdtab`, `PRED` is P(DV = 1) at eta = 0 and `IPRED` at the
   subject's EBEs; on a count row they are the mean count.
 - **No VPC in ferx.** `ferx_vpc()` shows continuous observations only, and
@@ -262,7 +262,11 @@ probability it was drawn around in `IPRED` (on a count row, the count and
 its mean). The mean of `IPRED` over replicates estimates P(DV = 1)
 without the sampling noise of the 0/1 draws. On a model with random effects
 it is averaged over them, so it is neither `PRED` nor `IPRED` of
-`fit$sdtab`. For a VPC band, take the proportion of 1s at each time in each
+`fit$sdtab`. To get those instead, for any records or times in `data`,
+simulate at fixed etas: with `etas = fit` each fitted subject is
+simulated at its EBEs, so `IPRED` is P(DV = 1) at the EBEs, and an `etas`
+frame of zeros (one column per eta, as in `fit$ebe_etas`) gives the value
+at eta = 0. For a VPC band, take the proportion of 1s at each time in each
 replicate, then its quantiles across replicates. The bundled
 `binary_logistic` example is a logistic regression on `CMT = 3` with no
 random effects, so here its band is Bernoulli sampling alone:
