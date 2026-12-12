@@ -46,72 +46,6 @@ vpc_err <- function(expr) {
   }, error = function(e) e)
 }
 
-# A joint Gaussian + binary + count model (#865): warfarin's PK on CMT 1, a
-# binary endpoint on CMT 3 (logit TH0) and a Poisson count on CMT 4
-# (log mean LBASE).
-vpc_joint_model <- local({
-  path <- NULL
-  function() {
-    if (is.null(path)) {
-      m <- readLines(ferx_example("warfarin")$model)
-      at <- grep("theta TVKA", m, fixed = TRUE)
-      m <- append(m, c("  theta TH0(0.0, -10.0, 10.0)",
-                       "  theta LBASE(1.0, -10.0, 10.0)"), after = at)
-      m <- c(m, "", "[binary_model]", "  cmt   = 3", "  logit = TH0", "",
-             "[count_model]", "  cmt        = 4", "  type       = poisson",
-             "  log_lambda = LBASE")
-      path <<- tempfile(fileext = ".ferx")
-      writeLines(m, path)
-    }
-    path
-  }
-})
-
-# Its fit on warfarin's data plus three binary and three count records per
-# subject, at TIME 24, 48 and 72. `cens = TRUE` censors the first ten PK
-# observations below an LLOQ of 2 (CENS = 1, DV = 2).
-vpc_joint_fit <- local({
-  cache <- list()
-  function(cens = FALSE) {
-    key <- if (cens) "cens" else "plain"
-    if (is.null(cache[[key]])) {
-      d <- utils::read.csv(ferx_example("warfarin")$data, colClasses = "character",
-                           check.names = FALSE)
-      ids <- unique(d$ID)
-      n <- 3L * length(ids)
-      set.seed(865)
-      extra <- function(cmt, dv) {
-        x <- d[rep(1L, n), , drop = FALSE]
-        x[] <- lapply(x, function(v) rep(".", n))
-        x$ID <- rep(ids, each = 3L)
-        x$TIME <- rep(c("24", "48", "72"), length(ids))
-        x$DV <- as.character(dv)
-        x$CMT <- as.character(cmt)
-        x$EVID <- "0"
-        x$MDV <- "0"
-        x$RATE <- "0"
-        x
-      }
-      # The counts are 0/1 too, so their DV cannot tell the two endpoints
-      # apart: only the model can.
-      d <- rbind(d, extra(3, stats::rbinom(n, 1, 0.4)), extra(4, stats::rbinom(n, 1, 0.5)))
-      d <- d[order(match(d$ID, ids), as.numeric(d$TIME), seq_len(nrow(d))), ]
-      if (cens) {
-        d$CENS <- "0"
-        pk <- which(d$CMT == "1" & d$EVID == "0")[1:10]
-        d$CENS[pk] <- "1"
-        d$DV[pk] <- "2"
-      }
-      data <- tempfile(fileext = ".csv")
-      utils::write.csv(d, data, row.names = FALSE, quote = FALSE)
-      cache[[key]] <<- suppressWarnings(ferx_fit(vpc_joint_model(), data, verbose = FALSE,
-                                                 covariance = FALSE,
-                                                 settings = list(maxiter = 30L)))
-    }
-    cache[[key]]
-  }
-})
-
 for (ids in c("numeric", "text")) {
 
   test_that(paste0("plain VPC: every replicate simulates exactly the fit's observations (", ids, " IDs)"), {
@@ -993,4 +927,211 @@ test_that("a Markov or TTE cmt among drawable endpoints is named with what it ha
   expect_identical(.ferx_vpc_elsewhere(kinds), c(
     "CMT 7, 8 are time-to-event endpoints: use ferx_vpc_tte() or ferx_vpc_cif() for their VPCs.",
     "CMT 5, 6 are Markov endpoints, which ferx cannot simulate yet, so they have no VPC."))
+})
+
+# -- stratify by record key (#872). The joint fit's data interleave its PK,
+# binary and count records; the engine emits each subject's PK rows first,
+# then its binary and count rows, so only a key finds each row's record. --
+
+# The REC of the data record (all columns character) at each (ID, CMT, TIME);
+# those keys are unique in the data this is used on.
+joint_rec <- function(d, id, cmt, time) {
+  o <- d[d$EVID == "0", ]
+  k <- paste(o$ID, o$CMT, as.numeric(o$TIME))
+  stopifnot(!anyDuplicated(k))
+  o$REC[match(paste(id, cmt, as.numeric(time)), k)]
+}
+
+# ferx_vpc()'s observation and simulation frames, before vpc sees them.
+joint_frames <- function(fit, cmt, stratify, n_sim = 3L, ...) {
+  .ferx_vpc_frames(fit, n_sim = n_sim, seed = 1L, cmt = cmt,
+                   stratify = stratify, lloq = NULL, uloq = NULL,
+                   horizon = NULL, ...)
+}
+
+# Every observation and every simulated row carries the REC of the record at
+# its own (ID, CMT, TIME).
+expect_joint_rec <- function(fr, d) {
+  expect_false(anyNA(fr$obs$REC))
+  expect_identical(as.character(fr$obs$REC),
+                   joint_rec(d, fr$obs$ID, fr$obs$CMT, fr$obs$TIME))
+  expect_identical(as.character(fr$sim$REC),
+                   joint_rec(d, fr$sim$ID, fr$sim$CMT, fr$sim$TIME))
+}
+
+joint_arm <- function(d, id) as.character(match(id, unique(d$ID)) %% 2L)
+
+test_that("stratify on a joint fit reads each count record's own columns (#872)", {
+  # Mutations: the positional attach (refuses); CMT dropped from the strata
+  # key (a count observation then reads the PK record at its ID and TIME).
+  fit <- vpc_joint_fit()
+  d <- vpc_joint_data()
+  db <- ferx_vpc(fit, n_sim = 5L, cmt = 4, stratify = "ARM", vpcdb = TRUE)
+  expect_setequal(as.character(unique(db$obs$strat)), c("0", "1"))
+  expect_identical(as.character(db$obs$ARM), joint_arm(d, db$obs$id))
+  expect_identical(as.character(db$sim$ARM), joint_arm(d, db$sim$id))
+  expect_setequal(as.character(db$obs$ARM[db$obs$id %in% c("1", "2")]), c("0", "1"))
+  fr <- joint_frames(fit, 4, "REC")
+  expect_equal(nrow(fr$obs), 30L)
+  expect_true(all(fr$obs$CMT == 4))
+  expect_joint_rec(fr, d)
+})
+
+test_that("stratify on a joint fit reads each continuous record's own columns (#872)", {
+  # Mutation: the positional attach (refused on the PK endpoint too).
+  fit <- vpc_joint_fit()
+  d <- vpc_joint_data()
+  db <- ferx_vpc(fit, n_sim = 5L, cmt = 1, stratify = "ARM", vpcdb = TRUE)
+  expect_setequal(as.character(unique(db$obs$strat)), c("0", "1"))
+  expect_identical(as.character(db$sim$ARM), joint_arm(d, db$sim$id))
+  fr <- joint_frames(fit, 1, "REC")
+  expect_equal(nrow(fr$obs), length(.fitrx_sdtab_blocks(fit)$gaussian))
+  expect_joint_rec(fr, d)
+})
+
+test_that("the strata key reads ID and TIME as the engine does: any case, a [data] map (#872)", {
+  # Mutation: the data's ID / TIME looked up by exact name (before #872 the
+  # check then passed on NULL and attached by position: silent wrong strata).
+  d <- vpc_joint_data()
+  lower <- vpc_joint_fit(edit = function(x) {
+    names(x)[match(c("ID", "TIME"), names(x))] <- c("id", "time")
+    x
+  }, tag = "lower")
+  expect_joint_rec(joint_frames(lower, 4, "REC"), d)
+  m <- readLines(vpc_joint_model())
+  mapped_model <- tempfile(fileext = ".ferx")
+  writeLines(c(m, "", "[data]", "  ID = SUBJ"), mapped_model)
+  mapped <- vpc_joint_fit(edit = function(x) {
+    names(x)[names(x) == "ID"] <- "SUBJ"
+    x
+  }, tag = "mapped", model = mapped_model)
+  expect_joint_rec(joint_frames(mapped, 4, "REC"), d)
+})
+
+test_that("a 17-digit TIME R parses apart from the engine still finds its record (#872)", {
+  # Mutation: the strata key at 17 digits (refuses).
+  t17 <- "48.001711645206508"
+  edit <- function(x) {
+    x$TIME[x$ID == "1" & x$CMT == "4" & x$TIME == "48"] <- t17
+    x
+  }
+  fit <- vpc_joint_fit(edit = edit, tag = "t17")
+  sd <- fit$sdtab
+  et <- sd$TIME[sd$CMT == 4 & as.character(sd$ID) == "1"][[2L]]
+  # The premise: the engine's value is not R's parse of the same text.
+  expect_false(et == as.numeric(t17))
+  expect_equal(et, as.numeric(t17), tolerance = 1e-14)
+  fr <- joint_frames(fit, 4, "REC")
+  expect_true(any(fr$obs$TIME == et))
+  expect_joint_rec(fr, edit(vpc_joint_data()))
+})
+
+test_that("two records at one (ID, CMT, TIME) keep their own columns, by occurrence (#872)", {
+  # Mutation: the occurrence dropped from the strata key (both read the first).
+  dup <- function(x) {
+    i <- which(x$ID == "2" & x$CMT == "4" & x$TIME == "48")
+    extra <- x[i, ]
+    extra$DV <- as.character(1 - as.numeric(x$DV[i]))
+    extra$REC <- "999"
+    rbind(x[seq_len(i), ], extra, x[-seq_len(i), ])
+  }
+  fit <- vpc_joint_fit(edit = dup, tag = "dup")
+  fr <- joint_frames(fit, 4, "REC")
+  rec <- vpc_joint_data()$REC[vpc_joint_data()$ID == "2" &
+                                vpc_joint_data()$CMT == "4" &
+                                vpc_joint_data()$TIME == "48"]
+  at <- as.character(fr$obs$ID) == "2" & fr$obs$TIME == 48
+  expect_identical(as.character(fr$obs$REC[at]), c(rec, "999"))
+  for (r in 1:3) {
+    s <- fr$sim[fr$sim$SIM == r, ]
+    expect_identical(as.character(s$REC), as.character(fr$obs$REC))
+  }
+})
+
+test_that("an observation with no data record refuses before simulating, naming its key (#872)", {
+  # Mutation: the refusal removed (an NA stratum reaches vpc).
+  local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
+  check <- function(e, n, of, first) {
+    expect_s3_class(e, "ferx_vpc_error")
+    msg <- conditionMessage(e)
+    expect_match(msg, paste0(
+      "ferx_vpc() could not read `stratify` for ", n, " of the fit's ", of,
+      " observations: the fit's data has no observation record at their ",
+      first), fixed = TRUE)
+    expect_match(msg, paste0(
+      "The data may have changed since the fit. Stratify on \"CMT\", or call ",
+      "vpc::vpc() directly with your own columns."), fixed = TRUE)
+    for (no in c("line up", "order", "simulat", ".csv")) {
+      expect_no_match(msg, no, fixed = TRUE)
+    }
+    msg
+  }
+  # A count record deleted after the fit.
+  fit <- vpc_joint_fit(tag = "gone")
+  d <- vpc_joint_data()
+  utils::write.csv(d[!(d$ID == "1" & d$CMT == "4" & d$TIME == "24"), ],
+                   fit$data_path, row.names = FALSE, quote = FALSE)
+  check(vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 4, stratify = "ARM")), 1, 30,
+        "ID, CMT and TIME (first: ID 1, CMT 4, TIME 24).")
+  # A PK TIME moved after the fit.
+  fit <- vpc_joint_fit(tag = "moved")
+  d$TIME[d$ID == "3" & d$CMT == "1" & d$EVID == "0" & d$TIME == "0.5"] <- "0.75"
+  utils::write.csv(d, fit$data_path, row.names = FALSE, quote = FALSE)
+  n_pk <- length(.fitrx_sdtab_blocks(fit)$gaussian)
+  check(vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 1, stratify = "ARM")), 1, n_pk,
+        "ID, CMT and TIME (first: ID 3, CMT 1, TIME 0.5).")
+  # One endpoint: the sdtab has no CMT, and neither does the key.
+  arm <- function(x) {
+    x$ARM <- as.character(match(x$ID, unique(x$ID)) %% 2L)
+    x
+  }
+  fit <- vpc_fit("warfarin", edit = arm, tag = "arm-moved")
+  w <- arm(utils::read.csv(ferx_example("warfarin")$data, colClasses = "character"))
+  w$TIME[w$ID == "3" & w$EVID == "0" & w$TIME == "0.5"] <- "0.75"
+  utils::write.csv(w, fit$data_path, row.names = FALSE, quote = FALSE)
+  msg <- check(vpc_err(ferx_vpc(fit, n_sim = 5L, stratify = "ARM")), 1,
+               nrow(vpc_obs(fit)), "ID and TIME (first: ID 3, TIME 0.5).")
+  expect_no_match(msg, "CMT 1", fixed = TRUE)
+})
+
+test_that("stratify = c(\"CMT\", ...) with no cmt: every endpoint's rows read their own records (#872)", {
+  # Mutation: the strata read before the CMT filter, with its row indices.
+  fit <- vpc_joint_fit()
+  d <- vpc_joint_data()
+  fr <- joint_frames(fit, NULL, c("CMT", "REC"))
+  expect_setequal(unique(fr$obs$CMT), c(1, 4))
+  expect_joint_rec(fr, d)
+  db <- ferx_vpc(fit, n_sim = 3L, stratify = c("CMT", "ARM"), vpcdb = TRUE)
+  expect_identical(as.character(db$obs$ARM), joint_arm(d, db$obs$id))
+  expect_identical(as.character(db$sim$ARM), joint_arm(d, db$sim$id))
+})
+
+test_that("joint PK-TTE: a per-subject stratum reaches obs and sim (#872, control)", {
+  grp <- function(x) {
+    x$GRP <- as.character(match(x$ID, unique(x$ID)) %% 2L)
+    x
+  }
+  fit <- vpc_fit("pktte_joint", edit = grp, tag = "grp")
+  d <- grp(utils::read.csv(ferx_example("pktte_joint")$data, colClasses = "character"))
+  db <- ferx_vpc(fit, n_sim = 3L, horizon = 200, stratify = "GRP", vpcdb = TRUE)
+  expect_setequal(as.character(unique(db$obs$strat)), c("0", "1"))
+  expect_identical(as.character(db$obs$GRP), joint_arm(d, db$obs$id))
+  expect_identical(as.character(db$sim$GRP), joint_arm(d, db$sim$id))
+})
+
+test_that("a count fit whose data have no CMT column keys its records at CMT 1 (#872)", {
+  # Mutation: an absent data CMT not read as 1 (refuses: the sdtab's count
+  # rows carry CMT 1).
+  edit <- function(x) {
+    x$CMT <- NULL
+    x$ARM <- as.character(match(x$ID, unique(x$ID)) %% 2L)
+    x
+  }
+  fit <- vpc_fit("count_poisson", edit = edit, tag = "nocmt")
+  expect_true(all(fit$sdtab$CMT[.fitrx_sdtab_blocks(fit)$discrete] == 1))
+  d <- edit(utils::read.csv(ferx_example("count_poisson")$data, colClasses = "character"))
+  db <- ferx_vpc(fit, n_sim = 3L, stratify = "ARM", vpcdb = TRUE)
+  expect_setequal(as.character(unique(db$obs$strat)), c("0", "1"))
+  expect_identical(as.character(db$obs$ARM), joint_arm(d, db$obs$id))
+  expect_identical(as.character(db$sim$ARM), joint_arm(d, db$sim$id))
 })

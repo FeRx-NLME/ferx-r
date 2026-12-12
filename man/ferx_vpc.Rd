@@ -34,9 +34,13 @@ binary. Required when the fit has more than one, unless \code{stratify}
 includes \code{"CMT"}, which shows every continuous and count endpoint,
 one stratum each (a binary endpoint is never a stratum).}
 
-\item{stratify}{Optional character vector of data columns to stratify by
-(read from the fit's data file, observation records), or \code{"CMT"}.
-Passed to \code{vpc::vpc()}; refused for a binary endpoint.}
+\item{stratify}{Optional character vector of data columns to stratify by,
+named as the fit's data file spells them, or \code{"CMT"}. Each
+observation reads them from its own record of the data file, found by
+its compartment, subject, time and occurrence (never by row order), and
+each simulated row takes the values of the observation it matches.
+Refused when an observation has no record there (the data changed since
+the fit). Passed to \code{vpc::vpc()}; refused for a binary endpoint.}
 
 \item{lloq, uloq}{Lower / upper limit of quantification; at most one. With
 both \code{NULL}, each is taken from the fit's \code{CENS = 1} /

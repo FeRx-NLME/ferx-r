@@ -86,9 +86,13 @@
 #'   binary. Required when the fit has more than one, unless \code{stratify}
 #'   includes \code{"CMT"}, which shows every continuous and count endpoint,
 #'   one stratum each (a binary endpoint is never a stratum).
-#' @param stratify Optional character vector of data columns to stratify by
-#'   (read from the fit's data file, observation records), or \code{"CMT"}.
-#'   Passed to \code{vpc::vpc()}; refused for a binary endpoint.
+#' @param stratify Optional character vector of data columns to stratify by,
+#'   named as the fit's data file spells them, or \code{"CMT"}. Each
+#'   observation reads them from its own record of the data file, found by
+#'   its compartment, subject, time and occurrence (never by row order), and
+#'   each simulated row takes the values of the observation it matches.
+#'   Refused when an observation has no record there (the data changed since
+#'   the fit). Passed to \code{vpc::vpc()}; refused for a binary endpoint.
 #' @param lloq,uloq Lower / upper limit of quantification; at most one. With
 #'   both \code{NULL}, each is taken from the fit's \code{CENS = 1} /
 #'   \code{CENS = -1} rows.
@@ -390,10 +394,11 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     .ferx_vpc_refuse_pc_limit(cens$lloq, cens$uloq, lloq, uloq)
   }
 
+  # The strata come from the data records before anything is simulated, so a
+  # refusal costs no simulation.
+  obs <- .ferx_vpc_obs_strata(obs, .ferx_fit_data_path(fit), fit$model_path,
+                          stratify)
   sim <- .ferx_vpc_simulate(fit, n_sim, seed, horizon)
-  if (!is.null(stratify)) {
-    sim <- .ferx_vpc_add_strata(sim, .ferx_fit_data_path(fit), stratify)
-  }
   sim <- sim[is.na(sim$OBSERVED), , drop = FALSE]
   if (!"CMT" %in% names(obs)) {
     sim_cmt <- unique(sim$CMT)
@@ -408,12 +413,11 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   }
   # The key carries CMT, so the other endpoints' rows simply go unmatched.
   idx <- .ferx_vpc_match(obs, sim, n_sim)
-  keep <- c("SIM", "ID", "TIME", "CMT", "DV_SIM", stratify[stratify != "CMT"])
-  sim_out <- sim[idx, keep, drop = FALSE]
+  sim_out <- sim[idx, c("SIM", "ID", "TIME", "CMT", "DV_SIM"), drop = FALSE]
+  # Each simulated row at its observation's PRED and strata.
   sim_out$PRED <- rep(obs$PRED, n_sim)
+  for (s in setdiff(stratify, "CMT")) sim_out[[s]] <- rep(obs[[s]], n_sim)
   rownames(sim_out) <- NULL
-  first <- idx[seq_len(nrow(obs))]
-  for (s in setdiff(stratify, "CMT")) obs[[s]] <- sim[[s]][first]
 
   obs_out <- obs[, c("ID", "TIME", "DV", "PRED", "CMT",
                      stratify[stratify != "CMT"]), drop = FALSE]
@@ -592,39 +596,45 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 # only text field and sits between numbers, so a key reads back one way.
 # Rows sharing (CMT, ID, TIME) are exchangeable draws, so pairing them by
 # occurrence is right in distribution even where a selection dropped one.
-.ferx_vpc_key <- function(cmt, id, time) {
-  k <- paste(cmt, as.character(id), sprintf("%.17g", as.numeric(time)),
-             sep = "|")
+# TIME is written with `digits` significant digits: 17, exact, between two
+# tables of the engine's (sdtab, simulation); 12 where one side is R's parse
+# of the data file, which for a TIME of 16 or more digits can differ from the
+# engine's in the last bit (#872).
+.ferx_vpc_key <- function(cmt, id, time, digits = 17L) {
+  k <- paste(cmt, as.character(id),
+             sprintf(paste0("%.", digits, "g"), as.numeric(time)), sep = "|")
   occ <- stats::ave(seq_along(k), k, FUN = seq_along)
   paste(k, occ, sep = "#")
 }
 
 # For each replicate, in `obs` order, the row of `sim` that simulates each
-# observation. Refuses unless every replicate matches every observation once.
+# observation. Refuses, naming `caller`, unless every replicate matches every
+# observation once. `digits` is the TIME key's (.ferx_vpc_key()).
 #
 # Every replicate simulates the same records in the same order, so only the
 # first is keyed. A replicate with the same CMT, ID and TIME at every position
 # takes its pairing; any other is keyed on its own. Keying every row instead
 # cost ~5 s at 200 x 10,000 observations, more than the simulation (#796).
-.ferx_vpc_match <- function(obs, sim, n_sim) {
+.ferx_vpc_match <- function(obs, sim, n_sim, digits = 17L,
+                            caller = "ferx_vpc()") {
   reps <- sort(unique(sim$SIM))
   if (length(reps) != n_sim) {
     .ferx_vpc_mismatch(sprintf(
       "the simulation returned %d replicates where %d were asked for",
       length(reps), n_sim
-    ))
+    ), caller)
   }
   n_obs <- nrow(obs)
-  k_obs <- .ferx_vpc_key(obs$CMT, obs$ID, obs$TIME)
+  k_obs <- .ferx_vpc_key(obs$CMT, obs$ID, obs$TIME, digits)
   rows <- unname(split(seq_len(nrow(sim)), factor(sim$SIM, levels = reps)))
   pair <- function(j) {
     r <- rows[[j]]
-    m <- match(k_obs, .ferx_vpc_key(sim$CMT[r], sim$ID[r], sim$TIME[r]))
+    m <- match(k_obs, .ferx_vpc_key(sim$CMT[r], sim$ID[r], sim$TIME[r], digits))
     if (anyNA(m)) {
       .ferx_vpc_mismatch(sprintf(
         "replicate %s matches %d of the fit's %d observations",
         format(reps[[j]]), sum(!is.na(m)), n_obs
-      ))
+      ), caller)
     }
     m
   }
@@ -644,9 +654,9 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   unlist(idx, use.names = FALSE)
 }
 
-.ferx_vpc_mismatch <- function(what) {
+.ferx_vpc_mismatch <- function(what, caller = "ferx_vpc()") {
   .ferx_vpc_stop(paste0(
-    "ferx_vpc() could not pair the simulation with the fit's observations by ",
+    caller, " could not pair the simulation with the fit's observations by ",
     "(CMT, ID, TIME, occurrence): ", what, ". This is a ferx bug, not a ",
     "problem with your data; please report it at ",
     "https://github.com/FeRx-NLME/ferx-r/issues."
@@ -760,15 +770,23 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   if (identical(side, "below")) limit - abs(limit) - 1 else limit + abs(limit) + 1
 }
 
-# The `stratify` columns of the fit's data, attached to every simulated row.
-# The simulation has one row per observation record of the data (EVID = 0,
-# MDV not 1: the engine does not simulate an EVID = 0, MDV = 1 record) per
-# replicate, in data order; that is checked (ID, and TIME on the continuous
-# rows) before a column is attached, and refused when it does not hold.
-.ferx_vpc_add_strata <- function(sim, data_path, stratify) {
-  data <- utils::read.csv(data_path, colClasses = "character",
-                          check.names = FALSE, na.strings = c(".", ""))
+# `obs` with the `stratify` columns of the fit's data (none for "CMT"), each
+# observation's from its own data record. A simulated row takes its
+# observation's values through the pairing, as it takes PRED. The record is
+# found by key - CMT when the sdtab carries one (an absent data CMT reads 1,
+# as the engine reads it), ID, TIME, and the occurrence among records sharing
+# those - never by row order: the engine emits a subject's Gaussian rows
+# first, then its time-to-event, binary and count rows (#872). The data's
+# record columns are read as the engine reads them (any case, the model's
+# `[data]` map), and TIME is keyed at 12 digits (.ferx_vpc_key()).
+# Occurrence is counted among the fit's observations and among the data's
+# records, so where a data selection drops the first of two records sharing a
+# key, the kept one reads the dropped one's columns; only a column that
+# differs between such twins shows it.
+.ferx_vpc_obs_strata <- function(obs, data_path, model_path, stratify) {
   cols <- setdiff(stratify, "CMT")
+  if (length(cols) == 0L) return(obs)
+  data <- .ferx_data_obs_rows(data_path, model_path)
   missing <- setdiff(cols, names(data))
   if (length(missing) > 0L) {
     .ferx_vpc_stop(paste0(
@@ -783,33 +801,25 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     .ferx_vpc_stop(paste0("`stratify` cannot use the column `", reserved[[1L]],
                           "`, which the VPC itself is built from."))
   }
-  if (length(cols) == 0L) return(sim)
-  num <- function(col) suppressWarnings(as.numeric(data[[col]]))
-  rec <- rep(TRUE, nrow(data))
-  if ("EVID" %in% names(data)) rec <- rec & num("EVID") %in% 0
-  if ("MDV" %in% names(data)) rec <- rec & !num("MDV") %in% 1
-  data <- data[rec, , drop = FALSE]
-  n <- nrow(data)
-  reps <- split(seq_len(nrow(sim)), sim$SIM)
-  cont <- is.na(sim$OBSERVED)
-  lined_up <- all(vapply(reps, function(i) {
-    length(i) == n && all(sim$ID[i] == data$ID) &&
-      all(!cont[i] | as.numeric(sim$TIME[i]) == as.numeric(data$TIME))
-  }, logical(1)))
-  if (!lined_up) {
+  has_cmt <- "CMT" %in% names(obs)
+  m <- match(
+    .ferx_vpc_key(if (has_cmt) obs$CMT else 1, obs$ID, obs$TIME, 12L),
+    .ferx_vpc_key(if (has_cmt) .ferx_record_col(data, "CMT") else 1,
+                  .ferx_record_col(data, "ID"), .ferx_record_col(data, "TIME"),
+                  12L)
+  )
+  if (anyNA(m)) {
+    i <- which(is.na(m))[[1L]]
     .ferx_vpc_stop(paste0(
-      "ferx_vpc() could not line the fit's data records up with the ",
-      "simulation to read `stratify` from them. Stratify on \"CMT\", or ",
-      "call vpc::vpc() directly with your own columns."
+      "ferx_vpc() could not read `stratify` for ", sum(is.na(m)), " of the ",
+      "fit's ", nrow(obs), " observations: the fit's data has no observation ",
+      "record at their ID", if (has_cmt) ", CMT" else "", " and TIME (first: ID ",
+      obs$ID[[i]], if (has_cmt) paste0(", CMT ", format(obs$CMT[[i]])) else "",
+      ", TIME ", format(obs$TIME[[i]], digits = 15L), "). The data may have ",
+      "changed since the fit. Stratify on \"CMT\", or call vpc::vpc() ",
+      "directly with your own columns."
     ))
   }
-  pos <- unlist(lapply(reps, seq_along), use.names = FALSE)
-  ord <- unlist(reps, use.names = FALSE)
-  for (s in cols) {
-    v <- utils::type.convert(data[[s]], as.is = TRUE)
-    out <- v[rep(NA_integer_, nrow(sim))]
-    out[ord] <- v[pos]
-    sim[[s]] <- out
-  }
-  sim
+  for (s in cols) obs[[s]] <- data[[s]][m]
+  obs
 }
