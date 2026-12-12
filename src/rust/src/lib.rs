@@ -12312,8 +12312,12 @@ fn apply_occasion_rule(population: &mut Population, rule: &ferx_core::IovOccasio
 /// The answer is the setting the engine that wrote the record ran under, which
 /// is not always `FitOptions::default()`: a key a later ferx-core started to
 /// record is absent from every older record, and the fill must re-score such a
-/// fit as it ran. Mirrors ferx-core's `ScoringSettingsWire` serde defaults, so
-/// a record reads the same through R as through the engine's `.fitrx` reader.
+/// fit as it ran. It applies to a record R holds in memory (`fit$scoring_settings`
+/// of an R object built before that key existed, e.g. kept with `saveRDS()`).
+/// ferx-core's `.fitrx` reader fills only `inner_kick`, the covariate-NN strengths
+/// and `keep_diagnostics`; it refuses a bundle record missing any other key, since
+/// every bundle it can load carries them (its format-1 fills went in ferx-core
+/// #2695; ferx-r #864).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum MissingKey {
     /// In every record since the record existed (ferx-core #1758 / #1805): a
@@ -12323,8 +12327,8 @@ enum MissingKey {
     /// Recorded since a later ferx-core; an older record is read as having run
     /// under this `[fit_options]` text.
     Fill(&'static str),
-    /// Recorded since a later ferx-core, whose wire fills today's
-    /// `FitOptions::default()`; the key is left at that default, as there.
+    /// Recorded since a later ferx-core; a record from before it is left at
+    /// today's `FitOptions::default()`.
     EngineDefault,
     /// An optional value (`Option` in ferx-core's record): absent, or NA, is
     /// unrecorded (`None`), and a post-hoc step keeps the caller's value, as
@@ -12355,15 +12359,15 @@ const SCORING_KEYS: &[RecordKey] = &[
     record_key("inner_maxiter", "inner_maxiter", MissingKey::Refuse),
     record_key("inner_tol", "inner_tol", MissingKey::Refuse),
     // Absent from a `sir.settings` block written between ferx-core #1758 and
-    // #426; ferx-core's wire fills today's default (`default_inner_restarts`).
+    // #426; left at today's default.
     record_key("inner_restarts", "inner_restarts", MissingKey::EngineDefault),
     // Absent from a record written before ferx-core #2013, whose fit ran no
-    // inner screen: `0`, as ferx-core's wire fills it - not today's default
-    // (`100`), which would screen where the fit did not.
+    // inner screen: `0` - not today's default (`100`), which would screen
+    // where the fit did not.
     record_key("inner_screen", "inner_screen", MissingKey::Fill("0")),
     // Absent from a record written before ferx-core #2095, whose fit ran no
-    // flip-flop twin seed: `false`, as ferx-core's wire fills it - not today's
-    // default (`true`), which would seed where the fit did not.
+    // flip-flop twin seed: `false` - not today's default (`true`), which would
+    // seed where the fit did not.
     record_key("inner_twin_seed", "inner_twin_seed", MissingKey::Fill("false")),
     // Absent from a record written before ferx-core #3159, whose fit kicked no
     // inner solve: `false` (`InnerKick::Never`), as ferx-core's wire fills it -
@@ -12381,9 +12385,8 @@ const SCORING_KEYS: &[RecordKey] = &[
     record_key("ode_method", "ode_method", MissingKey::Refuse),
     record_key("ode_stiff_abort_after", "ode_stiff_abort_after", MissingKey::Refuse),
     record_key("ode_auto_switch", "ode_auto_switch", MissingKey::Refuse),
-    // Absent from a record written before ferx-core #1835: `auto`, ferx-core's
-    // `default_gradient_method`, and a post-hoc step on that fit takes the
-    // caller's route as it did before.
+    // Absent from a record written before ferx-core #1835: `auto`, and a
+    // post-hoc step on that fit takes the caller's route as it did before.
     record_key("gradient_method", "gradient_method", MissingKey::Fill("auto")),
     // The covariate-NN penalty strengths the stage's objective carried (ferx-core
     // #1352); a recorded one wins over the caller's. Absent from a record written
@@ -12639,7 +12642,7 @@ fn apply_settings_record(
             (None, MissingKey::Unrecorded) => continue,
             (Some(v), MissingKey::Unrecorded) if is_na_scalar(v) => continue,
             (Some(v), _) => v,
-            // Left at `FitOptions::default()`, as ferx-core's wire fills it.
+            // Left at `FitOptions::default()`.
             (None, MissingKey::EngineDefault) => continue,
             (None, MissingKey::Fill(text)) => {
                 filled = Robj::from(*text);

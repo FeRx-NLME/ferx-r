@@ -633,7 +633,7 @@ ps_missing_fills <- list(inner_restarts = 1L, inner_screen = 0L, inner_twin_seed
                          gradient_method = "auto",
                          nn_l2_lambda = NA_real_, nn_smooth_lambda = NA_real_)
 
-test_that("S16: a missing key is filled as ferx-core's wire fills it, or refused with the way out (#535)", {
+test_that("S16: a missing key in a record in memory is filled as its engine ran, or refused with the way out (#535, #864)", {
   decode <- function(kind, record, field) {
     ferx:::ferx_rust_settings_record(kind, record, "ferx_covariance", field)
   }
