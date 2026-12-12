@@ -291,6 +291,12 @@ ferx_rust_method_token_labels <- function(tokens) {
 
 #' @title Internal Rust backend binding
 #' @keywords internal
+ferx_rust_fit_options_method_labels <- function(lines) {
+  .Call("wrap__ferx_rust_fit_options_method_labels", lines)
+}
+
+#' @title Internal Rust backend binding
+#' @keywords internal
 ferx_rust_compact_theta_blocks <- function(theta_names) {
   .Call("wrap__ferx_rust_compact_theta_blocks", theta_names)
 }
