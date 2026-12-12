@@ -78,7 +78,8 @@ eta = 0, \code{IPRED} at the EBEs. For other records or times, use
 \code{DV_SIM} and the probability P(DV = 1) (or the mean count) it was
 drawn around in \code{IPRED}. With \code{etas = fit} that \code{IPRED} is
 the value at each fitted subject's EBEs, and with an \code{etas} frame of
-zeros the value at eta = 0. With drawn etas, the mean of \code{IPRED} over
+zeros (on an IOV model, a \code{kappas} frame of zeros too) the value at
+eta = 0. With drawn etas, the mean of \code{IPRED} over
 replicates is averaged over the random effects, so once the model has an
 eta it is neither \code{PRED} nor \code{IPRED}. See the "Binary and count
 endpoints" section of the simulation article.

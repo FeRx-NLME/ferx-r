@@ -265,8 +265,9 @@ it is averaged over them, so it is neither `PRED` nor `IPRED` of
 `fit$sdtab`. To get those instead, for any records or times in `data`,
 simulate at fixed etas: with `etas = fit` each fitted subject is
 simulated at its EBEs, so `IPRED` is P(DV = 1) at the EBEs, and an `etas`
-frame of zeros (one column per eta, as in `fit$ebe_etas`) gives the value
-at eta = 0. For a VPC band, take the proportion of 1s at each time in each
+frame of zeros (one column per eta, as in `fit$ebe_etas`; on an IOV
+model, a `kappas` frame of zeros too, or the kappas are drawn) gives the
+value at eta = 0. For a VPC band, take the proportion of 1s at each time in each
 replicate, then its quantiles across replicates. The bundled
 `binary_logistic` example is a logistic regression on `CMT = 3` with no
 random effects, so here its band is Bernoulli sampling alone:
