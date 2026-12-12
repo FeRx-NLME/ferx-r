@@ -5244,13 +5244,6 @@ fn unknown_record_keys(record: Option<&serde_json::Value>, known: &[&str]) -> Ve
         })
 }
 
-/// Remove `keys` from a settings record (`fit.json` object), keeping the rest.
-fn remove_record_keys(record: Option<&mut serde_json::Value>, keys: &[String]) {
-    if let Some(r) = record.and_then(serde_json::Value::as_object_mut) {
-        r.retain(|k, _| !keys.contains(k));
-    }
-}
-
 /// Whether `value` is an `iov_occasion` this ferx can read.
 fn known_iov_occasion(value: &serde_json::Value) -> bool {
     match serde_json::from_value::<IovOccasionRule>(value.clone()) {
@@ -5269,7 +5262,8 @@ struct PreparedBundle {
     bytes: Option<Vec<u8>>,
     /// What stands in for line breaks in the IDs core reads from it.
     escapes: Option<LineBreakEscapes>,
-    /// The unknown keys dropped from `scoring_settings` / `sir.settings`.
+    /// The keys of `scoring_settings` / `sir.settings` this ferx does not know, which
+    /// core's reader skips.
     dropped_scoring: Vec<String>,
     dropped_sir: Vec<String>,
     /// The JSON of an `iov_occasion` this ferx cannot read.
@@ -5278,12 +5272,11 @@ struct PreparedBundle {
 
 /// Make a bundle fit to hand ferx-core's loader, which would otherwise misread it.
 ///
-/// Core ignores a key it does not know inside `scoring_settings` and `sir.settings`, so
-/// a bundle from a newer ferx-core would load a part of its record as the whole without
-/// a word. Such a key is dropped here, the rest of the record kept, and the caller
-/// warns, naming it (ferx-r #535, #857): the post-hoc steps replay every setting this
-/// ferx knows as the fit ran, and the warning says which ones they cannot. An `iov_occasion` of an unknown shape
-/// fails core's whole read, and is dropped the same way (ferx-r #524).
+/// Core's reader skips a key it does not know inside `scoring_settings` and
+/// `sir.settings` (a record from a newer ferx-core) and keeps the rest of the record,
+/// without a word. Such keys are only collected here, for the caller to warn about
+/// (ferx-r #535, #857); the bytes are left as they are. An `iov_occasion` of an
+/// unknown shape fails core's whole read, and is dropped (ferx-r #524).
 ///
 /// Line breaks inside quoted cells are escaped (see [`line_break_changes`]).
 fn prepare_bundle(bundle: &[u8]) -> std::result::Result<PreparedBundle, String> {
@@ -5312,19 +5305,9 @@ fn prepare_bundle(bundle: &[u8]) -> std::result::Result<PreparedBundle, String> 
             .filter(|v| !v.is_null() && !known_iov_occasion(v))
             .map(serde_json::Value::to_string);
 
-        let edited = !prepared.dropped_scoring.is_empty()
-            || !prepared.dropped_sir.is_empty()
-            || prepared.dropped_iov_occasion.is_some();
-        if edited {
+        if prepared.dropped_iov_occasion.is_some() {
             let top = wire.as_object_mut().ok_or("fit.json: not an object")?;
-            remove_record_keys(top.get_mut("scoring_settings"), &prepared.dropped_scoring);
-            if prepared.dropped_iov_occasion.is_some() {
-                top.remove("iov_occasion");
-            }
-            remove_record_keys(
-                top.get_mut("sir").and_then(|s| s.get_mut("settings")),
-                &prepared.dropped_sir,
-            );
+            top.remove("iov_occasion");
             let json = serde_json::to_vec(&wire).map_err(|e| format!("fit.json: {e}"))?;
             replaced.insert("fit.json".to_string(), Some(json));
         }
@@ -12600,8 +12583,8 @@ fn is_na_scalar(v: &Robj) -> bool {
 /// #535): under the model file's settings, with the caller's explicit
 /// arguments passed as engine options rather than written into a synthesised
 /// default record, whose `ode_abstol` would override the file's (ferx-core
-/// #3579). Empty for a record read from a bundle, from which `ferx_load_fit()`
-/// drops a key this ferx does not know itself (ferx-r #857).
+/// #3579). Empty for a record read from a bundle: core's reader skips a key this
+/// ferx does not know there, and `ferx_load_fit()` warns (ferx-r #857).
 /// `fix` is the edit that repairs the record in place.
 fn record_recovery_hint(field: &str, fix: &str) -> String {
     let mut parts = field.split('$');
@@ -12622,8 +12605,8 @@ fn record_recovery_hint(field: &str, fix: &str) -> String {
 /// decode). A missing key is filled from its row, or refused when the row says
 /// so; an unknown key is refused by name (ferx-r #535). Unlike ferx-core's
 /// serde wire, which ignores an unknown key, the glue refuses it: on a fit in
-/// memory it is an edit, and `ferx_load_fit()` drops such a key from a bundle's
-/// record before it gets here (ferx-r #857).
+/// memory it is an edit; in a bundle's record core's reader skips it, and
+/// `ferx_load_fit()` warns (ferx-r #857).
 fn apply_settings_record(
     entry_point: &str,
     field: &str,
