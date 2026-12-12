@@ -354,8 +354,9 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
       "method coped (informational). To skip the stiffness probe, name the ",
       "stiff method the note names as ode_method (ferx-core #3206), which ",
       "then runs every segment. Do not pin ode_method = \"rk45\" on the ",
-      "strength of this note: the escalated segments are the ones the probe judged stiff, so an ",
-      "explicit stepper can exhaust its step budget on them and move the OFV ",
+      "strength of this note: the escalated segments are the ones the probe ",
+      "judged stiff, so an explicit stepper can exhaust its step budget on ",
+      "them and move the OFV ",
       "(ferx-core #3154)."
     ))
   }

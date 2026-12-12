@@ -378,7 +378,8 @@ ferx_section_headers <- function(lines) {
   # The `~ 0 FIX` placeholders the engine takes out of the model (ferx-core
   # #3150, #3201, #3381) are not etas or kappas of it; the engine names them
   # (ferx-core #3583). A file whose blocks it cannot read (an unknown block)
-  # drops nothing here, so inspect still describes it.
+  # drops nothing here, so inspect still describes it; nor does one whose
+  # [parameters] it cannot parse, as in the engine's own parse.
   dropped <- tryCatch(ferx_rust_zero_fix_drops(normalizePath(path)),
                       error = function(e) character(0))
   iiv <- iiv[!iiv %in% dropped]
