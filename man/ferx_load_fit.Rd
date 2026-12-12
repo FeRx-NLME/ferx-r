@@ -62,13 +62,17 @@ malformed, or two copies of them that disagree, still refuse the load.
 
 A \code{scoring_settings} or \code{sir.settings} record that names a
 setting this ferx does not know - a bundle written by a newer ferx-core -
-is not loaded: \code{fit$scoring_settings} / \code{fit$sir_settings} is
-\code{NULL}, one warning of class
-\code{ferx_settings_record_dropped_warning} names the keys (\code{keys})
-and the record (\code{record}), and the rest of the bundle loads.
-\code{\link{ferx_covariance}} and \code{\link{ferx_sir}} then run as on a
-fit that records none. A setting the record lacks (one written before the
-engine recorded it) is filled with the value that engine ran under.
+loads without that setting: \code{fit$scoring_settings} /
+\code{fit$sir_settings} holds every other setting of the record, and one
+warning of class \code{ferx_settings_record_dropped_warning} names the
+dropped keys (\code{keys}) and the record (\code{record}).
+\code{\link{ferx_covariance}} and \code{\link{ferx_sir}}, where they
+read that record, re-score under the rest of it, without the dropped
+settings. A record on a fit in memory that lacks a setting (one written
+before the engine recorded it, as in a fit kept with \code{saveRDS()}) is
+read with the value that engine ran under. A bundle's record is read by
+ferx-core itself, which refuses one that lacks a setting it has no default
+for.
 
 An \code{iov_occasion} this ferx does not recognise (not
 \code{"column"}, \code{"per_dose"} or \code{{"time_windows": [...]}}) -

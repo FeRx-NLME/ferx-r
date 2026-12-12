@@ -45,13 +45,17 @@
 #'
 #' A \code{scoring_settings} or \code{sir.settings} record that names a
 #' setting this ferx does not know - a bundle written by a newer ferx-core -
-#' is not loaded: \code{fit$scoring_settings} / \code{fit$sir_settings} is
-#' \code{NULL}, one warning of class
-#' \code{ferx_settings_record_dropped_warning} names the keys (\code{keys})
-#' and the record (\code{record}), and the rest of the bundle loads.
-#' \code{\link{ferx_covariance}} and \code{\link{ferx_sir}} then run as on a
-#' fit that records none. A setting the record lacks (one written before the
-#' engine recorded it) is filled with the value that engine ran under.
+#' loads without that setting: \code{fit$scoring_settings} /
+#' \code{fit$sir_settings} holds every other setting of the record, and one
+#' warning of class \code{ferx_settings_record_dropped_warning} names the
+#' dropped keys (\code{keys}) and the record (\code{record}).
+#' \code{\link{ferx_covariance}} and \code{\link{ferx_sir}}, where they
+#' read that record, re-score under the rest of it, without the dropped
+#' settings. A record on a fit in memory that lacks a setting (one written
+#' before the engine recorded it, as in a fit kept with \code{saveRDS()}) is
+#' read with the value that engine ran under. A bundle's record is read by
+#' ferx-core itself, which refuses one that lacks a setting it has no default
+#' for.
 #'
 #' An \code{iov_occasion} this ferx does not recognise (not
 #' \code{"column"}, \code{"per_dose"} or \code{{"time_windows": [...]}}) -
@@ -216,16 +220,16 @@ ferx_load_fit <- function(path) {
 .FITRX_INTERFACE_KEYS <- c("call_settings", "model_file_settings", "data_name",
                            "model_name", "gradient", "gradient_used")
 
-# Warn about what `ferx_rust_load_fit()` dropped from a bundle before core read it.
+# Warn about the parts of a bundle this ferx does not load.
 #
 # A key this ferx does not know in a settings record - a bundle written by a newer
-# ferx-core, whose record gained a setting - drops that record with a
-# `ferx_settings_record_dropped_warning` naming it (#535): the fit is then one
-# that records none. ferx-core's own reader ignores such a key and keeps the
-# record; R does not, since re-scoring under the record without a setting the
-# writer used would not repeat the writer's run. An `iov_occasion` of another
-# shape drops the field with a `ferx_iov_occasion_dropped_warning` naming the
-# value (#524), and the post-hoc steps fall back to the model file's rule.
+# ferx-core, whose record gained a setting - is skipped by ferx-core's reader,
+# which loads the rest of the record without a word. R warns, with a
+# `ferx_settings_record_dropped_warning` naming the keys (#535, #857), since
+# re-scoring without a setting the writer used may not repeat the writer's run.
+# An `iov_occasion` of another shape drops the field with a
+# `ferx_iov_occasion_dropped_warning` naming the value (#524), and the post-hoc
+# steps fall back to the model file's rule.
 .fitrx_warn_dropped_records <- function(loaded) {
   records <- list(
     list(kind = "scoring_settings", block = "scoring_settings",
@@ -234,13 +238,16 @@ ferx_load_fit <- function(path) {
   )
   for (r in records) {
     if (length(r$unknown) == 0L) next
+    one <- length(r$unknown) == 1L
     warning(warningCondition(paste0(
       "ferx_load_fit: the bundle's `", r$block, "` record names ",
-      if (length(r$unknown) == 1L) "a setting" else "settings",
-      " this ferx does not know (", paste0("\"", r$unknown, "\"", collapse = ", "),
-      "), so fit$", r$kind, " is not loaded; it was likely written by a newer ",
-      "ferx-core. The rest of the fit loads, and ferx_covariance() / ferx_sir() ",
-      "run as on a fit that records no ", r$kind, ". Update ferx to keep it."),
+      if (one) "a setting" else "settings", " this ferx does not know (",
+      paste0("\"", r$unknown, "\"", collapse = ", "), "), likely written by a ",
+      "newer ferx-core, so fit$", r$kind, " loads without ",
+      if (one) "it" else "them", ". The post-hoc steps that read this record ",
+      "re-score under the rest of it, without ",
+      if (one) "that setting" else "those settings", ". Update ferx to keep ",
+      if (one) "it" else "them", "."),
       class = "ferx_settings_record_dropped_warning", keys = r$unknown,
       record = r$kind))
   }

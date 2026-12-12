@@ -5258,7 +5258,8 @@ struct PreparedBundle {
     bytes: Option<Vec<u8>>,
     /// What stands in for line breaks in the IDs core reads from it.
     escapes: Option<LineBreakEscapes>,
-    /// The unknown keys that dropped `scoring_settings` / `sir.settings`.
+    /// The keys of `scoring_settings` / `sir.settings` this ferx does not know, which
+    /// core's reader skips.
     dropped_scoring: Vec<String>,
     dropped_sir: Vec<String>,
     /// The JSON of an `iov_occasion` this ferx cannot read.
@@ -5267,11 +5268,11 @@ struct PreparedBundle {
 
 /// Make a bundle fit to hand ferx-core's loader, which would otherwise misread it.
 ///
-/// Core ignores a key it does not know inside `scoring_settings` and `sir.settings`, so
-/// a bundle from a newer ferx-core would load a part of its record as the whole, and
-/// the post-hoc steps would replay the fit under other settings. Such a record is
-/// dropped, and the caller warns (ferx-r #535). An `iov_occasion` of an unknown shape
-/// fails core's whole read, and is dropped the same way (ferx-r #524).
+/// Core's reader skips a key it does not know inside `scoring_settings` and
+/// `sir.settings` (a record from a newer ferx-core) and keeps the rest of the record,
+/// without a word. Such keys are only collected here, for the caller to warn about
+/// (ferx-r #535, #857); the bytes are left as they are. An `iov_occasion` of an
+/// unknown shape fails core's whole read, and is dropped (ferx-r #524).
 ///
 /// Line breaks inside quoted cells are escaped (see [`line_break_changes`]).
 fn prepare_bundle(bundle: &[u8]) -> std::result::Result<PreparedBundle, String> {
@@ -5300,22 +5301,9 @@ fn prepare_bundle(bundle: &[u8]) -> std::result::Result<PreparedBundle, String> 
             .filter(|v| !v.is_null() && !known_iov_occasion(v))
             .map(serde_json::Value::to_string);
 
-        let edited = !prepared.dropped_scoring.is_empty()
-            || !prepared.dropped_sir.is_empty()
-            || prepared.dropped_iov_occasion.is_some();
-        if edited {
+        if prepared.dropped_iov_occasion.is_some() {
             let top = wire.as_object_mut().ok_or("fit.json: not an object")?;
-            if !prepared.dropped_scoring.is_empty() {
-                top.remove("scoring_settings");
-            }
-            if prepared.dropped_iov_occasion.is_some() {
-                top.remove("iov_occasion");
-            }
-            if !prepared.dropped_sir.is_empty() {
-                if let Some(sir) = top.get_mut("sir").and_then(|s| s.as_object_mut()) {
-                    sir.remove("settings");
-                }
-            }
+            top.remove("iov_occasion");
             let json = serde_json::to_vec(&wire).map_err(|e| format!("fit.json: {e}"))?;
             replaced.insert("fit.json".to_string(), Some(json));
         }
@@ -12285,8 +12273,12 @@ fn apply_occasion_rule(population: &mut Population, rule: &ferx_core::IovOccasio
 /// The answer is the setting the engine that wrote the record ran under, which
 /// is not always `FitOptions::default()`: a key a later ferx-core started to
 /// record is absent from every older record, and the fill must re-score such a
-/// fit as it ran. Mirrors ferx-core's `ScoringSettingsWire` serde defaults, so
-/// a record reads the same through R as through the engine's `.fitrx` reader.
+/// fit as it ran. It applies to a record R holds in memory (`fit$scoring_settings`
+/// of an R object built before that key existed, e.g. kept with `saveRDS()`).
+/// ferx-core's `.fitrx` reader fills only `inner_kick`, the covariate-NN strengths
+/// and `keep_diagnostics`; it refuses a bundle record missing any other key, since
+/// every bundle it can load carries them (its format-1 fills went in ferx-core
+/// #2695; ferx-r #864).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum MissingKey {
     /// In every record since the record existed (ferx-core #1758 / #1805): a
@@ -12296,8 +12288,8 @@ enum MissingKey {
     /// Recorded since a later ferx-core; an older record is read as having run
     /// under this `[fit_options]` text.
     Fill(&'static str),
-    /// Recorded since a later ferx-core, whose wire fills today's
-    /// `FitOptions::default()`; the key is left at that default, as there.
+    /// Recorded since a later ferx-core; a record from before it is left at
+    /// today's `FitOptions::default()`.
     EngineDefault,
     /// An optional value (`Option` in ferx-core's record): absent, or NA, is
     /// unrecorded (`None`), and a post-hoc step keeps the caller's value, as
@@ -12328,15 +12320,15 @@ const SCORING_KEYS: &[RecordKey] = &[
     record_key("inner_maxiter", "inner_maxiter", MissingKey::Refuse),
     record_key("inner_tol", "inner_tol", MissingKey::Refuse),
     // Absent from a `sir.settings` block written between ferx-core #1758 and
-    // #426; ferx-core's wire fills today's default (`default_inner_restarts`).
+    // #426; left at today's default.
     record_key("inner_restarts", "inner_restarts", MissingKey::EngineDefault),
     // Absent from a record written before ferx-core #2013, whose fit ran no
-    // inner screen: `0`, as ferx-core's wire fills it - not today's default
-    // (`100`), which would screen where the fit did not.
+    // inner screen: `0` - not today's default (`100`), which would screen
+    // where the fit did not.
     record_key("inner_screen", "inner_screen", MissingKey::Fill("0")),
     // Absent from a record written before ferx-core #2095, whose fit ran no
-    // flip-flop twin seed: `false`, as ferx-core's wire fills it - not today's
-    // default (`true`), which would seed where the fit did not.
+    // flip-flop twin seed: `false` - not today's default (`true`), which would
+    // seed where the fit did not.
     record_key("inner_twin_seed", "inner_twin_seed", MissingKey::Fill("false")),
     // Absent from a record written before ferx-core #3159, whose fit kicked no
     // inner solve: `false` (`InnerKick::Never`), as ferx-core's wire fills it -
@@ -12354,9 +12346,8 @@ const SCORING_KEYS: &[RecordKey] = &[
     record_key("ode_method", "ode_method", MissingKey::Refuse),
     record_key("ode_stiff_abort_after", "ode_stiff_abort_after", MissingKey::Refuse),
     record_key("ode_auto_switch", "ode_auto_switch", MissingKey::Refuse),
-    // Absent from a record written before ferx-core #1835: `auto`, ferx-core's
-    // `default_gradient_method`, and a post-hoc step on that fit takes the
-    // caller's route as it did before.
+    // Absent from a record written before ferx-core #1835: `auto`, and a
+    // post-hoc step on that fit takes the caller's route as it did before.
     record_key("gradient_method", "gradient_method", MissingKey::Fill("auto")),
     // The covariate-NN penalty strengths the stage's objective carried (ferx-core
     // #1352); a recorded one wins over the caller's. Absent from a record written
@@ -12556,8 +12547,8 @@ fn is_na_scalar(v: &Robj) -> bool {
 /// #535): under the model file's settings, with the caller's explicit
 /// arguments passed as engine options rather than written into a synthesised
 /// default record, whose `ode_abstol` would override the file's (ferx-core
-/// #3579). Empty for a record read from a bundle, which `ferx_load_fit()` drops
-/// itself when it names a key this ferx does not know.
+/// #3579). Empty for a record read from a bundle: core's reader skips a key this
+/// ferx does not know there, and `ferx_load_fit()` warns (ferx-r #857).
 /// `fix` is the edit that repairs the record in place.
 fn record_recovery_hint(field: &str, fix: &str) -> String {
     let mut parts = field.split('$');
@@ -12578,8 +12569,8 @@ fn record_recovery_hint(field: &str, fix: &str) -> String {
 /// decode). A missing key is filled from its row, or refused when the row says
 /// so; an unknown key is refused by name (ferx-r #535). Unlike ferx-core's
 /// serde wire, which ignores an unknown key, the glue refuses it: on a fit in
-/// memory it is an edit, and `ferx_load_fit()` drops a bundle's record that
-/// carries one before it gets here.
+/// memory it is an edit; in a bundle's record core's reader skips it, and
+/// `ferx_load_fit()` warns (ferx-r #857).
 fn apply_settings_record(
     entry_point: &str,
     field: &str,
@@ -12612,7 +12603,7 @@ fn apply_settings_record(
             (None, MissingKey::Unrecorded) => continue,
             (Some(v), MissingKey::Unrecorded) if is_na_scalar(v) => continue,
             (Some(v), _) => v,
-            // Left at `FitOptions::default()`, as ferx-core's wire fills it.
+            // Left at `FitOptions::default()`.
             (None, MissingKey::EngineDefault) => continue,
             (None, MissingKey::Fill(text)) => {
                 filled = Robj::from(*text);
