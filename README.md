@@ -52,11 +52,11 @@ on memory tends to give up. Drop it by setting `CARGO_FEATURES` in the
 environment:
 
 ```bash
-CARGO_FEATURES="--no-default-features --features ci,survival,markov" R CMD INSTALL .
+CARGO_FEATURES="--no-default-features --features ci" R CMD INSTALL .
 ```
 
-Keep `ci`, `survival` and `markov`: they carry the covariance step,
-time-to-event and Markov-model support. A build without `nn` rejects a model
+Time-to-event, binary, count and Markov-model support is not optional and
+ships in every build. A build without `nn` rejects a model
 declaring `[covariate_nn]` with `E_NN_FEATURE_DISABLED`; everything else is
 unchanged.
 

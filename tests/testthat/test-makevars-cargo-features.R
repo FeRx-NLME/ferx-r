@@ -97,13 +97,13 @@ test_that("CARGO_FEATURES defaults to the shipped feature set", {
   mk <- skip_unless_make_probe_works()
   expect_equal(
     resolve_make_var(mk, "CARGO_FEATURES", env = clean_env()),
-    "--no-default-features --features ci,nn,survival,markov"
+    "--no-default-features --features ci,nn"
   )
 })
 
 test_that("CARGO_FEATURES can be overridden from the environment without -e", {
   mk <- skip_unless_make_probe_works()
-  without_nn <- "--no-default-features --features ci,survival"
+  without_nn <- "--no-default-features --features ci"
   expect_equal(
     resolve_make_var(
       mk, "CARGO_FEATURES",
@@ -125,4 +125,22 @@ test_that("CARGO_PROFILE_RELEASE_LTO stays thin whatever the environment says", 
     ),
     "thin"
   )
+})
+
+# The glue names ferx-core items that exist only under its `survival` feature
+# (the VPC glue), so the ferx-core dependency itself turns `survival` and
+# `markov` on and no CARGO_FEATURES choice can drop them (#755).
+test_that("the ferx-core dependency enables survival and markov (#755)", {
+  p <- file.path("..", "..", "src", "rust", "Cargo.toml")
+  skip_if(!file.exists(p), "package source src/rust/Cargo.toml not available")
+  lines <- readLines(p)
+  dep <- grep("^ferx-core *=", lines, value = TRUE)
+  expect_length(dep, 1L)
+  requested <- sub("^.*features *= *\\[([^]]*)\\].*$", "\\1", dep)
+  expect_false(identical(requested, dep))
+  requested <- trimws(gsub('"', "", strsplit(requested, ",")[[1]]))
+  expect_true(all(c("survival", "markov") %in% requested))
+  features <- lines[seq(which(lines == "[features]") + 1L,
+                        which(lines == "[dependencies]") - 1L)]
+  expect_false(any(grepl("^(default|survival|markov) *=", features)))
 })
