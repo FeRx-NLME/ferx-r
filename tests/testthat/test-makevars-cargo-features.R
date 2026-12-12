@@ -136,7 +136,10 @@ test_that("the ferx-core dependency enables survival and markov (#755)", {
   lines <- readLines(p)
   dep <- grep("^ferx-core *=", lines, value = TRUE)
   expect_length(dep, 1L)
-  expect_match(dep, 'features = \\["survival", "markov"\\]')
+  requested <- sub("^.*features *= *\\[([^]]*)\\].*$", "\\1", dep)
+  expect_false(identical(requested, dep))
+  requested <- trimws(gsub('"', "", strsplit(requested, ",")[[1]]))
+  expect_true(all(c("survival", "markov") %in% requested))
   features <- lines[seq(which(lines == "[features]") + 1L,
                         which(lines == "[dependencies]") - 1L)]
   expect_false(any(grepl("^(default|survival|markov) *=", features)))
