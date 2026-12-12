@@ -571,7 +571,7 @@ whatever \code{ode_reltol} you ask for, the model is
 Michaelis-Menten with \code{KM} far below observed concentrations, long
 transit chains, QSP cascades): use one of the linearly implicit
 Rosenbrock methods, \code{"rosenbrock23"} at crude tolerances,
-\code{"rodas4"} at a typical \code{1e-6}--\code{1e-9}, or
+\code{"rodas4"} at a typical \code{1e-6}--\code{1e-8}, or
 \code{"rodas5p"} at \code{1e-9} and tighter. If instead nearly every
 step is accepted and it is tightening \code{ode_reltol} that drives the
 step count up, the fit is \emph{accuracy}-limited and a stiff method

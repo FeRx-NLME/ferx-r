@@ -313,10 +313,10 @@ test_that("the regex fallback reads IIV/IOV names as the engine does for every b
   # match. theta_names, model_type and residual are independent
   # implementations whose labels are known to differ (e.g. "1-cpt IG" vs
   # "1-cpt ig", SDE diffusion thetas), so they are not compared.
-  # The regex mirrors the engine's zero-FIX drop (ferx-core #3150, #3201,
+  # The fallback takes the engine's zero-FIX drop (ferx-core #3150, #3201,
   # #3381), so a model whose every omega is `~ 0 FIX` compares as empty IIV on
   # both sides under a foce / focei / laplace chain with no kappa and no
-  # [mixture] (.ferx_may_drop_every_eta()).
+  # [mixture] (ferx-core zero_fix_drops, #3583).
   declares_omega <- function(path) {
     any(grepl("^\\s*(omega|block_omega)\\b", readLines(path, warn = FALSE)))
   }
@@ -421,6 +421,22 @@ test_that("the regex fallback drops the ~ 0 FIX placeholders the engine drops (f
   refused <- model(zero_both, extra = c("[fit_options]", "  bogus_key = 1"))
   expect_error(ferx:::ferx_rust_model_structure(normalizePath(refused)))
   expect_identical(suppressWarnings(ferx:::.ferx_parse_structure_regex(refused))$iiv, both)
+  # A file the engine refuses after reading its blocks still has its
+  # placeholders dropped: ferx-core's zero_fix_drops answers for it (#3583),
+  # and these are the files the fallback reads (#871 review r1, row 3).
+  one_zero <- c("  omega ETA_CL ~ 0 FIX", "  omega ETA_V ~ 0.1")
+  bad_pk <- model(one_zero)
+  writeLines(sub("one_cpt_iv", "no_such_pk", readLines(bad_pk), fixed = TRUE), bad_pk)
+  late_refusals <- list(
+    bogus_key = model(one_zero, extra = c("[fit_options]", "  bogus_key = 1")),
+    bad_pk    = bad_pk
+  )
+  for (nm in names(late_refusals)) {
+    path <- late_refusals[[nm]]
+    expect_error(ferx:::ferx_rust_model_structure(normalizePath(path)), label = nm)
+    expect_identical(suppressWarnings(ferx:::.ferx_parse_structure_regex(path))$iiv,
+                     "ETA_V", label = nm)
+  }
 })
 test_that("ferx_model_inspect(fit) reads from the Rust-supplied structure post-fit", {
   fit <- warfarin_fit()

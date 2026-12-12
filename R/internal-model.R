@@ -299,92 +299,6 @@ ferx_section_headers <- function(lines) {
   })
 }
 
-# One logical line per declaration, as ferx-core's join_bracketed_lines()
-# reads [parameters]: a line that opens more `[` than it closes takes the
-# lines after it up to the closing `]`, and a bare `FIX` line joins the block
-# declaration before it.
-.ferx_join_bracketed_lines <- function(lines) {
-  count <- function(s, ch) lengths(regmatches(s, gregexpr(ch, s, fixed = TRUE)))
-  out <- character(0)
-  depth <- 0L
-  for (l in lines) {
-    fix_line <- length(out) > 0L && grepl("^fix$", trimws(l), ignore.case = TRUE) &&
-      grepl("^block_", out[length(out)], ignore.case = TRUE)
-    if (depth > 0L || fix_line) {
-      out[length(out)] <- paste(out[length(out)], l)
-    } else {
-      out <- c(out, l)
-    }
-    depth <- max(0L, depth + count(l, "[") - count(l, "]"))
-  }
-  out
-}
-
-# The `~ 0 FIX` placeholders ferx-core's apply_zero_fix_etas() takes out of a
-# model (ferx-core #3150, #3201, #3381), read from the blocks `b` of
-# .ferx_extract_blocks(): each zero `FIX` omega or kappa, and each all-zero
-# `FIX` block whole, whose declaration is its one mention in [parameters],
-# that carries no prior, and that is mentioned elsewhere only in an
-# expression block (ZERO_ETA_EXPRESSION_BLOCKS) or in a deprecated
-# [initial_values] block, which the engine drops before this pass. No kappa
-# goes when it would leave none, and no eta goes when it would leave none
-# unless .ferx_may_drop_every_eta() holds.
-.ferx_zero_fix_dropped <- function(b) {
-  params <- .ferx_join_bracketed_lines(b[["parameters"]] %||% character(0))
-  expression_blocks <- c("individual_parameters", "odes", "scaling", "derived",
-                         "event_model", "binary_model", "count_model",
-                         "markov_model")
-  others <- unlist(b[setdiff(names(b), c("parameters", "initial_values",
-                                         expression_blocks))],
-                   use.names = FALSE)
-  mentions <- function(nm, lines) {
-    grepl(sprintf("\\b%s\\b", nm), lines, ignore.case = TRUE, perl = TRUE)
-  }
-  goes <- function(nm) sum(mentions(nm, params)) == 1L && !any(mentions(nm, others))
-  zero <- function(values) {
-    v <- suppressWarnings(as.numeric(trimws(strsplit(values, ",", fixed = TRUE)[[1L]])))
-    length(v) > 0L && !anyNA(v) && all(v == 0)
-  }
-  diag_re  <- "^(omega|kappa)\\s+(\\w+)\\s*~\\s*([0-9eE.+-]+)(.*)$"
-  block_re <- "^block_(omega|kappa)\\s*\\(([^)]+)\\)\\s*=\\s*\\[([^]]+)\\](.*)$"
-  declared <- c(omega = 0L, kappa = 0L)
-  zero_fix <- list(omega = character(0), kappa = character(0))
-  for (l in params) {
-    re <- if (grepl(diag_re, l, ignore.case = TRUE)) diag_re else
-      if (grepl(block_re, l, ignore.case = TRUE)) block_re else next
-    part <- function(i) sub(re, sprintf("\\%d", i), l, ignore.case = TRUE)
-    kind <- tolower(part(1L))
-    nms <- trimws(strsplit(part(2L), ",", fixed = TRUE)[[1L]])
-    declared[[kind]] <- declared[[kind]] + length(nms)
-    if (zero(part(3L)) && grepl("\\bFIX\\b", part(4L), ignore.case = TRUE) &&
-          !grepl("prior\\s*\\(", l, ignore.case = TRUE) &&
-          all(vapply(nms, goes, logical(1L)))) {
-      zero_fix[[kind]] <- c(zero_fix[[kind]], nms)
-    }
-  }
-  every <- function(kind) length(zero_fix[[kind]]) >= declared[[kind]]
-  if (every("omega") && !.ferx_may_drop_every_eta(b)) zero_fix$omega <- character(0)
-  if (every("kappa")) zero_fix$kappa <- character(0)
-  c(zero_fix$omega, zero_fix$kappa)
-}
-
-# ferx-core's may_drop_every_eta(): every stage of the file's own
-# `[fit_options] method` chain is FOCE, FOCEI or Laplace (the default is
-# focei), and it declares no kappa and no [mixture]. The chain is read by the
-# engine's own `[fit_options]` parser; a block it refuses keeps the
-# placeholders, as it does in the engine. A body-less [mixture] header counts
-# as none: the engine keeps a block only once a line is pushed to it.
-.ferx_may_drop_every_eta <- function(b) {
-  labels <- tryCatch(
-    ferx_rust_fit_options_method_labels(b[["fit_options"]] %||% character(0)),
-    error = function(e) NA_character_
-  )
-  all(labels %in% c("FOCE", "FOCEI", "LAPLACE")) &&
-    !any(grepl("^(kappa|block_kappa)\\b", b[["parameters"]] %||% character(0),
-               ignore.case = TRUE)) &&
-    !length(b[["mixture"]])
-}
-
 # Parse a .ferx file and return a named list describing model structure.
 # Fields: theta_names (pop param names), model_type (label or NULL),
 #         iiv, iov, iov_weights, residual.
@@ -462,8 +376,12 @@ ferx_section_headers <- function(lines) {
   iov_weights <- rep(weight_per_line, lengths(kappa_per_line))
 
   # The `~ 0 FIX` placeholders the engine takes out of the model (ferx-core
-  # #3150, #3201, #3381) are not etas or kappas of it.
-  dropped <- .ferx_zero_fix_dropped(b)
+  # #3150, #3201, #3381) are not etas or kappas of it; the engine names them
+  # (ferx-core #3583). A file whose blocks it cannot read (an unknown block)
+  # drops nothing here, so inspect still describes it; nor does one whose
+  # [parameters] it cannot parse, as in the engine's own parse.
+  dropped <- tryCatch(ferx_rust_zero_fix_drops(normalizePath(path)),
+                      error = function(e) character(0))
   iiv <- iiv[!iiv %in% dropped]
   kept_iov <- !iov %in% dropped
   iov <- iov[kept_iov]

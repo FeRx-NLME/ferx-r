@@ -1563,16 +1563,17 @@ test_that("the ode_solver escalation note keeps its informational guidance", {
     "used rk45, no escalation was rejected, and no step clamped at the minimum ",
     "step size. Informational. The escalated segments are the ones the ",
     "stiffness probe judged stiff, a verdict that can be wrong on a model that ",
-    "is not stiff. To skip the probe, name a stiff method (ode_method = rodas5p ",
-    "or rodas4), which then runs every segment. Pin rk45 only if those segments ",
-    "are not stiff (ferx-core #3154)."
+    "is not stiff. To skip the probe, name the stiff method (ode_method = ",
+    "rodas4, the one auto escalated to), which then runs every segment. Pin ",
+    "rk45 only if those segments are not stiff (ferx-core #3154, #3206)."
   )
   g <- ferx:::.ferx_warning_guidance("ode_solver", message = note)
   expect_match(g, "(informational)", fixed = TRUE)
   expect_false(.recommends_solver_settings(g))
   # ferx-core #3154 / ferx-r #775: a stiff method is the way to skip the probe;
-  # rk45 is no longer offered as an equal choice.
-  expect_match(g, "name a stiff method", fixed = TRUE)
+  # rk45 is no longer offered as an equal choice. ferx-core #3206: the note
+  # names the one method auto escalated to, so the guidance points at it.
+  expect_match(g, "name the stiff method the note names", fixed = TRUE)
   expect_match(g, "Do not pin ode_method = \"rk45\"", fixed = TRUE)
 })
 

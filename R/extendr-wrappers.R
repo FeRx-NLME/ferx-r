@@ -291,8 +291,8 @@ ferx_rust_method_token_labels <- function(tokens) {
 
 #' @title Internal Rust backend binding
 #' @keywords internal
-ferx_rust_fit_options_method_labels <- function(lines) {
-  .Call("wrap__ferx_rust_fit_options_method_labels", lines)
+ferx_rust_zero_fix_drops <- function(model_path) {
+  .Call("wrap__ferx_rust_zero_fix_drops", model_path)
 }
 
 #' @title Internal Rust backend binding
