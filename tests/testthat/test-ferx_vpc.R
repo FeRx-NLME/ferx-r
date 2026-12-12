@@ -68,11 +68,13 @@ vpc_joint_model <- local({
 })
 
 # Its fit on warfarin's data plus three binary and three count records per
-# subject, at TIME 24, 48 and 72.
+# subject, at TIME 24, 48 and 72. `cens = TRUE` censors the first ten PK
+# observations below an LLOQ of 2 (CENS = 1, DV = 2).
 vpc_joint_fit <- local({
-  fit <- NULL
-  function() {
-    if (is.null(fit)) {
+  cache <- list()
+  function(cens = FALSE) {
+    key <- if (cens) "cens" else "plain"
+    if (is.null(cache[[key]])) {
       d <- utils::read.csv(ferx_example("warfarin")$data, colClasses = "character",
                            check.names = FALSE)
       ids <- unique(d$ID)
@@ -94,13 +96,19 @@ vpc_joint_fit <- local({
       # apart: only the model can.
       d <- rbind(d, extra(3, stats::rbinom(n, 1, 0.4)), extra(4, stats::rbinom(n, 1, 0.5)))
       d <- d[order(match(d$ID, ids), as.numeric(d$TIME), seq_len(nrow(d))), ]
+      if (cens) {
+        d$CENS <- "0"
+        pk <- which(d$CMT == "1" & d$EVID == "0")[1:10]
+        d$CENS[pk] <- "1"
+        d$DV[pk] <- "2"
+      }
       data <- tempfile(fileext = ".csv")
       utils::write.csv(d, data, row.names = FALSE, quote = FALSE)
-      fit <<- suppressWarnings(ferx_fit(vpc_joint_model(), data, verbose = FALSE,
-                                        covariance = FALSE,
-                                        settings = list(maxiter = 30L)))
+      cache[[key]] <<- suppressWarnings(ferx_fit(vpc_joint_model(), data, verbose = FALSE,
+                                                 covariance = FALSE,
+                                                 settings = list(maxiter = 30L)))
     }
-    fit
+    cache[[key]]
   }
 })
 
@@ -950,6 +958,23 @@ test_that("stratify = \"CMT\" refuses a limit that would censor a count stratum 
   expect_identical(conditionMessage(e), "simulated")
   e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 1, lloq = 0.5))
   expect_identical(conditionMessage(e), "simulated")
+  # A limit taken from the fit's CENS = 1 rows is refused too, and the message
+  # says where it came from (#868 review round 2); the user passed none.
+  # Mutations: the from-clause dropped, or added when the user gave the limit.
+  cfit <- vpc_joint_fit(cens = TRUE)
+  e <- vpc_err(ferx_vpc(cfit, n_sim = 5L, stratify = "CMT"))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e), paste0(
+    "`lloq = 2`, taken from the fit's censored observations, would apply to ",
+    "every stratum of `stratify = \"CMT\"`"), fixed = TRUE)
+  e <- vpc_err(ferx_vpc(cfit, n_sim = 5L, stratify = "CMT", lloq = 2))
+  expect_match(conditionMessage(e), "`lloq = 2` would apply to every stratum",
+               fixed = TRUE)
+  # The binary endpoint's rows carry no CENS (core leaves the cell blank), so
+  # the PK censoring never recodes its 0/1 outcomes.
+  e <- vpc_err(ferx_vpc(cfit, n_sim = 5L, cmt = 3))
+  expect_identical(conditionMessage(e), "simulated")
+  expect_true(all(is.na(cfit$sdtab$CENS[cfit$sdtab$CMT == 3])))
 })
 
 test_that("a Markov or TTE cmt among drawable endpoints is named with what it has instead (#868 review, findings 9, 10)", {

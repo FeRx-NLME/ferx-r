@@ -382,7 +382,8 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   cens <- .ferx_vpc_censor(obs, lloq, uloq)
   obs <- cens$obs
   if ("CMT" %in% names(obs)) {
-    .ferx_vpc_check_count_limit(obs$CMT, kinds, cens$lloq, cens$uloq)
+    .ferx_vpc_check_count_limit(obs$CMT, kinds, cens$lloq, cens$uloq,
+                                from_cens = is.null(lloq) && is.null(uloq))
   }
   if (pred_corr && (!is.null(cens$lloq) || !is.null(cens$uloq)) &&
       .ferx_vpc_version() < .FERX_VPC_PC_LIMIT) {
@@ -527,7 +528,7 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 # a limit set for (or taken from) a continuous endpoint would silently
 # censor a count endpoint's values past it (#868 review, finding 3). Refused
 # whenever the drawn rows mix a count endpoint with another one.
-.ferx_vpc_check_count_limit <- function(cmts, kinds, lloq, uloq) {
+.ferx_vpc_check_count_limit <- function(cmts, kinds, lloq, uloq, from_cens) {
   lim <- c(lloq = lloq, uloq = uloq)
   shown <- as.character(unique(cmts))
   counts <- intersect(names(kinds)[kinds == "count"], shown)
@@ -535,7 +536,9 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     return(invisible())
   }
   .ferx_vpc_stop(paste0(
-    "`", names(lim)[[1L]], " = ", format(lim[[1L]]), "` would apply to every ",
+    "`", names(lim)[[1L]], " = ", format(lim[[1L]]), "`",
+    if (from_cens) ", taken from the fit's censored observations,",
+    " would apply to every ",
     "stratum of `stratify = \"CMT\"`, and vpc::vpc() would count the values ",
     "of the count endpoint (CMT ", .ferx_vpc_list(as.numeric(counts)),
     ") past it as censored. Pass `cmt =` to draw each endpoint on its own."
