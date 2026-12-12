@@ -68,6 +68,22 @@ R warning.
 \description{
 Computes population-level predictions (eta = 0) for all subjects.
 }
+\details{
+Only continuous (Gaussian) endpoints are predicted. A \code{[binary_model]}
+or \code{[count_model]} endpoint has no rows here: there is no prediction
+function for it yet (ferx-r #274). The fit's own records carry their
+probabilities (or mean counts) in \code{fit$sdtab}: \code{PRED} at
+eta = 0, \code{IPRED} at the EBEs. For other records or times, use
+\code{\link{ferx_simulate}(..., fit = fit)}: each row carries its draw in
+\code{DV_SIM} and the probability P(DV = 1) (or the mean count) it was
+drawn around in \code{IPRED}. With \code{etas = fit} that \code{IPRED} is
+the value at each fitted subject's EBEs, and with an \code{etas} frame of
+zeros (on an IOV model, a \code{kappas} frame of zeros too) the value at
+eta = 0. With drawn etas, the mean of \code{IPRED} over
+replicates is averaged over the random effects, so once the model has an
+eta it is neither \code{PRED} nor \code{IPRED}. See the "Binary and count
+endpoints" section of the simulation article.
+}
 \section{Errors raised by the engine}{
 
 A model or dataset the engine refuses is an R error, never a \code{NULL}

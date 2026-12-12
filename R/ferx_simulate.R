@@ -249,7 +249,10 @@
 #'   \code{is.na(OBSERVED)} to separate continuous rows from event rows. For a
 #'   \code{[binary_model]} endpoint the categorical row on the binary CMT carries
 #'   the simulated 0/1 outcome in \code{DV_SIM} (coded as the input CSV codes DV),
-#'   with \code{IPRED} and \code{OBSERVED} both \code{NA}; select it by its CMT.
+#'   the probability P(DV = 1) it was drawn around in \code{IPRED}, and
+#'   \code{OBSERVED = NA}; select it by its CMT. A \code{[count_model]} row
+#'   likewise carries the simulated count in \code{DV_SIM} and its mean (lambda)
+#'   in \code{IPRED}.
 #'   A discrete-time Markov endpoint (\code{[markov_model] type = dtmm}) gives
 #'   one row per state record on its CMT, with the state code in \code{DV_SIM}
 #'   and \code{IPRED} and \code{OBSERVED} \code{NA}. Each subject's first
