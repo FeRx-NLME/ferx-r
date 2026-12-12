@@ -229,21 +229,40 @@
 # trimmed as the engine trims it, as ferx_simulate() returns it; every other
 # column is typed as read.csv() would type it. Attribute `data_row` holds each
 # kept record's 1-based row among the file's data records, header excluded:
-# the engine's `ROW` (ferx-core #3591), counted as its reader counts.
+# the engine's `ROW` (ferx-core #3591), counted as its reader counts. As in
+# the engine's reader, a line with more fields than the header keeps only the
+# header's columns: read.csv() sizes its columns from the first lines and
+# would wrap a longer one into an extra row (#874 review 1, finding 9).
 .ferx_data_obs_rows <- function(data, model) {
-  d <- utils::read.csv(data, stringsAsFactors = FALSE, check.names = FALSE,
-                       na.strings = c("NA", ".", ""), colClasses = "character")
+  header <- names(utils::read.csv(data, nrows = 1L, check.names = FALSE,
+                                  colClasses = "character"))
+  width <- max(utils::count.fields(data, sep = ",", quote = "\"",
+                                   comment.char = ""), na.rm = TRUE)
+  d <- utils::read.csv(data, header = FALSE, skip = 1L, stringsAsFactors = FALSE,
+                       check.names = FALSE, na.strings = c("NA", ".", ""),
+                       colClasses = "character",
+                       col.names = c(header, rep("", max(0L, width - length(header)))))
+  d <- d[seq_along(header)]
   d <- .ferx_apply_column_map(d, .ferx_model_column_map(model))
   id <- ferx_rust_record_column(names(d), "ID")
   for (j in setdiff(seq_along(d), id)) {
     d[[j]] <- utils::type.convert(d[[j]], as.is = TRUE)
   }
   if (!is.na(id)) d[[id]] <- .ferx_trim_id(d[[id]])
-  keep <- .ferx_record_col(d, "EVID") %in% 0 & !.ferx_record_col(d, "MDV") %in% 1
+  keep <- .ferx_missing_as_zero(.ferx_record_col(d, "EVID")) == 0 &
+    .ferx_missing_as_zero(.ferx_record_col(d, "MDV")) != 1
   d <- d[keep, , drop = FALSE]
   rownames(d) <- NULL
   attr(d, "data_row") <- which(keep)
   d
+}
+
+# `x` as numbers, a missing cell 0: the engine's reader takes a blank EVID or
+# MDV cell as 0 (#874 review 1, finding 9).
+.ferx_missing_as_zero <- function(x) {
+  x <- suppressWarnings(as.numeric(x))
+  x[is.na(x)] <- 0
+  x
 }
 
 # The column of `d` the engine's reader takes as the record column `role`

@@ -5702,6 +5702,17 @@ fn recorded_rows(
             let at = column(&cols, "PRED").unwrap_or(cols.len());
             cols.insert(at, ("CMT".to_string(), cmt));
         }
+        // Core writes `ROW` into `predictions.csv` only when a Gaussian row has one
+        // (ferx-core #3591), so a model without Gaussian rows needs the column added
+        // for the rows below, last, where core's header puts it (#874 review 1,
+        // finding 3).
+        let has_row = |sr: &SubjectResult| {
+            sr.discrete_rows.iter().any(|d| d.row.is_some())
+                || sr.tte_rows.iter().any(|t| t.row.is_some())
+        };
+        if column(&cols, "ROW").is_none() && fit.subjects.iter().any(has_row) {
+            cols.push(("ROW".to_string(), vec![f64::NAN; positions.len()]));
+        }
         for (si, sr) in fit.subjects.iter().enumerate() {
             for d in &sr.discrete_rows {
                 subjects.push(si);

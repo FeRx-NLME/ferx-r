@@ -83,6 +83,8 @@ fitrx_core_only_bundle <- function(path) {
                           na.strings = character())
   core <- c("ID", "TIME", "DV", "PRED", "IPRED", "CWRES", "IWRES", "NPDE", "NPD",
             "EBE_OFV", "N_OBS", "CENS", "OCC", "ROW")
+  # Core writes ROW only when a Gaussian row has one (ferx-core #3591).
+  if (nrow(wide) == 0L) core <- setdiff(core, "ROW")
   utils::write.table(wide[intersect(core, names(wide))], preds, sep = ",",
                      quote = FALSE, row.names = FALSE)
   out <- tempfile(fileext = ".fitrx")

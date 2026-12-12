@@ -1263,6 +1263,26 @@ test_that("an engine row finds its data record by ROW, before any selection (fer
   expect_identical(.ferx_data_record_match(moved, data), c(1L, NA))
 })
 
+test_that("the data rows count as the engine counts them: long lines, blank EVID and MDV (#874 review 1, finding 9)", {
+  # A line with more fields than the header (the engine keeps the header's
+  # columns) and blank EVID / MDV cells (the engine reads 0). Mutations:
+  # read.csv() left to size the columns (the long line wraps into a row of
+  # its own, and every later row shifts); blank EVID or MDV dropped as NA.
+  path <- tempfile(fileext = ".csv")
+  writeLines(c("ID,TIME,DV,EVID,AMT,CMT,MDV,REC",
+               "1,0,.,1,100,1,1,a",
+               "1,1,5,0,0,1,0,b",
+               "1,2,6,0,0,1,0,c",
+               "1,3,7,0,0,1,0,d",
+               "1,4,8,0,0,1,0,e",
+               "1,5,9,0,0,1,0,f,99,98",
+               "1,6,10,,0,1,,g"), path)
+  data <- .ferx_data_obs_rows(path, ferx_example("warfarin")$model)
+  expect_identical(names(data), c("ID", "TIME", "DV", "EVID", "AMT", "CMT", "MDV", "REC"))
+  expect_identical(data$REC, c("b", "c", "d", "e", "f", "g"))
+  expect_identical(attr(data, "data_row"), 2:7)
+})
+
 test_that("stratify refuses ROW, the sdtab's own column, and only that spelling (ferx-core #3591)", {
   # Mutations: ROW left out of the reserved names (the data's ROW column would
   # overwrite the sdtab's on the observations); ROW reserved in any case (a
