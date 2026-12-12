@@ -284,23 +284,71 @@ test_that("the observed records are the rows ferx_simulate() returns: no doses, 
   expect_identical(rows(d)$ID, c("01", "01"))
 })
 
-test_that("simulated records are paired by position only after checking they line up", {
-  obs <- data.frame(ID = c(1, 1, 2), TIME = c(0, 1, 0), DV = 1:3)
-  sim <- data.frame(SIM = rep(1:2, each = 3L), ID = c("1", "1", "2"),
-                    TIME = c(0, 1, 0), DV_SIM = 1:6, OBSERVED = NA)
+test_that("simulated records are paired by key, in any row order (#872)", {
+  # Mutations: positional pairing (replicate 2's rows are in another order);
+  # the pairing refusal removed.
+  obs <- data.frame(ID = c("1", "1", "2"), TIME = c(0, 1, 0), DV = 1:3)
+  sim <- data.frame(SIM = c(rep(1:2, each = 3L), 1L),
+                    ID = c("1", "1", "2", "2", "1", "1", "1"),
+                    TIME = c(0, 1, 0, 0, 1, 0, 5), CMT = 1,
+                    DV_SIM = c(1, 2, 3, 6, 5, 4, 99),
+                    OBSERVED = c(rep(NA, 6L), 1))
+  # The last row is a time-to-event row (OBSERVED set): no data record.
   m <- ferx:::.ferx_cvpc_sim_matrix(sim, obs, 2L)
   expect_identical(dim(m), c(3L, 2L))
-  expect_identical(m[, 2L], 4:6)
-  swapped <- sim
-  swapped$ID[1:3] <- c("1", "2", "1")
-  expect_error(ferx:::.ferx_cvpc_sim_matrix(swapped, obs, 2L),
-               "do not line up.*first mismatch at record 2: data ID 1 TIME 1, simulated ID 2")
-  expect_error(ferx:::.ferx_cvpc_sim_matrix(sim[-6L, ], obs, 2L),
-               paste0("returned 5 continuous records for 2 replicates of 3 observation ",
-                      "records; the contrast cannot be paired by position\\. Records the ",
-                      "simulation adds or drops relative to the data file \\(binary or ",
-                      "time-to-event rows, a data selection the engine applies\\) are not ",
-                      "supported\\."))
+  expect_identical(m[, 1L], c(1, 2, 3))
+  expect_identical(m[, 2L], c(4, 5, 6))
+  e <- tryCatch(ferx:::.ferx_cvpc_sim_matrix(sim[-6L, ], obs, 2L),
+                error = function(e) e)
+  expect_s3_class(e, "ferx_vpc_error")
+  msg <- conditionMessage(e)
+  expect_match(msg, paste0(
+    "ferx_contrast_vpc() could not pair the simulation with the fit's ",
+    "observations by (CMT, ID, TIME, occurrence): replicate 2 matches 2 of ",
+    "the fit's 3 observations. This is a ferx bug"), fixed = TRUE)
+  for (no in c("ferx_vpc()", "by position", "binary or time-to-event")) {
+    expect_no_match(msg, no, fixed = TRUE)
+  }
+})
+
+test_that("a joint continuous + discrete fit: each record pairs with its own simulated rows (#872)", {
+  # Mutations: positional pairing (refused: the engine emits a subject's PK
+  # rows before its binary and count rows); the pairing key at 17 digits
+  # (refused on the 17-digit TIME, which R parses apart from the engine).
+  check <- function(fit, d) {
+    cv <- suppressWarnings(ferx_contrast_vpc(fit, within = "STUDY", by = "ARM",
+                                             ref = 0, cmt = 4, n_sim = 20L))
+    expect_identical(nrow(cv$pairs), 15L)
+    expect_setequal(cv$pairs$STUDY, 1:5)
+    sim <- ferx_simulate(fit$model_path, fit$data_path, n_sim = 20L, seed = 42L,
+                         fit = fit)
+    s4 <- sim[sim$CMT == 4, ]
+    subj <- unique(d[, c("ID", "STUDY", "ARM")])
+    id_of <- function(arm) {
+      subj$ID[match(paste(cv$sim$STUDY, arm), paste(subj$STUDY, subj$ARM))]
+    }
+    val <- function(id) {
+      s4$DV_SIM[match(paste(cv$sim$SIM, id, cv$sim$TIME),
+                      paste(s4$SIM, s4$ID, s4$TIME))]
+    }
+    want <- val(id_of(1)) - val(id_of(0))
+    expect_false(anyNA(want))
+    expect_equal(cv$sim$CONTRAST, want)
+    cv
+  }
+  cv <- check(vpc_joint_fit(), vpc_joint_data())
+  expect_setequal(cv$pairs$TIME, c(24, 48, 72))
+  t17 <- "48.001711645206508"
+  edit <- function(x) {
+    x$TIME[x$STUDY == "1" & x$CMT == "4" & x$TIME == "48"] <- t17
+    x
+  }
+  fit <- vpc_joint_fit(edit = edit, tag = "t17-study")
+  sd <- fit$sdtab
+  et <- sd$TIME[sd$CMT == 4 & as.character(sd$ID) == "1"][[2L]]
+  expect_false(et == as.numeric(t17))
+  cv <- check(fit, edit(vpc_joint_data()))
+  expect_true(any(cv$pairs$TIME == as.numeric(t17)))
 })
 
 test_that("print() and plot() describe and draw the contrast", {
