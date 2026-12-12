@@ -315,13 +315,17 @@ test_that("the regex fallback reads IIV/IOV names as the engine does for every b
   # "1-cpt ig", SDE diffusion thetas), so they are not compared.
   # The regex mirrors the engine's zero-FIX drop (ferx-core #3150, #3201,
   # #3381), so a model whose every omega is `~ 0 FIX` compares as empty IIV on
-  # both sides.
+  # both sides under a foce / focei / laplace chain with no kappa and no
+  # [mixture] (.ferx_may_drop_every_eta()).
+  declares_omega <- function(path) {
+    any(grepl("^\\s*(omega|block_omega)\\b", readLines(path, warn = FALSE)))
+  }
   all_dropped <- character()
   for (nm in ferx_example()) {
     path <- ferx_example(nm)$model
     eng <- ferx:::ferx_rust_model_structure(normalizePath(path))
     rx  <- suppressWarnings(ferx:::.ferx_parse_structure_regex(path))
-    if (!length(eng$iiv)) all_dropped <- c(all_dropped, nm)
+    if (!length(eng$iiv) && declares_omega(path)) all_dropped <- c(all_dropped, nm)
     for (f in c("iiv", "iov", "iov_weights")) {
       expect_identical(rx[[f]], as.character(eng[[f]]),
                        label = sprintf("regex %s of '%s'", f, nm))
