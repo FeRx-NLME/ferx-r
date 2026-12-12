@@ -599,7 +599,8 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 # TIME is written with `digits` significant digits: 17, exact, between two
 # tables of the engine's (sdtab, simulation); 12 where one side is R's parse
 # of the data file, which for a TIME of 16 or more digits can differ from the
-# engine's in the last bit (#872).
+# engine's in the last bit where R's strtod has no long double (arm64 macOS;
+# x86_64 Linux parses as the engine does), #872.
 .ferx_vpc_key <- function(cmt, id, time, digits = 17L) {
   k <- paste(cmt, as.character(id),
              sprintf(paste0("%.", digits, "g"), as.numeric(time)), sep = "|")

@@ -314,7 +314,7 @@ test_that("simulated records are paired by key, in any row order (#872)", {
 test_that("a joint continuous + discrete fit: each record pairs with its own simulated rows (#872)", {
   # Mutations: positional pairing (refused: the engine emits a subject's PK
   # rows before its binary and count rows); the pairing key at 17 digits
-  # (refused on the 17-digit TIME, which R parses apart from the engine).
+  # (refused on the 17-digit TIME where R parses it apart from the engine).
   check <- function(fit, d) {
     cv <- suppressWarnings(ferx_contrast_vpc(fit, within = "STUDY", by = "ARM",
                                              ref = 0, cmt = 4, n_sim = 20L))
@@ -346,9 +346,13 @@ test_that("a joint continuous + discrete fit: each record pairs with its own sim
   fit <- vpc_joint_fit(edit = edit, tag = "t17-study")
   sd <- fit$sdtab
   et <- sd$TIME[sd$CMT == 4 & as.character(sd$ID) == "1"][[2L]]
-  expect_false(et == as.numeric(t17))
   cv <- check(fit, edit(vpc_joint_data()))
   expect_true(any(cv$pairs$TIME == as.numeric(t17)))
+  # Only where R parses this TIME apart from the engine (no long double
+  # strtod, arm64 macOS) can this leg catch the 17-digit mutation (#873
+  # review, finding 1).
+  skip_if(et == as.numeric(t17),
+          "R parses this TIME as the engine does here (long double strtod)")
 })
 
 test_that("print() and plot() describe and draw the contrast", {
