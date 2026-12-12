@@ -659,7 +659,9 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
       m <- match(obs$ROW, sim$ROW[r])
       s <- r[m]
       same <- rec_obs == .ferx_record_key(sim$CMT[s], sim$ID[s], sim$TIME[s], digits)
-      if (all(same %in% TRUE)) return(m)
+      # Each observation its own row: an echoed `[output] ROW` could repeat
+      # (#874 review 2, N2).
+      if (all(same %in% TRUE) && !anyDuplicated(m)) return(m)
     }
     m <- match(k_obs, .ferx_vpc_key(sim$CMT[r], sim$ID[r], sim$TIME[r], digits))
     if (anyNA(m)) {

@@ -1205,6 +1205,12 @@ test_that("a ROW that pairs rows of another CMT, ID or TIME does not decide (#87
                     TIME = rep(c(0.5, 1, 2), 2L), CMT = 1,
                     ROW = rep(c(3L, 2L, 4L), 2L))
   expect_identical(.ferx_vpc_match(obs, sim, 2L), 1:6)
+  # A ROW two observations share (an echoed `[output] ROW` column): the key.
+  # Mutation: the ROW pairing taken without checking each observation has a
+  # row of its own (both take simulated row 1; #874 review 2, N2).
+  dup <- data.frame(ID = "1", TIME = c(1, 1), CMT = 1, ROW = c(2L, 2L))
+  sim2 <- data.frame(SIM = 1L, ID = "1", TIME = c(1, 1), CMT = 1, ROW = c(2L, 3L))
+  expect_identical(.ferx_vpc_match(dup, sim2, 1L), 1:2)
   # Neither ROW nor the key pairs: refused, naming the key.
   sim$TIME[sim$SIM == 1L & sim$TIME == 2] <- 3
   e <- vpc_err(.ferx_vpc_match(obs, sim, 2L))
@@ -1281,6 +1287,14 @@ test_that("the data rows count as the engine counts them: long lines, blank EVID
   expect_identical(names(data), c("ID", "TIME", "DV", "EVID", "AMT", "CMT", "MDV", "REC"))
   expect_identical(data$REC, c("b", "c", "d", "e", "f", "g"))
   expect_identical(attr(data, "data_row"), 2:7)
+  expect_true(is.numeric(data$TIME))
+  # Blank lines before the header: the engine skips them, and so does this
+  # read. Mutation: `skip = 1L` (the header line becomes data row 1, its
+  # `EVID` cell reads as 0, and every column turns character; #874 review 2,
+  # N1).
+  writeLines(c("", "", readLines(path)), path)
+  blank <- .ferx_data_obs_rows(path, ferx_example("warfarin")$model)
+  expect_identical(blank, data)
 })
 
 test_that("stratify refuses ROW, the sdtab's own column, and only that spelling (ferx-core #3591)", {

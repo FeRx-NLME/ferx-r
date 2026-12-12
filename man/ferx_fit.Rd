@@ -1436,7 +1436,7 @@ verbatim, as in the data and \code{subject_ids}; every \code{ID} column
 ferx returns is), ROW (the record's 1-based row in the data file,
 header excluded, counted before any \code{[data_selection]}: the key
 that joins a row back to its data record; after \code{ID} in a fit
-made here, last in one loaded from a bundle ferx-core wrote, and
+made here, after the predictions in one loaded from a bundle ferx-core wrote, and
 absent from a fit loaded from a bundle written before it - unless that
 model named a data column \code{ROW} in \code{[output]}, whose values
 it then holds), TIME, DV, PRED, IPRED, CWRES, IWRES,

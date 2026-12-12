@@ -232,17 +232,20 @@
 # the engine's `ROW` (ferx-core #3591), counted as its reader counts. As in
 # the engine's reader, a line with more fields than the header keeps only the
 # header's columns: read.csv() sizes its columns from the first lines and
-# would wrap a longer one into an extra row (#874 review 1, finding 9).
+# would wrap a longer one into an extra row (#874 review 1, finding 9). The
+# file is read without a header and its first row, the header line (blank
+# lines before it skipped, as the header read skips them), dropped: a `skip`
+# counts lines, blank ones too (#874 review 2, N1).
 .ferx_data_obs_rows <- function(data, model) {
   header <- names(utils::read.csv(data, nrows = 1L, check.names = FALSE,
                                   colClasses = "character"))
   width <- max(utils::count.fields(data, sep = ",", quote = "\"",
                                    comment.char = ""), na.rm = TRUE)
-  d <- utils::read.csv(data, header = FALSE, skip = 1L, stringsAsFactors = FALSE,
+  d <- utils::read.csv(data, header = FALSE, stringsAsFactors = FALSE,
                        check.names = FALSE, na.strings = c("NA", ".", ""),
                        colClasses = "character",
                        col.names = c(header, rep("", max(0L, width - length(header)))))
-  d <- d[seq_along(header)]
+  d <- d[-1L, seq_along(header), drop = FALSE]
   d <- .ferx_apply_column_map(d, .ferx_model_column_map(model))
   id <- ferx_rust_record_column(names(d), "ID")
   for (j in setdiff(seq_along(d), id)) {
