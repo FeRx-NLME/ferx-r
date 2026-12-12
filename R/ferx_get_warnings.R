@@ -351,10 +351,10 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
   if (grepl("W_ODE_SOLVER_ESCALATION_NOTE", message, fixed = TRUE)) {
     return(paste0(
       "ode_method = \"auto\" escalated to a stiff solver and the stiff ",
-      "method coped (informational). To skip the stiffness probe, name a stiff ",
-      "method (ode_method = \"rodas5p\" or \"rodas4\"), which then runs every ",
-      "segment. Do not pin ode_method = \"rk45\" on the strength of this note: ",
-      "the escalated segments are the ones the probe judged stiff, so an ",
+      "method coped (informational). To skip the stiffness probe, name the ",
+      "stiff method the note names as ode_method (ferx-core #3206), which ",
+      "then runs every segment. Do not pin ode_method = \"rk45\" on the ",
+      "strength of this note: the escalated segments are the ones the probe judged stiff, so an ",
       "explicit stepper can exhaust its step budget on them and move the OFV ",
       "(ferx-core #3154)."
     ))

@@ -3620,18 +3620,12 @@ fn fit_reading_from_r(r: &List) -> std::result::Result<FitReading, String> {
 /// override, neither of which the model file states. A fit that records none
 /// (an older bundle) keeps the model file's. After the level bind, which
 /// re-parses the model and would drop it; as `ferx_rust_fit` syncs its own.
+/// The options come from core's `ScoringSettings::ode_options` (ferx-core
+/// #3565), which marks the recorded `ode_abstol` as set, so it wins over the
+/// model file's even where it equals the default.
 fn sync_fit_ode_solver(parsed: &mut ParsedModel, scoring: Option<&ferx_core::ScoringSettings>) {
     let Some(s) = scoring else { return };
-    let opts = FitOptions {
-        ode_reltol: s.ode_reltol,
-        ode_abstol: s.ode_abstol,
-        ode_max_steps: s.ode_max_steps,
-        ode_method: s.ode_method,
-        ode_stiff_abort_after: s.ode_stiff_abort_after,
-        ode_auto_switch: s.ode_auto_switch,
-        ..parsed.fit_options.clone()
-    };
-    parsed.model.sync_ode_solver_opts(&opts);
+    parsed.model.sync_ode_solver_opts(&s.ode_options(&parsed.fit_options));
 }
 
 /// Read `data_path` as the fit read it and place it on the fit's bindings
@@ -10877,37 +10871,23 @@ fn ferx_rust_method_token_labels(tokens: Vec<String>) -> Vec<String> {
     })
 }
 
-/// The engine's label for each stage of a `[fit_options]` block's method chain
-/// (no `method` line: the default, `"FOCEI"`). The inspect regex fallback reads
-/// it to mirror core's `may_drop_every_eta` (ferx-r #860).
+/// The `~ 0 FIX` placeholders the engine takes out of a model file
+/// (ferx-core #3150, #3201, #3381): the eta names, then the kappa names, as
+/// ferx-core's `zero_fix_drops` reads them by the parse's own selection
+/// (ferx-core #3583). It answers for a file whose later stages fail to parse,
+/// which is the file the inspect regex fallback reads (ferx-r #860); it errors
+/// only where the engine's block extraction does (an unknown block).
 ///
-/// Each line goes through the calls ferx-core's `parse_fit_options` makes for
-/// it: a `method` value through `apply_method_option`, any other key through
-/// `apply_fit_option`, and a line that is not a `key = value` pair, an unknown
-/// key or a bad value is an error. `parse_fit_options` itself is not exported
-/// by ferx-core; this differs from it only in the wording of its errors.
-///
-/// @param lines Character vector, the block's lines, comments stripped.
-/// @return Character vector of labels, one per stage.
+/// @param model_path Path to .ferx model file
+/// @return Character vector of the names that go.
 /// @export
 #[extendr]
-fn ferx_rust_fit_options_method_labels(lines: Vec<String>) -> Vec<String> {
+fn ferx_rust_zero_fix_drops(model_path: &str) -> Vec<String> {
     entry(move || {
-        use ferx_core::parser::model_parser::{apply_fit_option, apply_method_option};
-        let mut opts = FitOptions::default();
-        for line in &lines {
-            let Some((key, value)) = line.split_once('=') else {
-                let msg = format!("[fit_options]: `{line}` is not a `key = value` pair");
-                return Err(argument_refusal(msg));
-            };
-            let (key, value) = (key.trim(), value.trim());
-            if key == "method" {
-                apply_method_option(&mut opts, value).map_err(argument_refusal)?;
-            } else if !apply_fit_option(&mut opts, key, value).map_err(argument_refusal)? {
-                return Err(argument_refusal(format!("[fit_options]: unknown key `{key}`")));
-            }
-        }
-        Ok(opts.method_chain().iter().map(|m| m.label().to_string()).collect())
+        let text = std::fs::read_to_string(model_path)
+            .map_err(|e| format!("cannot read `{model_path}`: {e}"))?;
+        let d = ferx_core::parser::model_parser::zero_fix_drops(&text)?;
+        Ok(d.etas.into_iter().chain(d.kappas).collect())
     })
 }
 
@@ -18333,7 +18313,7 @@ extendr_module! {
     fn ferx_rust_test_nan_gradient_bundle;
     fn ferx_rust_stage_data_probe;
     fn ferx_rust_method_token_labels;
-    fn ferx_rust_fit_options_method_labels;
+    fn ferx_rust_zero_fix_drops;
     fn ferx_rust_compact_theta_blocks;
     fn ferx_rust_kappa_rows;
     fn ferx_rust_fitrx_kappa_rows;

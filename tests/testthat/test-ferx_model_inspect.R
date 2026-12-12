@@ -313,10 +313,10 @@ test_that("the regex fallback reads IIV/IOV names as the engine does for every b
   # match. theta_names, model_type and residual are independent
   # implementations whose labels are known to differ (e.g. "1-cpt IG" vs
   # "1-cpt ig", SDE diffusion thetas), so they are not compared.
-  # The regex mirrors the engine's zero-FIX drop (ferx-core #3150, #3201,
+  # The fallback takes the engine's zero-FIX drop (ferx-core #3150, #3201,
   # #3381), so a model whose every omega is `~ 0 FIX` compares as empty IIV on
   # both sides under a foce / focei / laplace chain with no kappa and no
-  # [mixture] (.ferx_may_drop_every_eta()).
+  # [mixture] (ferx-core zero_fix_drops, #3583).
   declares_omega <- function(path) {
     any(grepl("^\\s*(omega|block_omega)\\b", readLines(path, warn = FALSE)))
   }

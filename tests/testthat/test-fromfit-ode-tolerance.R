@@ -62,10 +62,19 @@ test_that("ferx_simulate(fit =, etas =) IPRED is the fit's own IPRED (#853)", {
     expect_identical(sim$TIME, fit$sdtab$TIME)
     expect_lt(max_rel(sim$IPRED, fit$sdtab$IPRED), 1e-12)
   }
-  # Straddle; measured 0.48.
+  # Straddle: etas as a table on a fit that records none integrate at the
+  # file's 1e-6; measured 0.48. `etas = old` is no straddle since ferx-core
+  # #3579: the engine scales a record-less fit's ode_abstol to the population
+  # it simulates; measured 0 (ferx-core c9730d7e, macOS arm64).
   old <- without_record(fit)
-  unsynced <- ferx_simulate(x$model, x$data, fit = old, etas = old, seed = 1L)
+  synced_table <- ferx_simulate(x$model, x$data, fit = fit,
+                                etas = fit$ebe_etas, seed = 1L)
+  expect_lt(max_rel(synced_table$IPRED, fit$sdtab$IPRED), 1e-12)
+  unsynced <- ferx_simulate(x$model, x$data, fit = old, etas = old$ebe_etas,
+                            seed = 1L)
   expect_gt(max_rel(unsynced$IPRED, fit$sdtab$IPRED), 1e-4)
+  scaled <- ferx_simulate(x$model, x$data, fit = old, etas = old, seed = 1L)
+  expect_lt(max_rel(scaled$IPRED, fit$sdtab$IPRED), 1e-12)
 })
 
 test_that("a ferx_fit(settings =) ode_reltol reaches the from-fit step (#853)", {
