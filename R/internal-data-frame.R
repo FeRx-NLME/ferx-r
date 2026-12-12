@@ -246,8 +246,15 @@
 # The column of `d` the engine's reader takes as the record column `role`
 # (`columns::record_column`: any case, case twins refused), or for an absent
 # one the value the reader gives it (`CMT` 1, `MDV` 0, `EVID` from `AMT`;
-# NULL for `ID` and `TIME`).
+# NULL for `ID` and `TIME`). A `CMT` cell the reader cannot read as a
+# compartment number - missing (`.`, blank, `NA`) or not a whole number - is
+# compartment 1, as the reader makes it (`resolve_row_cmt`, W_CMT_DEFAULTED;
+# a negative CMT on an observation is refused there, E_NEGATIVE_CMT).
 .ferx_record_col <- function(d, role) {
   i <- ferx_rust_record_column(names(d), role)
-  if (is.na(i)) .ferx_absent_standard_column(role, d) else d[[i]]
+  if (is.na(i)) return(.ferx_absent_standard_column(role, d))
+  if (toupper(role) != "CMT") return(d[[i]])
+  cmt <- suppressWarnings(as.numeric(d[[i]]))
+  cmt[!is.finite(cmt) | cmt < 0 | cmt != round(cmt)] <- 1
+  cmt
 }

@@ -35,7 +35,8 @@ includes \code{"CMT"}, which shows every continuous and count endpoint,
 one stratum each (a binary endpoint is never a stratum).}
 
 \item{stratify}{Optional character vector of data columns to stratify by,
-named as the fit's data file spells them, or \code{"CMT"}. Each
+named as the fit's data file spells them (a column the model's
+\code{[data]} block renames goes by its new name), or \code{"CMT"}. Each
 observation reads them from its own record of the data file, found by
 its compartment, subject, time and occurrence (never by row order), and
 each simulated row takes the values of the observation it matches.

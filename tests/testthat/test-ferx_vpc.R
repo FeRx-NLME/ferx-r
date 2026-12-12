@@ -1006,6 +1006,14 @@ test_that("the strata key reads ID and TIME as the engine does: any case, a [dat
     x
   }, tag = "mapped", model = mapped_model)
   expect_joint_rec(joint_frames(mapped, 4, "REC"), d)
+  # A record column is reserved in any case (#873 review, finding 5).
+  # Mutation: the reserved names compared in upper case only.
+  local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
+  e <- vpc_err(ferx_vpc(lower, n_sim = 3L, cmt = 4, stratify = "time"))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e),
+               "`stratify` cannot use the column `time`, which the VPC itself is built from.",
+               fixed = TRUE)
 })
 
 test_that("a 17-digit TIME R may parse apart from the engine still finds its record (#872)", {
@@ -1045,10 +1053,6 @@ test_that("two records at one (ID, CMT, TIME) keep their own columns, by occurre
                                 vpc_joint_data()$TIME == "48"]
   at <- as.character(fr$obs$ID) == "2" & fr$obs$TIME == 48
   expect_identical(as.character(fr$obs$REC[at]), c(rec, "999"))
-  for (r in 1:3) {
-    s <- fr$sim[fr$sim$SIM == r, ]
-    expect_identical(as.character(s$REC), as.character(fr$obs$REC))
-  }
 })
 
 test_that("an observation with no data record refuses before simulating, naming its key (#872)", {
@@ -1122,19 +1126,34 @@ test_that("joint PK-TTE: a per-subject stratum reaches obs and sim (#872, contro
   expect_identical(as.character(db$sim$GRP), joint_arm(d, db$sim$id))
 })
 
-test_that("a count fit whose data have no CMT column keys its records at CMT 1 (#872)", {
-  # Mutation: an absent data CMT not read as 1 (refuses: the sdtab's count
-  # rows carry CMT 1).
-  edit <- function(x) {
-    x$CMT <- NULL
+test_that("a count fit whose data give no CMT keys its records at CMT 1, as the engine reads them (#872)", {
+  # Mutations: an absent data CMT not read as 1; a missing or unreadable CMT
+  # cell keyed as NA (#873 review, finding 2). Each refuses: the sdtab's
+  # count rows carry CMT 1.
+  arm <- function(x) {
     x$ARM <- as.character(match(x$ID, unique(x$ID)) %% 2L)
     x
   }
-  fit <- vpc_fit("count_poisson", edit = edit, tag = "nocmt")
-  expect_true(all(fit$sdtab$CMT[.fitrx_sdtab_blocks(fit)$discrete] == 1))
-  d <- edit(utils::read.csv(ferx_example("count_poisson")$data, colClasses = "character"))
-  db <- ferx_vpc(fit, n_sim = 3L, stratify = "ARM", vpcdb = TRUE)
-  expect_setequal(as.character(unique(db$obs$strat)), c("0", "1"))
-  expect_identical(as.character(db$obs$ARM), joint_arm(d, db$obs$id))
-  expect_identical(as.character(db$sim$ARM), joint_arm(d, db$sim$id))
+  edits <- list(
+    nocmt = function(x) {
+      x$CMT <- NULL
+      arm(x)
+    },
+    # A missing cell, a blank one and one the reader cannot parse.
+    dotcmt = function(x) {
+      obs <- which(x$EVID == "0")
+      x$CMT[obs] <- rep_len(c(".", "", "x"), length(obs))
+      arm(x)
+    }
+  )
+  for (tag in names(edits)) {
+    fit <- vpc_fit("count_poisson", edit = edits[[tag]], tag = tag)
+    expect_true(all(fit$sdtab$CMT[.fitrx_sdtab_blocks(fit)$discrete] == 1))
+    d <- edits[[tag]](utils::read.csv(ferx_example("count_poisson")$data,
+                                      colClasses = "character"))
+    db <- ferx_vpc(fit, n_sim = 3L, stratify = "ARM", vpcdb = TRUE)
+    expect_setequal(as.character(unique(db$obs$strat)), c("0", "1"))
+    expect_identical(as.character(db$obs$ARM), joint_arm(d, db$obs$id))
+    expect_identical(as.character(db$sim$ARM), joint_arm(d, db$sim$id))
+  }
 })

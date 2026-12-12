@@ -87,7 +87,8 @@
 #'   includes \code{"CMT"}, which shows every continuous and count endpoint,
 #'   one stratum each (a binary endpoint is never a stratum).
 #' @param stratify Optional character vector of data columns to stratify by,
-#'   named as the fit's data file spells them, or \code{"CMT"}. Each
+#'   named as the fit's data file spells them (a column the model's
+#'   \code{[data]} block renames goes by its new name), or \code{"CMT"}. Each
 #'   observation reads them from its own record of the data file, found by
 #'   its compartment, subject, time and occurrence (never by row order), and
 #'   each simulated row takes the values of the observation it matches.
@@ -796,8 +797,9 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
       paste(names(data), collapse = ", "), " (or \"CMT\")."
     ))
   }
-  reserved <- intersect(cols, c("ID", "TIME", "DV", "DV_SIM", "SIM", "PRED",
-                                "IPRED", "OBSERVED", "DRAW"))
+  # In any case, as the record columns among them are read (#873 review, 5).
+  reserved <- cols[toupper(cols) %in% c("ID", "TIME", "DV", "DV_SIM", "SIM",
+                                        "PRED", "IPRED", "OBSERVED", "DRAW")]
   if (length(reserved) > 0L) {
     .ferx_vpc_stop(paste0("`stratify` cannot use the column `", reserved[[1L]],
                           "`, which the VPC itself is built from."))
