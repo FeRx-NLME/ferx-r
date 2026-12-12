@@ -51,8 +51,11 @@
 #' dropped keys (\code{keys}) and the record (\code{record}).
 #' \code{\link{ferx_covariance}} and \code{\link{ferx_sir}}, where they
 #' read that record, re-score under the rest of it, without the dropped
-#' settings. A setting the record lacks (one written before the engine
-#' recorded it) is filled with the value that engine ran under.
+#' settings. A record on a fit in memory that lacks a setting (one written
+#' before the engine recorded it, as in a fit kept with \code{saveRDS()}) is
+#' read with the value that engine ran under. A bundle's record is read by
+#' ferx-core itself, which refuses one that lacks a setting it has no default
+#' for.
 #'
 #' An \code{iov_occasion} this ferx does not recognise (not
 #' \code{"column"}, \code{"per_dose"} or \code{{"time_windows": [...]}}) -
