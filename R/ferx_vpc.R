@@ -56,7 +56,10 @@
 #' (\code{CMT} values in \code{fit$sdtab}) needs \code{cmt =}. A time-to-event
 #' endpoint has its own VPC, \code{\link{ferx_vpc_tte}()}; a joint PK-TTE fit's
 #' simulation needs \code{horizon =}, even though only the continuous endpoint
-#' is shown here.
+#' is shown here. A \code{[binary_model]} or \code{[count_model]} endpoint has
+#' no VPC yet, and a fit with no continuous endpoint is refused:
+#' summarise the \code{DV_SIM} of \code{\link{ferx_simulate}(..., fit = fit)}
+#' on the endpoint's \code{CMT} instead (see \code{\link{ferx_predict}}).
 #'
 #' @param fit A \code{ferx_fit} from \code{\link{ferx_fit}()} or
 #'   \code{\link{ferx_load_fit}()}. Its model and data files are re-read for

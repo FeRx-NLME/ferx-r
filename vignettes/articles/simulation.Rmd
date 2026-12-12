@@ -239,6 +239,52 @@ named in one warning; a study with two placebo arms is refused. Arms pair on
 column. Multi-endpoint data are contrasted one endpoint at a time with
 `cmt =`. See `?ferx_contrast_vpc`.
 
+### Binary and count endpoints: simulate instead
+
+Two things are missing in R for a `[binary_model]` or `[count_model]`
+endpoint:
+
+- **No predicted category probabilities.** `ferx_predict()` predicts the
+  continuous endpoints only, and there is no `ferx_predict_categorical()`
+  yet (planned for 0.6.0,
+  [ferx-r#274](https://github.com/FeRx-NLME/ferx-r/issues/274)). The
+  fit's own records do carry their probabilities: on a binary row of
+  `fit$sdtab`, `PRED` is P(DV = 1) at eta = 0 and `IPRED` at the
+  subject's EBEs; on a count row they are the mean count. There is no
+  such column for new data or new times.
+- **No VPC.** `ferx_vpc()` shows continuous observations only, and a fit
+  with none is refused.
+
+Simulate instead: `ferx_simulate(..., fit = fit)` draws one 0/1 outcome
+(or one count) per record into `DV_SIM`, on the endpoint's `CMT`. The mean
+of `DV_SIM` over replicates estimates P(DV = 1), with the
+between-subject variability the model has; its quantiles across replicates
+give the band a VPC would draw. The bundled `binary_logistic` example is a
+logistic regression on `CMT = 3`:
+
+```{r binary-simulate, message = FALSE, warning = FALSE}
+bx      <- ferx_example("binary_logistic")
+bin_fit <- ferx_fit(bx$model, bx$data, verbose = FALSE)
+bin_sim <- ferx_simulate(bx$model, bx$data, n_sim = 200L, seed = 1L,
+                         fit = bin_fit)
+bin_sim <- bin_sim[bin_sim$CMT == 3, ]
+
+# Simulated P(DV = 1) per time: the proportion of 1s in each replicate,
+# then its median and 90% interval across replicates.
+per_rep <- aggregate(DV_SIM ~ SIM + TIME, data = bin_sim, FUN = mean)
+do.call(rbind, lapply(split(per_rep$DV_SIM, per_rep$TIME), function(p)
+  c(median = median(p), quantile(p, c(0.05, 0.95)))))
+
+# The observed proportion, to set beside it.
+obs <- read.csv(bx$data)
+obs <- obs[obs$CMT == 3, ]
+tapply(as.numeric(obs$DV), obs$TIME, mean)
+```
+
+A count endpoint is summarised the same way, with the mean count, or
+`mean(DV_SIM == k)` for P(DV = k), in place of the proportion of 1s
+(`ferx_example("count_poisson")`).
+
 ---
 
 ## Propagating parameter uncertainty

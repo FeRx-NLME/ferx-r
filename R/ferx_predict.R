@@ -2,6 +2,17 @@
 #'
 #' Computes population-level predictions (eta = 0) for all subjects.
 #'
+#' @details
+#' Only continuous (Gaussian) endpoints are predicted. A \code{[binary_model]}
+#' or \code{[count_model]} endpoint has no rows here, and ferx gives no
+#' predicted category probabilities in R yet (ferx-r #274). Simulate instead:
+#' \code{\link{ferx_simulate}(..., fit = fit)} draws the outcome into
+#' \code{DV_SIM} on the endpoint's \code{CMT}, and the mean of \code{DV_SIM}
+#' over replicates estimates P(DV = 1) (or the mean count). The fit's own
+#' records carry theirs in \code{fit$sdtab}: \code{PRED} at eta = 0,
+#' \code{IPRED} at the EBEs. See the "Binary and count endpoints" section of
+#' the simulation article.
+#'
 #' @param model Path to a .ferx model file
 #' @param data Path to a NONMEM-format CSV, or a data.frame (see \code{\link{ferx_fit}}). When omitted, the data
 #'   \code{fit} was fitted to (when \code{fit} is given and its data can still
