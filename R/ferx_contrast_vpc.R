@@ -54,8 +54,10 @@
 #'     endpoint against another. The simulation still runs on the whole data
 #'     file; only the chosen endpoint's records are paired.
 #'   \item The observation records are the ones the simulation returns, each
-#'     with the \code{DV} and columns of its own data record, found by
-#'     \code{CMT}, \code{ID}, \code{TIME} and order within repeated times. So
+#'     with the \code{DV} and columns of its own data record, found by its
+#'     \code{ROW} (the data-file row) when that record has its \code{CMT},
+#'     \code{ID} and \code{TIME}, otherwise by those three and the order
+#'     within repeated times. So
 #'     a time-to-event endpoint's event records and the records a
 #'     \code{selection = "fit"} passed in \code{...} leaves out take no part.
 #'   \item A censored record (\code{CENS != 0}) is left out, counted in one
@@ -570,8 +572,7 @@ plot.ferx_contrast_vpc <- function(x, y = NULL, facet = c("by", "none"), ...) {
       "%d of replicate 1's %d records have no observation record in the data (first: ID %s, CMT %s, TIME %s)",
       sum(is.na(m)), length(m), first$ID[[i]], format(first$CMT[[i]]),
       format(first$TIME[[i]], digits = 15L)
-    ), "ferx_contrast_vpc()",
-    if (.ferx_has_row(first)) "ROW" else "(CMT, ID, TIME, occurrence)")
+    ), "ferx_contrast_vpc()")
   }
   idx <- .ferx_vpc_match(first, sim, n_sim, caller = "ferx_contrast_vpc()")
   obs <- data[m, , drop = FALSE]

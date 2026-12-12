@@ -1387,8 +1387,11 @@
 #'     verbatim, as in the data and \code{subject_ids}; every \code{ID} column
 #'     ferx returns is), ROW (the record's 1-based row in the data file,
 #'     header excluded, counted before any \code{[data_selection]}: the key
-#'     that joins a row back to its data record; absent on a fit loaded from
-#'     a bundle written before it), TIME, DV, PRED, IPRED, CWRES, IWRES,
+#'     that joins a row back to its data record; after \code{ID} in a fit
+#'     made here, last in one loaded from a bundle ferx-core wrote, and
+#'     absent from a fit loaded from a bundle written before it - unless that
+#'     model named a data column \code{ROW} in \code{[output]}, whose values
+#'     it then holds), TIME, DV, PRED, IPRED, CWRES, IWRES,
 #'     EBE_OFV, N_OBS; OCC if any subject carries an occasion column; CENS
 #'     if any rows are LOQ-censored; CMT if the dataset has more than one
 #'     endpoint (any observation with \code{CMT != 1}).  TAFD (time after

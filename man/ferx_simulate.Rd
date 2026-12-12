@@ -156,7 +156,8 @@ row simulates, an integer: its position among the file's data
 records, header excluded, counted before any \code{[data_selection]}
 (the row in the file, not among the records kept). \code{NA} on a
 time-to-event row, whose \code{TIME} is sampled. Last, and absent
-when no row comes from a data file (a \code{[simulation]} design).}
+when no row has one: a \code{[simulation]} design, or a model whose
+only endpoint is time-to-event.}
 }
 Gaussian rows carry DRAW, SIM, ID, TIME, CMT, IPRED and DV_SIM, with
 \code{OBSERVED = NA}. For a joint PK-TTE model each subject also yields a

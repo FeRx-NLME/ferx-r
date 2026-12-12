@@ -520,7 +520,13 @@ test_that("T3: selection = \"fit\" leaves out a dose the fit dropped (#793)", {
                           selection = "all")
   expect_identical(fit_rows[names(fit_rows) != "ROW"],
                    no_dose_rows[names(no_dose_rows) != "ROW"])
-  expect_true(all(fit_rows$ROW >= no_dose_rows$ROW))
+  # Each record's ROW in the full file: its row in the shorter one, plus the
+  # dropped doses before it. Mutation: ROW counted after the fit's selection
+  # (the two would then be equal, #874 review 1, finding 4).
+  dropped <- which(rows$EVID == 1 & rows$TIME > 0)
+  kept <- setdiff(seq_len(nrow(rows)), dropped)
+  expect_identical(fit_rows$ROW, kept[no_dose_rows$ROW])
+  expect_true(any(fit_rows$ROW > no_dose_rows$ROW))
   # Every record, the dose included: as many rows, other concentrations after it.
   all_rows <- sel_sim(ex$model, n_sim = 3L, seed = 1L, fit = fit)
   expect_identical(nrow(all_rows), nrow(fit_rows))

@@ -1189,12 +1189,55 @@ test_that("the replicates pair with the observations by ROW when both carry it (
   # Either side without ROW (a fit or bundle from a ferx before it): the key.
   expect_identical(.ferx_vpc_match(obs[-4], sim, 2L), 1:6)
   expect_identical(.ferx_vpc_match(obs, sim[names(sim) != "ROW"], 2L), 1:6)
-  # A ROW no replicate row has is refused, naming the key.
+  # A ROW no replicate row has: the key pairs.
   obs$ROW[[3L]] <- 99L
+  expect_identical(.ferx_vpc_match(obs, sim, 2L), 1:6)
+})
+
+test_that("a ROW that pairs rows of another CMT, ID or TIME does not decide (#874 review 1, findings 1-2)", {
+  # The observations' ROW numbers the data file as fitted, the simulation's
+  # the file as it is now: two records swapped since the fit (or a bundle
+  # whose `[output] ROW` echoed a data column) give ROWs that pair TIME 0.5
+  # with TIME 1. The key pairs them. Mutation: ROW pairing taken unchecked
+  # (2, 1, 3 in each replicate: silently wrong PRED and strata).
+  obs <- data.frame(ID = "1", TIME = c(0.5, 1, 2), CMT = 1, ROW = c(2L, 3L, 4L))
+  sim <- data.frame(SIM = rep(1:2, each = 3L), ID = "1",
+                    TIME = rep(c(0.5, 1, 2), 2L), CMT = 1,
+                    ROW = rep(c(3L, 2L, 4L), 2L))
+  expect_identical(.ferx_vpc_match(obs, sim, 2L), 1:6)
+  # Neither ROW nor the key pairs: refused, naming the key.
+  sim$TIME[sim$SIM == 1L & sim$TIME == 2] <- 3
   e <- vpc_err(.ferx_vpc_match(obs, sim, 2L))
-  expect_match(conditionMessage(e),
-               "observations by ROW: replicate 1 matches 2 of the fit's 3 observations",
-               fixed = TRUE)
+  expect_match(conditionMessage(e), paste0(
+    "observations by (CMT, ID, TIME, occurrence): replicate 1 matches 2 of ",
+    "the fit's 3 observations"), fixed = TRUE)
+})
+
+test_that("ferx_vpc() pairs by key after two data records swap since the fit (#874 review 1, finding 1)", {
+  # End to end: the fit's sdtab ROW and the re-read file's disagree on two
+  # rows; each observation still takes the simulated value at its own TIME.
+  # The frame's sim TIME is the observation's (the x axis), so DV_SIM is
+  # what tells. Mutation: ROW pairing taken unchecked (subject 1's draws at
+  # TIME 0.5 and 1 trade places).
+  # `edit` gives the fit a data file of its own, which the test may change.
+  fit <- vpc_fit("warfarin", edit = identity, tag = "swap-after-fit")
+  expect_false(identical(normalizePath(fit$data_path),
+                         normalizePath(ferx_example("warfarin")$data)))
+  lines <- readLines(fit$data_path)
+  # Data rows 2 and 3: subject 1's observations at TIME 0.5 and 1.
+  t <- vapply(strsplit(lines[3:4], ",", fixed = TRUE), `[`, "", 2L)
+  expect_identical(as.numeric(t), c(0.5, 1))
+  lines[3:4] <- lines[4:3]
+  writeLines(lines, fit$data_path)
+  fr <- .ferx_vpc_frames(fit, n_sim = 2L, seed = 1L, cmt = NULL, stratify = NULL,
+                         lloq = NULL, uloq = NULL, horizon = NULL)
+  sim <- .ferx_vpc_simulate(fit, 2L, 1L, NULL)
+  obs <- fit$sdtab
+  obs$CMT <- 1L
+  at <- .ferx_vpc_match(obs[names(obs) != "ROW"], sim[names(sim) != "ROW"], 2L)
+  expect_identical(fr$sim$DV_SIM, sim$DV_SIM[at])
+  # The two swapped records pair across the swap.
+  expect_identical(at[1:2], c(2L, 1L))
 })
 
 test_that("an engine row finds its data record by ROW, before any selection (ferx-core #3591)", {
@@ -1220,9 +1263,10 @@ test_that("an engine row finds its data record by ROW, before any selection (fer
   expect_identical(.ferx_data_record_match(moved, data), c(1L, NA))
 })
 
-test_that("stratify refuses ROW, which the VPC pairs on, in any case (ferx-core #3591)", {
-  # Mutation: ROW left out of the reserved names (the data's ROW column would
-  # overwrite the sdtab's on the observations).
+test_that("stratify refuses ROW, the sdtab's own column, and only that spelling (ferx-core #3591)", {
+  # Mutations: ROW left out of the reserved names (the data's ROW column would
+  # overwrite the sdtab's on the observations); ROW reserved in any case (a
+  # data column `row` does not collide, #874 review 1, finding 8).
   local_mocked_bindings(.ferx_vpc_simulate = function(...) stop("simulated"))
   d <- vpc_joint_data()
   fit <- vpc_joint_fit(edit = function(x) {
@@ -1230,13 +1274,15 @@ test_that("stratify refuses ROW, which the VPC pairs on, in any case (ferx-core 
     x$row <- x$REC
     x
   }, tag = "row_col")
-  for (col in c("ROW", "row")) {
-    e <- vpc_err(ferx_vpc(fit, n_sim = 3L, cmt = 4, stratify = col))
-    expect_s3_class(e, "ferx_vpc_error")
-    expect_match(conditionMessage(e), paste0(
-      "`stratify` cannot use the column `", col,
-      "`, which the VPC itself is built from."), fixed = TRUE)
-  }
+  e <- vpc_err(ferx_vpc(fit, n_sim = 3L, cmt = 4, stratify = "ROW"))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e), paste0(
+    "`stratify` cannot use the column `ROW`, which the VPC itself is built ",
+    "from."), fixed = TRUE)
+  # `row` passes the check and reaches the simulation (mocked to stop).
+  e <- tryCatch(ferx_vpc(fit, n_sim = 3L, cmt = 4, stratify = "row"),
+                error = function(e) e)
+  expect_identical(conditionMessage(e), "simulated")
 })
 
 test_that("a data selection that drops one of two twin records leaves the kept one its own columns (ferx-core #3591)", {

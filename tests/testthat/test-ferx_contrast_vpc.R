@@ -661,12 +661,13 @@ test_that("the records pair with their data records by ROW when the simulation c
   # The same simulation without ROW (a ferx before it) falls back to the key.
   rec <- ferx:::.ferx_cvpc_records(sim[names(sim) != "ROW"], data, 2L)
   expect_identical(rec$obs$ARM, c("x", "a"))
-  # A refusal names the key it paired by.
+  # Neither ROW nor the key finds a record: refused, naming the key.
   e <- tryCatch(ferx:::.ferx_cvpc_records(transform(sim, ROW = ROW + 10L,
                                                     TIME = TIME + 10),
                                           data, 2L),
                 error = function(e) e)
   expect_s3_class(e, "ferx_vpc_error")
-  expect_match(conditionMessage(e), "observations by ROW: 2 of replicate 1's 2",
+  expect_match(conditionMessage(e),
+               "observations by (CMT, ID, TIME, occurrence): 2 of replicate 1's 2",
                fixed = TRUE)
 })

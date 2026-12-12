@@ -90,10 +90,13 @@
 #'   named as the fit's data file spells them (a column the model's
 #'   \code{[data]} block renames goes by its new name), or \code{"CMT"}. Each
 #'   observation reads them from its own record of the data file, found by
-#'   its compartment, subject, time and occurrence (never by row order), and
+#'   its \code{ROW} (the data-file row) when that record has the
+#'   observation's compartment, subject and time, otherwise by those three
+#'   and the occurrence among records sharing them (never by row order), and
 #'   each simulated row takes the values of the observation it matches.
 #'   Refused when an observation has no record there (the data changed since
-#'   the fit). Passed to \code{vpc::vpc()}; refused for a binary endpoint.
+#'   the fit), and for \code{"ROW"}, the sdtab's own column. Passed to
+#'   \code{vpc::vpc()}; refused for a binary endpoint.
 #' @param lloq,uloq Lower / upper limit of quantification; at most one. With
 #'   both \code{NULL}, each is taken from the fit's \code{CENS = 1} /
 #'   \code{CENS = -1} rows.
@@ -624,13 +627,18 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 
 # For each replicate, in `obs` order, the row of `sim` that simulates each
 # observation. Refuses, naming `caller`, unless every replicate matches every
-# observation once. The key is ROW when both sides carry it
-# (.ferx_has_row()), else .ferx_vpc_key() with `digits` for the TIME.
+# observation once. Pairs by ROW (ferx-core #3591) when both sides carry it
+# (.ferx_has_row()) and every pair it makes has the same CMT, ID and TIME;
+# otherwise by .ferx_vpc_key() with `digits` for the TIME. The check matters:
+# the observations' ROW numbers the data file as it was fitted and the
+# simulation's the file as it is now, and a fit's old bundle may hold a data
+# column echoed under `[output] ROW`.
 #
 # Every replicate simulates the same records in the same order, so only the
-# first is keyed. A replicate with the same CMT, ID and TIME at every position
-# takes its pairing; any other is keyed on its own. Keying every row instead
-# cost ~5 s at 200 x 10,000 observations, more than the simulation (#796).
+# first is keyed. A replicate with the same CMT, ID, TIME (and ROW) at every
+# position takes its pairing; any other is keyed on its own. Keying every row
+# instead cost ~5 s at 200 x 10,000 observations, more than the simulation
+# (#796).
 .ferx_vpc_match <- function(obs, sim, n_sim, digits = 17L,
                             caller = "ferx_vpc()") {
   reps <- sort(unique(sim$SIM))
@@ -642,19 +650,23 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   }
   n_obs <- nrow(obs)
   by_row <- .ferx_has_row(obs) && .ferx_has_row(sim)
-  key <- function(d, r) {
-    if (by_row) d$ROW[r] else .ferx_vpc_key(d$CMT[r], d$ID[r], d$TIME[r], digits)
-  }
-  k_obs <- key(obs, seq_len(n_obs))
+  k_obs <- .ferx_vpc_key(obs$CMT, obs$ID, obs$TIME, digits)
+  rec_obs <- .ferx_record_key(obs$CMT, obs$ID, obs$TIME, digits)
   rows <- unname(split(seq_len(nrow(sim)), factor(sim$SIM, levels = reps)))
   pair <- function(j) {
     r <- rows[[j]]
-    m <- match(k_obs, key(sim, r))
+    if (by_row) {
+      m <- match(obs$ROW, sim$ROW[r])
+      s <- r[m]
+      same <- rec_obs == .ferx_record_key(sim$CMT[s], sim$ID[s], sim$TIME[s], digits)
+      if (all(same %in% TRUE)) return(m)
+    }
+    m <- match(k_obs, .ferx_vpc_key(sim$CMT[r], sim$ID[r], sim$TIME[r], digits))
     if (anyNA(m)) {
       .ferx_vpc_mismatch(sprintf(
         "replicate %s matches %d of the fit's %d observations",
         format(reps[[j]]), sum(!is.na(m)), n_obs
-      ), caller, if (by_row) "ROW" else "(CMT, ID, TIME, occurrence)")
+      ), caller)
     }
     m
   }
@@ -664,9 +676,9 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   if (any(same)) {
     pos <- unlist(rows[same], use.names = FALSE)
     ref <- rep(first, sum(same))
-    eq <- (if (by_row) sim$ROW[pos] == sim$ROW[ref] else
-      sim$CMT[pos] == sim$CMT[ref] & sim$ID[pos] == sim$ID[ref] &
-        sim$TIME[pos] == sim$TIME[ref]) %in% TRUE
+    eq <- (sim$CMT[pos] == sim$CMT[ref] & sim$ID[pos] == sim$ID[ref] &
+             sim$TIME[pos] == sim$TIME[ref]) %in% TRUE
+    if (by_row) eq <- eq & (sim$ROW[pos] == sim$ROW[ref]) %in% TRUE
     same[same] <- colSums(matrix(!eq, nrow = length(first))) == 0L
   }
   idx <- lapply(seq_along(rows), function(j) {
@@ -675,13 +687,10 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   unlist(idx, use.names = FALSE)
 }
 
-# `key` names the pairing key: "ROW" where both sides carry it
-# (.ferx_has_row()).
-.ferx_vpc_mismatch <- function(what, caller = "ferx_vpc()",
-                               key = "(CMT, ID, TIME, occurrence)") {
+.ferx_vpc_mismatch <- function(what, caller = "ferx_vpc()") {
   .ferx_vpc_stop(paste0(
     caller, " could not pair the simulation with the fit's observations by ",
-    key, ": ", what, ". This is a ferx bug, not a ",
+    "(CMT, ID, TIME, occurrence): ", what, ". This is a ferx bug, not a ",
     "problem with your data; please report it at ",
     "https://github.com/FeRx-NLME/ferx-r/issues."
   ))
@@ -811,9 +820,11 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
     ))
   }
   # In any case, as the record columns among them are read (#873 review, 5).
+  # ROW exactly: the sdtab's own column, which the engine never reads from the
+  # data, so only that spelling collides with it (ferx-core #3591).
   reserved <- cols[toupper(cols) %in% c("ID", "TIME", "DV", "DV_SIM", "SIM",
-                                        "PRED", "IPRED", "OBSERVED", "DRAW",
-                                        "ROW")]
+                                        "PRED", "IPRED", "OBSERVED", "DRAW") |
+                     cols == "ROW"]
   if (length(reserved) > 0L) {
     .ferx_vpc_stop(paste0("`stratify` cannot use the column `", reserved[[1L]],
                           "`, which the VPC itself is built from."))
