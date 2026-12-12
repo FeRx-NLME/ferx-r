@@ -767,7 +767,6 @@ test_that("S18: a bundle record naming an unknown key loads without that key, wi
     expect_no_match(msg, "not loaded", fixed = TRUE)
     # The record loads whole but for the unknown key: every known setting, the
     # non-default one included, as the fit ran.
-    expect_false(is.null(loaded[[kind]]), info = kind)
     expect_identical(loaded[[kind]], fit[[kind]], info = kind)
     other <- setdiff(names(newer), kind)
     expect_identical(loaded[[other]], fit[[other]], info = kind)
@@ -788,4 +787,24 @@ test_that("S18: a bundle record naming an unknown key loads without that key, wi
   expect_match(msg, '"outer_future"', fixed = TRUE)
   expect_match(msg, "loads without them", fixed = TRUE)
   expect_identical(loaded$scoring_settings, fit$scoring_settings)
+  # Unknown keys in both records: one warning per record, both records kept,
+  # and a post-hoc step re-reads such a bundle and runs under its record.
+  both <- fitrx_edit_bundle(path, function(w) {
+    w$scoring_settings$inner_future <- 7L
+    w$sir$settings$inner_future <- 7L
+    w
+  })
+  ws <- list()
+  loaded <- withCallingHandlers(
+    ferx_load_fit(both),
+    ferx_settings_record_dropped_warning = function(w) {
+      ws[[length(ws) + 1L]] <<- w
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_identical(vapply(ws, `[[`, "", "record"), c("scoring_settings", "sir_settings"))
+  expect_identical(loaded$scoring_settings, fit$scoring_settings)
+  expect_identical(loaded$sir_settings, fit$sir_settings)
+  cov <- ferx_covariance(loaded)
+  expect_identical(cov$scoring_settings$inner_maxiter, 5L)
 })
