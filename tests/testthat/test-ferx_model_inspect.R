@@ -313,32 +313,24 @@ test_that("the regex fallback reads IIV/IOV names as the engine does for every b
   # match. theta_names, model_type and residual are independent
   # implementations whose labels are known to differ (e.g. "1-cpt IG" vs
   # "1-cpt ig", SDE diffusion thetas), so they are not compared.
-  # One divergence is by design: a model whose every omega is `~ 0 FIX` loses
-  # its placeholder etas when the engine compiles it (ferx-core #3381, under a
-  # foce / focei / laplace chain), which a reading of the declarations does not
-  # repeat. It is accepted only in exactly that shape; any other difference in
-  # iiv still fails.
-  all_zero_fix <- function(path) {
-    om <- grep("^\\s*omega\\s", readLines(path, warn = FALSE), value = TRUE)
-    length(om) > 0L && all(grepl("~\\s*0(\\.0*)?\\s+FIX\\b", om))
-  }
-  n_dropped <- 0L
+  # The regex mirrors the engine's zero-FIX drop (ferx-core #3150, #3201,
+  # #3381), so a model whose every omega is `~ 0 FIX` compares as empty IIV on
+  # both sides.
+  all_dropped <- character()
   for (nm in ferx_example()) {
     path <- ferx_example(nm)$model
     eng <- ferx:::ferx_rust_model_structure(normalizePath(path))
     rx  <- suppressWarnings(ferx:::.ferx_parse_structure_regex(path))
-    if (all_zero_fix(path) && length(eng$iiv) == 0L && length(rx$iiv) > 0L) {
-      n_dropped <- n_dropped + 1L
-      rx$iiv <- character()
-    }
+    if (!length(eng$iiv)) all_dropped <- c(all_dropped, nm)
     for (f in c("iiv", "iov", "iov_weights")) {
       expect_identical(rx[[f]], as.character(eng[[f]]),
                        label = sprintf("regex %s of '%s'", f, nm))
     }
   }
-  # ss_absorption, infusion_absorption and adaptive_vanco_loading: the
-  # exception is exercised, and on those three only.
-  expect_identical(n_dropped, 3L)
+  # The all-eta drop is exercised by bundled models, not only by the
+  # synthetic cases below.
+  expect_true(all(c("ss_absorption", "infusion_absorption",
+                    "adaptive_vanco_loading") %in% all_dropped))
 })
 test_that("the regex fallback drops the ~ 0 FIX placeholders the engine drops (ferx-core #3150, #3201, #3381)", {
   # The engine takes a zero FIX omega or kappa out of the model; it takes out
