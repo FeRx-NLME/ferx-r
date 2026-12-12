@@ -228,6 +228,20 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      # README "Building without Deep Compartment Models" documents a no-`nn`
+      # install (`CARGO_FEATURES="--no-default-features --features ci"`), and
+      # nothing else here builds it: the check below compiles the shipped
+      # `ci,nn` set. It broke unnoticed from #738 to #755, when the glue named
+      # survival-only ferx-core items. Since #755 `nn` is the only feature that
+      # changes what is built, so type-checking the glue without it is enough
+      # (#866). Against the revision Cargo.lock pins: `--locked` refuses to
+      # rewrite the lock, and the pin check re-reads it afterwards.
+      - name: Check the glue compiles without the nn feature
+        working-directory: src/rust
+        run: |
+          cargo check --locked --no-default-features --features ci
+          bash ../../tools/check-ferx-core-pin.sh
+
       # inst/THIRD-PARTY-NOTICES.txt lists every crate the compiled package
       # links, with its license files and the pinned ferx-core commit (#773).
       # A pin bump or a new dependency changes that list, so a stale copy would
