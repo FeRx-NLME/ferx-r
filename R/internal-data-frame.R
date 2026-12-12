@@ -256,7 +256,8 @@
   if (toupper(role) != "CMT") return(d[[i]])
   cmt <- suppressWarnings(as.numeric(d[[i]]))
   cmt[!is.finite(cmt) | cmt < 0 | cmt != round(cmt)] <- 1
-  cmt
+  # Integer, as the engine's CMT is: a double 1e5 would key as `1e+05`.
+  as.integer(cmt)
 }
 
 # For each engine row of `rows` (its CMT, ID and TIME: an sdtab or a

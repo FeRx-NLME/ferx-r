@@ -1154,6 +1154,12 @@ test_that("a count fit whose data give no CMT keys its records at CMT 1, as the 
       arm(x)
     }
   )
+  # The reading itself, an integer like the engine's CMT (a double 1e5 keys
+  # as `1e+05`). Mutation: the CMT returned as double.
+  expect_identical(
+    .ferx_record_col(data.frame(CMT = c("100000", ".", "", "x", "2.0", "1.5")), "CMT"),
+    c(100000L, 1L, 1L, 1L, 2L, 1L)
+  )
   for (tag in names(edits)) {
     fit <- vpc_fit("count_poisson", edit = edits[[tag]], tag = tag)
     expect_true(all(fit$sdtab$CMT[.fitrx_sdtab_blocks(fit)$discrete] == 1))
