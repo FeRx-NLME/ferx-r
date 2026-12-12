@@ -164,13 +164,9 @@ test_that("a retired section is labelled retired, not unknown", {
 # The engine recognises its feature-gated block names in every build but
 # accepts each only with its cargo feature. A gated-off block is absent from
 # `ferx_rust_known_blocks()` while the parser still reports it precisely, with
-# `E_BLOCK_FEATURE_DISABLED`. `markov_model` is the only block a build can lack
-# without lacking `survival` too (ferx-core's `markov` implies `survival`, which
-# gates `event_model`, `binary_model` and `count_model`), so it is the example.
-# The default build enables every gated block since #788, so the label is
-# tested twice: against a mocked engine in every build, and against the real
-# engine in a build that drops markov, such as
-# CARGO_FEATURES="--no-default-features --features ci,nn,survival".
+# `E_BLOCK_FEATURE_DISABLED`. This package compiles ferx-core with `survival`
+# and `markov` in every build (#755), so no real build gates a block off; the
+# label is tested against a mocked engine that answers as a no-markov build.
 expect_gated_label <- function(path) {
   out <- capture.output(res <- ferx_model_validate(path))
   expect_false(isTRUE(res$ok))
@@ -208,12 +204,9 @@ test_that("a feature-gated section is labelled disabled, not unknown (mocked eng
   on.exit(unlink(path), add = TRUE)
   expect_gated_label(path)
 })
-test_that("a feature-gated section is labelled disabled, not unknown (real engine)", {
-  skip_if("markov_model" %in% ferx:::ferx_rust_known_blocks(),
-          "this build enables the markov feature")
-  path <- gated_model()
-  on.exit(unlink(path))
-  expect_gated_label(path)
+test_that("every feature-gated block is accepted by this build (#755)", {
+  expect_true(all(c("event_model", "binary_model", "count_model",
+                    "markov_model") %in% ferx:::ferx_rust_known_blocks()))
 })
 test_that("syntax error in model body returns FALSE and prints errors", {
   lines <- c(

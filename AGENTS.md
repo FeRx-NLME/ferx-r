@@ -15,7 +15,7 @@ Prefer the simplest solution that solves the problem.
 - Keep functions small and single-purpose; extract a helper when a block *you are already changing* has a nameable job.
 - A PR fixes its issue, not the area around it; a neighbouring defect gets its own issue - unless it is a small review finding inside the feature, which is fixed in the same PR.
 - Reuse existing helpers before writing new ones - search `R/` and `src/rust/src/` first.
-- Delete dead code rather than leaving it commented out or behind a flag nothing enables (code behind the `nn`/`survival`/`markov` cargo features is not dead).
+- Delete dead code rather than leaving it commented out or behind a flag nothing enables (code behind the `nn` cargo feature is not dead).
 - Parsimony governs production code. It is not a reason to drop test assertions, or comments recording a measured number.
 
 ## Worktree isolation
@@ -86,7 +86,7 @@ Rscript -e 'roxygen2::roxygenize()'
 
 Building against the sibling is an explicit opt-in: the R-driven commands take it automatically when the checkout is there, and plain `cargo` never does. Each leaves `src/rust/Cargo.lock` as it found it; still run `tools/check-ferx-core-pin.sh` before staging.
 
-The cargo feature set is `CARGO_FEATURES` in `src/Makevars`, assigned with `?=` so the environment wins (#288): `CARGO_FEATURES="--no-default-features --features ci,survival,markov" R CMD INSTALL .` builds without `nn` (Deep Compartment Models), the heaviest part of the dependency graph. Unset, the default `ci,nn,survival,markov` is used - that is what CI and every release build compile, so never assume a local no-`nn` build's block list matches theirs.
+The cargo feature set is `CARGO_FEATURES` in `src/Makevars`, assigned with `?=` so the environment wins (#288): `CARGO_FEATURES="--no-default-features --features ci" R CMD INSTALL .` builds without `nn` (Deep Compartment Models), the heaviest part of the dependency graph. Unset, the default `ci,nn` is used - that is what CI and every release build compile. `survival` and `markov` are not in the set: `src/rust/Cargo.toml` turns them on through the ferx-core dependency, so no build drops them (#755).
 
 ### Release tarballs and Docker images
 

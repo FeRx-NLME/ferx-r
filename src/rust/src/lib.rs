@@ -3824,7 +3824,6 @@ fn vpc_tte_to_list(vpc: &ferx_core::TteVpc) -> Robj {
 /// warnings: the reference replicates' failed solves, or `W_NPDE_TTE_SKIPPED`
 /// in core's words for an input the score refuses (repeated events, competing
 /// risks, left truncation, interval censoring), whose rows stay blank.
-#[cfg(feature = "survival")]
 fn tte_npde_table(
     model: &CompiledModel,
     population: &Population,
@@ -4366,10 +4365,7 @@ fn ferx_rust_npde_from_fit(
         // The single-event time-to-event records' npde (ferx-core #1889), as a fit
         // with `npde_nsim > 0` computes it: same call, same seed, so the scores
         // reproduce the fit's.
-        #[cfg(feature = "survival")]
         let (tte, notes) = tte_npde_table(&parsed.model, &population, &params, nsim, seed_opt, notes);
-        #[cfg(not(feature = "survival"))]
-        let tte: Robj = ().into();
         df.set_attrib("npde_notes", notes)
             .map_err(|e| format!("internal: {e}"))?;
         df.set_attrib("tte_npde", tte)
@@ -5386,7 +5382,6 @@ fn sdtab_row_subjects(fit: &FitResult) -> Vec<usize> {
     };
     let mut rows = repeat(&|sr| sr.ipred.len());
     rows.extend(repeat(&|sr| sr.discrete_rows.len()));
-    #[cfg(feature = "survival")]
     rows.extend(repeat(&|sr| sr.tte_rows.len()));
     rows
 }
@@ -5659,7 +5654,6 @@ fn recorded_rows(
         // Since ferx-core #911 core restores a subject's time-to-event rows from its
         // own `predictions_tte.csv`; this entry still carries them for older readers,
         // and fills them only for a bundle written before that.
-        #[cfg(feature = "survival")]
         let restored: Vec<bool> = fit.subjects.iter().map(|s| !s.tte_rows.is_empty()).collect();
         for row in &extra_rows {
             let si = cell(&extra_header, "SUBJECT", row)
@@ -5677,7 +5671,6 @@ fn recorded_rows(
             }
             let is_tte = seen[si] >= fit.subjects[si].discrete_rows.len();
             seen[si] += 1;
-            #[cfg(feature = "survival")]
             if is_tte && !restored[si] {
                 let number = |name: &str| cell(&extra_header, name, row).map_or(f64::NAN, csv_number);
                 fit.subjects[si].tte_rows.push(ferx_core::types::TteObsDiagnostic {
@@ -5693,8 +5686,6 @@ fn recorded_rows(
                     npde: number("NPDE"),
                 });
             }
-            #[cfg(not(feature = "survival"))]
-            let _ = is_tte;
         }
     } else if fit.subjects.iter().any(|s| !s.discrete_rows.is_empty() || has_tte_rows(s)) {
         // The discrete and time-to-event rows below are filled as core's
@@ -5748,7 +5739,6 @@ fn recorded_rows(
         }
         // A core-written bundle's time-to-event rows, which core restores since
         // ferx-core #911, after every discrete row.
-        #[cfg(feature = "survival")]
         if fit.subjects.iter().any(has_tte_rows) {
             let n = cols.first().map_or(0, |(_, v)| v.len());
             for name in ferx_core::io::output::TTE_RESIDUAL_COLUMNS {
@@ -5781,15 +5771,9 @@ fn recorded_rows(
     Ok((cols, subjects, occasions))
 }
 
-/// Whether `subject` holds time-to-event rows (none without the `survival` feature).
+/// Whether `subject` holds time-to-event rows.
 fn has_tte_rows(subject: &SubjectResult) -> bool {
-    #[cfg(feature = "survival")]
-    return !subject.tte_rows.is_empty();
-    #[cfg(not(feature = "survival"))]
-    {
-        let _ = subject;
-        false
-    }
+    !subject.tte_rows.is_empty()
 }
 
 /// The bundle's model, parsed and laid out on the fit's bindings as the fitted one was,
@@ -6096,13 +6080,10 @@ fn ferx_rust_bundle_with_sdtab(bundle: Raw, sdtab: List) -> Raw {
         // A time-to-event row's NPDE (ferx-core #1889) also goes where core keeps
         // it, `TteObsDiagnostic::npde`, so core's own `predictions_tte.csv` carries
         // it as a fit with `npde_nsim > 0` writes it, for core's reader and the CLI.
-        #[cfg(feature = "survival")]
         let base = match tte_npde_into_fit(&mut fit, &columns) {
             true => std::borrow::Cow::Owned(rewritten_bundle(&fit, &read)?),
             false => std::borrow::Cow::Borrowed(bytes),
         };
-        #[cfg(not(feature = "survival"))]
-        let base = std::borrow::Cow::Borrowed(bytes);
         let changes = sdtab_entries(&fit, &columns)?;
         Ok(Raw::from_bytes(&bundle_with_entries(&base, &changes)?))
     })
@@ -6113,7 +6094,6 @@ fn ferx_rust_bundle_with_sdtab(bundle: Raw, sdtab: List) -> Raw {
 /// discrete row, each subject's in `tte_rows` order, as `sdtab_entries` lays
 /// them out. False, and nothing changed, when the table has no `NPDE` column,
 /// no time-to-event row, or the same scores the fit already holds.
-#[cfg(feature = "survival")]
 fn tte_npde_into_fit(fit: &mut FitResult, columns: &[(String, Vec<f64>)]) -> bool {
     let Some((_, npde)) = columns.iter().find(|(name, _)| name == "NPDE") else {
         return false;
@@ -8329,7 +8309,6 @@ fn sim_results_to_df(results: &[ferx_core::api::SimulationResult]) -> Robj {
             SimOutcome::Continuous { value } => na_if_nan(*value),
             SimOutcome::Category { state } => Some(*state as f64),
             SimOutcome::Count { count } => Some(*count as f64),
-            #[cfg(feature = "survival")]
             SimOutcome::Event { .. } => None,
         })
         .collect();
@@ -8538,7 +8517,6 @@ fn pk_model_type_label(model: &CompiledModel) -> String {
 /// One label per distinct endpoint kind, in CMT order: the model block that
 /// declares it and, where the block has several kinds, which one (#790). An
 /// endpoint-only model is labelled by these instead of its placeholder `pk_model`.
-#[cfg(feature = "survival")]
 fn endpoint_labels(model: &CompiledModel) -> Vec<&'static str> {
     use ferx_core::types::{CountFamily, EndpointLikelihood as E, TteRecurrence};
     let mut out: Vec<&'static str> = Vec::new();
@@ -8550,9 +8528,7 @@ fn endpoint_labels(model: &CompiledModel) -> Vec<&'static str> {
             E::Binary { .. } => "binary_model",
             E::Count { family: CountFamily::Poisson, .. } => "count_model poisson",
             E::Count { family: CountFamily::NegBin, .. } => "count_model negbin",
-            #[cfg(feature = "markov")]
             E::Ctmm { .. } => "markov_model ctmm",
-            #[cfg(feature = "markov")]
             E::Dtmm { .. } => "markov_model dtmm",
         };
         if !out.contains(&label) {
@@ -8560,12 +8536,6 @@ fn endpoint_labels(model: &CompiledModel) -> Vec<&'static str> {
         }
     }
     out
-}
-
-/// Without `survival` no endpoint-only model parses, so there is nothing to name.
-#[cfg(not(feature = "survival"))]
-fn endpoint_labels(_model: &CompiledModel) -> Vec<&'static str> {
-    Vec::new()
 }
 
 /// One endpoint's residual-error label. Under log-transform-both-sides the error
@@ -10367,24 +10337,18 @@ fn build_subject_summary(result: &FitResult) -> Robj {
     // ever to differ, the counts would not add up to `nrow(sdtab)` and the R
     // writer would fall back to grouping rows by the ID number.
     let n_obs: Vec<i32> = result.subjects.iter().map(|sr| sr.n_obs as i32).collect();
-    #[cfg(feature = "survival")]
     let n_discrete: Vec<i32> = result
         .subjects
         .iter()
         .map(|sr| sr.discrete_rows.len() as i32)
         .collect();
-    #[cfg(not(feature = "survival"))]
-    let n_discrete: Vec<i32> = vec![0; n_subj];
     // The subject's time-to-event residual rows (ferx-core #901), which
     // `sdtab` appends after every discrete row.
-    #[cfg(feature = "survival")]
     let n_tte: Vec<i32> = result
         .subjects
         .iter()
         .map(|sr| sr.tte_rows.len() as i32)
         .collect();
-    #[cfg(not(feature = "survival"))]
-    let n_tte: Vec<i32> = vec![0; n_subj];
     finish_df(
         vec![
             ("ID", subject_id_column(ids)),
@@ -10683,16 +10647,13 @@ fn ferx_rust_test_panic(msg: &str) -> Robj {
 /// duplicated vector this replaces had drifted, and reported valid blocks
 /// (`covariates`, `event_model`, `simulation`, ...) as unknown sections.
 ///
-/// The list is build-dependent: the engine filters out a block whose cargo
-/// feature is off, so what this returns depends on how ferx-core was compiled
-/// for this package. `src/Makevars` builds it with `ci,nn,survival,markov` by
-/// default (overridable via the `CARGO_FEATURES` environment variable), which
-/// puts every feature-gated block (`event_model`, `binary_model`,
-/// `count_model`, `markov_model`) in the list; a build that drops `markov`
-/// leaves `markov_model` out. Absence is therefore not the same as "the
-/// engine does not know this name" - a gated-off block is still recognised
-/// at parse time and rejected with `E_BLOCK_FEATURE_DISABLED`, not
-/// `E_UNKNOWN_BLOCK`. Callers that map
+/// The engine filters out a block whose cargo feature is off, so the list
+/// depends on how ferx-core was compiled. This package always compiles it with
+/// `survival` and `markov` (ferx-r #755), so every feature-gated block
+/// (`event_model`, `binary_model`, `count_model`, `markov_model`) is in the
+/// list. Absence is still not the same as "the engine does not know this
+/// name" - a gated-off block is recognised at parse time and rejected with
+/// `E_BLOCK_FEATURE_DISABLED`, not `E_UNKNOWN_BLOCK`. Callers that map
 /// this list onto a "valid sections" report should take the reason for a
 /// header being absent from the engine's diagnostics rather than assuming it
 /// is unknown.
