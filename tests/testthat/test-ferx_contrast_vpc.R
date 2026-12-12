@@ -284,31 +284,114 @@ test_that("the observed records are the rows ferx_simulate() returns: no doses, 
   expect_identical(rows(d)$ID, c("01", "01"))
 })
 
-test_that("simulated records are paired by key, in any row order (#872)", {
-  # Mutations: positional pairing (replicate 2's rows are in another order);
-  # the pairing refusal removed.
-  obs <- data.frame(ID = c("1", "1", "2"), TIME = c(0, 1, 0), DV = 1:3)
+test_that("the records are the simulation's, each read from its data record by key (#872, #873 review 3)", {
+  # Mutations: the records read from the data file in its order, or the
+  # simulated values paired by position; each pairing refusal removed.
+  data <- data.frame(ID = c("1", "1", "2", "3"), TIME = c(0, 1, 0, 0),
+                     DV = c(10, 11, 12, 13), ARM = c("a", "b", "c", "d"))
+  # Replicate 1 holds subject 2 first; replicate 2 another order. Subject 3
+  # is not simulated (a data selection), and the last row is a time-to-event
+  # row (OBSERVED set, sampled TIME).
   sim <- data.frame(SIM = c(rep(1:2, each = 3L), 1L),
-                    ID = c("1", "1", "2", "2", "1", "1", "1"),
-                    TIME = c(0, 1, 0, 0, 1, 0, 5), CMT = 1,
-                    DV_SIM = c(1, 2, 3, 6, 5, 4, 99),
+                    ID = c("2", "1", "1", "1", "2", "1", "1"),
+                    TIME = c(0, 0, 1, 1, 0, 0, 5), CMT = 1,
+                    DV_SIM = c(3, 1, 2, 5, 6, 4, 99),
                     OBSERVED = c(rep(NA, 6L), 1))
-  # The last row is a time-to-event row (OBSERVED set): no data record.
-  m <- ferx:::.ferx_cvpc_sim_matrix(sim, obs, 2L)
-  expect_identical(dim(m), c(3L, 2L))
-  expect_identical(m[, 1L], c(1, 2, 3))
-  expect_identical(m[, 2L], c(4, 5, 6))
-  e <- tryCatch(ferx:::.ferx_cvpc_sim_matrix(sim[-6L, ], obs, 2L),
-                error = function(e) e)
-  expect_s3_class(e, "ferx_vpc_error")
-  msg <- conditionMessage(e)
-  expect_match(msg, paste0(
-    "ferx_contrast_vpc() could not pair the simulation with the fit's ",
-    "observations by (CMT, ID, TIME, occurrence): replicate 2 matches 2 of ",
-    "the fit's 3 observations. This is a ferx bug"), fixed = TRUE)
-  for (no in c("ferx_vpc()", "by position", "binary or time-to-event")) {
-    expect_no_match(msg, no, fixed = TRUE)
+  rec <- ferx:::.ferx_cvpc_records(sim, data, 2L)
+  expect_identical(rec$obs$ARM, c("c", "a", "b"))
+  expect_identical(rec$obs$DV, c(12, 10, 11))
+  expect_identical(dim(rec$y_sim), c(3L, 2L))
+  expect_identical(rec$y_sim[, 1L], c(3, 1, 2))
+  expect_identical(rec$y_sim[, 2L], c(6, 4, 5))
+  refusal <- function(expr, text) {
+    e <- tryCatch(expr, error = function(e) e)
+    expect_s3_class(e, "ferx_vpc_error")
+    msg <- conditionMessage(e)
+    expect_match(msg, paste0(
+      "ferx_contrast_vpc() could not pair the simulation with the fit's ",
+      "observations by (CMT, ID, TIME, occurrence): ", text,
+      ". This is a ferx bug"), fixed = TRUE)
+    for (no in c("ferx_vpc()", "by position", "binary or time-to-event")) {
+      expect_no_match(msg, no, fixed = TRUE)
+    }
   }
+  refusal(ferx:::.ferx_cvpc_records(sim, data[-3L, ], 2L), paste0(
+    "1 of replicate 1's 3 records have no observation record in the data ",
+    "(first: ID 2, CMT 1, TIME 0)"))
+  refusal(ferx:::.ferx_cvpc_records(sim[-5L, ], data, 2L),
+          "replicate 2 matches 2 of the fit's 3 observations")
+})
+
+# Every simulated contrast of `cv` (within STUDY, by ARM, ref 0, the default
+# seed) equals the hand pairing of the same ferx_simulate() call: the active
+# arm's DV_SIM minus the reference arm's, looked up by (SIM, ID, TIME) on
+# endpoint `cmt`. `d` is the data (all columns character); `...` goes to
+# ferx_simulate() as it went to ferx_contrast_vpc().
+expect_cv_hand_paired <- function(cv, fit, d, cmt, ...) {
+  sim <- suppressWarnings(ferx_simulate(fit$model_path, fit$data_path,
+                                        n_sim = cv$n_sim, seed = 42L,
+                                        fit = fit, ...))
+  s <- sim[sim$CMT == cmt & is.na(sim$OBSERVED), ]
+  subj <- unique(d[, c("ID", "STUDY", "ARM")])
+  id_of <- function(arm) {
+    subj$ID[match(paste(cv$sim$STUDY, arm), paste(subj$STUDY, subj$ARM))]
+  }
+  val <- function(id) {
+    s$DV_SIM[match(paste(cv$sim$SIM, id, cv$sim$TIME),
+                   paste(s$SIM, s$ID, s$TIME))]
+  }
+  want <- val(id_of(1)) - val(id_of(0))
+  expect_false(anyNA(want))
+  expect_equal(cv$sim$CONTRAST, want)
+}
+
+# `d` (all columns character) with ARM = subject index mod 2 and STUDY =
+# subject index / 2 rounded up, written to a CSV; its path.
+with_study_arms <- function(d) {
+  i <- match(d$ID, unique(d$ID))
+  d$ARM <- as.character(i %% 2L)
+  d$STUDY <- as.character(ceiling(i / 2))
+  p <- tempfile(fileext = ".csv")
+  utils::write.csv(d, p, row.names = FALSE, quote = FALSE)
+  p
+}
+
+test_that("a joint PK-TTE fit: the continuous records pair, the event records are left out (#873 review 3)", {
+  # Mutation: the records read from the data file, whose EVID 0 event
+  # records have no simulated partner (refused as a ferx bug).
+  ex <- ferx_example("pktte_joint")
+  data <- with_study_arms(utils::read.csv(ex$data, colClasses = "character"))
+  fit <- suppressWarnings(ferx_fit(ex$model, data, verbose = FALSE,
+                                   covariance = FALSE,
+                                   settings = list(maxiter = 30L)))
+  cv <- suppressWarnings(ferx_contrast_vpc(fit, within = "STUDY", by = "ARM",
+                                           ref = 0, cmt = 2, n_sim = 20L,
+                                           horizon = 200))
+  expect_identical(nrow(cv$pairs), 6L)
+  expect_setequal(cv$pairs$TIME, c(2, 8))
+  d <- utils::read.csv(data, colClasses = "character")
+  expect_cv_hand_paired(cv, fit, d, cmt = 2, horizon = 200)
+})
+
+test_that("a data selection the simulation applies: the contrast pairs the records it simulates (#873 review 2, 3)", {
+  # Mutations: the records read from the data file (110 data records against
+  # 108 simulated: refused as a ferx bug); a missing CMT cell keyed as NA
+  # (every record refused).
+  ex <- ferx_example("warfarin_data_selection")
+  w <- utils::read.csv(ex$data, colClasses = "character")
+  w$CMT[w$EVID == "0"] <- "."
+  data <- with_study_arms(w)
+  fit <- suppressWarnings(ferx_fit(ex$model, data, verbose = FALSE,
+                                   covariance = FALSE,
+                                   settings = list(maxiter = 30L)))
+  cv <- suppressWarnings(ferx_contrast_vpc(fit, within = "STUDY", by = "ARM",
+                                           ref = 0, n_sim = 20L,
+                                           selection = "fit"))
+  # Subjects 7 and 8 (study 4) lose their TIME 120 record to the selection.
+  expect_identical(nrow(cv$pairs), 54L)
+  expect_false(any(cv$pairs$STUDY == 4 & cv$pairs$TIME == 120))
+  d <- utils::read.csv(data, colClasses = "character")
+  expect_cv_hand_paired(cv, fit, d, cmt = 1, selection = "fit")
 })
 
 test_that("a joint continuous + discrete fit: each record pairs with its own simulated rows (#872)", {
@@ -320,20 +403,7 @@ test_that("a joint continuous + discrete fit: each record pairs with its own sim
                                              ref = 0, cmt = 4, n_sim = 20L))
     expect_identical(nrow(cv$pairs), 15L)
     expect_setequal(cv$pairs$STUDY, 1:5)
-    sim <- ferx_simulate(fit$model_path, fit$data_path, n_sim = 20L, seed = 42L,
-                         fit = fit)
-    s4 <- sim[sim$CMT == 4, ]
-    subj <- unique(d[, c("ID", "STUDY", "ARM")])
-    id_of <- function(arm) {
-      subj$ID[match(paste(cv$sim$STUDY, arm), paste(subj$STUDY, subj$ARM))]
-    }
-    val <- function(id) {
-      s4$DV_SIM[match(paste(cv$sim$SIM, id, cv$sim$TIME),
-                      paste(s4$SIM, s4$ID, s4$TIME))]
-    }
-    want <- val(id_of(1)) - val(id_of(0))
-    expect_false(anyNA(want))
-    expect_equal(cv$sim$CONTRAST, want)
+    expect_cv_hand_paired(cv, fit, d, cmt = 4)
     cv
   }
   cv <- check(vpc_joint_fit(), vpc_joint_data())

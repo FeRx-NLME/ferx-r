@@ -165,6 +165,11 @@ than one \code{CMT}, pass \code{cmt =}; without it the call is
 refused, since pairing on study and time would difference one
 endpoint against another. The simulation still runs on the whole data
 file; only the chosen endpoint's records are paired.
+\item The observation records are the ones the simulation returns, each
+with the \code{DV} and columns of its own data record, found by
+\code{CMT}, \code{ID}, \code{TIME} and order within repeated times. So
+a time-to-event endpoint's event records and the records a
+\code{selection = "fit"} passed in \code{...} leaves out take no part.
 \item A censored record (\code{CENS != 0}) is left out, counted in one
 warning: its \code{DV} is a limit, not a measurement, and the
 simulation does not censor.

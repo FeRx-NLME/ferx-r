@@ -773,18 +773,9 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 }
 
 # `obs` with the `stratify` columns of the fit's data (none for "CMT"), each
-# observation's from its own data record. A simulated row takes its
-# observation's values through the pairing, as it takes PRED. The record is
-# found by key - CMT when the sdtab carries one (an absent data CMT reads 1,
-# as the engine reads it), ID, TIME, and the occurrence among records sharing
-# those - never by row order: the engine emits a subject's Gaussian rows
-# first, then its time-to-event, binary and count rows (#872). The data's
-# record columns are read as the engine reads them (any case, the model's
-# `[data]` map), and TIME is keyed at 12 digits (.ferx_vpc_key()).
-# Occurrence is counted among the fit's observations and among the data's
-# records, so where a data selection drops the first of two records sharing a
-# key, the kept one reads the dropped one's columns; only a column that
-# differs between such twins shows it.
+# observation's from its own data record (.ferx_data_record_match(); CMT in
+# the key only when the sdtab carries one). A simulated row takes its
+# observation's values through the pairing, as it takes PRED.
 .ferx_vpc_obs_strata <- function(obs, data_path, model_path, stratify) {
   cols <- setdiff(stratify, "CMT")
   if (length(cols) == 0L) return(obs)
@@ -805,12 +796,7 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
                           "`, which the VPC itself is built from."))
   }
   has_cmt <- "CMT" %in% names(obs)
-  m <- match(
-    .ferx_vpc_key(if (has_cmt) obs$CMT else 1, obs$ID, obs$TIME, 12L),
-    .ferx_vpc_key(if (has_cmt) .ferx_record_col(data, "CMT") else 1,
-                  .ferx_record_col(data, "ID"), .ferx_record_col(data, "TIME"),
-                  12L)
-  )
+  m <- .ferx_data_record_match(obs, data, cmt = has_cmt)
   if (anyNA(m)) {
     i <- which(is.na(m))[[1L]]
     .ferx_vpc_stop(paste0(

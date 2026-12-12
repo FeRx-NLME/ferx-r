@@ -258,3 +258,24 @@
   cmt[!is.finite(cmt) | cmt < 0 | cmt != round(cmt)] <- 1
   cmt
 }
+
+# For each engine row of `rows` (its CMT, ID and TIME: an sdtab or a
+# simulation row), the row of `data` (.ferx_data_obs_rows()) that is its
+# record, or NA. Found by key - CMT (left out with `cmt = FALSE`), ID, TIME
+# and the occurrence among records sharing those - never by row order: the
+# engine emits a subject's Gaussian rows first, then its time-to-event,
+# binary and count rows (#872). The data's record columns are read as the
+# engine reads them (.ferx_record_col()), and TIME is keyed at 12 digits
+# (.ferx_vpc_key()). Occurrence is counted among `rows` and among the data's
+# records, so where a data selection drops the first of two records sharing a
+# key, the kept one reads the dropped one's columns; only a column that
+# differs between such twins shows it. FeRx-NLME/ferx-core#3591 asks for the
+# exact key, the source row on every engine row.
+.ferx_data_record_match <- function(rows, data, cmt = TRUE) {
+  match(
+    .ferx_vpc_key(if (cmt) rows$CMT else 1, rows$ID, rows$TIME, 12L),
+    .ferx_vpc_key(if (cmt) .ferx_record_col(data, "CMT") else 1,
+                  .ferx_record_col(data, "ID"), .ferx_record_col(data, "TIME"),
+                  12L)
+  )
+}
