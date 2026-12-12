@@ -414,15 +414,12 @@ test_that("a joint continuous + discrete fit: each record pairs with its own sim
     x
   }
   fit <- vpc_joint_fit(edit = edit, tag = "t17-study")
-  sd <- fit$sdtab
-  et <- sd$TIME[sd$CMT == 4 & as.character(sd$ID) == "1"][[2L]]
   cv <- check(fit, edit(vpc_joint_data()))
   expect_true(any(cv$pairs$TIME == as.numeric(t17)))
   # Only where R parses this TIME apart from the engine (no long double
-  # strtod, arm64 macOS) can this leg catch the 17-digit mutation (#873
-  # review, finding 1).
-  skip_if(et == as.numeric(t17),
-          "R parses this TIME as the engine does here (long double strtod)")
+  # strtod, arm64 macOS) can this leg catch the 17-digit mutation; the key
+  # itself is checked on every platform in test-ferx_vpc.R (#873 review,
+  # finding 1).
 })
 
 test_that("print() and plot() describe and draw the contrast", {

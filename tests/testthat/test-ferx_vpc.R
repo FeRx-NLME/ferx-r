@@ -1017,7 +1017,8 @@ test_that("the strata key reads ID and TIME as the engine does: any case, a [dat
 })
 
 test_that("a 17-digit TIME R may parse apart from the engine still finds its record (#872)", {
-  # Mutation: the strata key at 17 digits (refuses where R's parse differs).
+  # Mutation: the strata key at 17 digits (the unit check at the end fails
+  # on every platform; the fit leg too where R's parse differs).
   t17 <- "48.001711645206508"
   edit <- function(x) {
     x$TIME[x$ID == "1" & x$CMT == "4" & x$TIME == "48"] <- t17
@@ -1031,10 +1032,17 @@ test_that("a 17-digit TIME R may parse apart from the engine still finds its rec
   expect_true(any(fr$obs$TIME == et))
   expect_joint_rec(fr, edit(vpc_joint_data()))
   # R parses this TIME apart from the engine where its strtod has no long
-  # double (arm64 macOS), and alike where it has (x86_64 Linux): only the
-  # former can catch the 17-digit mutation (#873 review, finding 1).
-  skip_if(et == as.numeric(t17),
-          "R parses this TIME as the engine does here (long double strtod)")
+  # double (arm64 macOS) and alike where it has (x86_64 Linux), so the fit
+  # leg above can catch the 17-digit mutation only on the former (#873
+  # review, finding 1). On every platform: an engine TIME one ulp from R's
+  # parse of the same text still finds its record.
+  rows <- data.frame(CMT = 4, ID = "1",
+                     TIME = as.numeric(t17) * (1 + .Machine$double.eps))
+  expect_false(rows$TIME == as.numeric(t17))
+  expect_identical(
+    .ferx_data_record_match(rows, data.frame(ID = "1", TIME = as.numeric(t17), CMT = 4L)),
+    1L
+  )
 })
 
 test_that("two records at one (ID, CMT, TIME) keep their own columns, by occurrence (#872)", {
