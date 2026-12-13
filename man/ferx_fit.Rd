@@ -1230,7 +1230,7 @@ bundle written before it existed.}
 \item{interaction}{Logical; the interaction flag the fitted objective
 ran under. \code{TRUE} for FOCEI and \code{FALSE} for FOCE; SAEM, VI and
 Gauss-Newton inherit it from the options they ran under.
-\code{\link{ferx_covariance}()} and \code{\link{ferx_sir}()} hand it back to the engine.}
+\code{\link[=ferx_covariance]{ferx_covariance()}} and \code{\link[=ferx_sir]{ferx_sir()}} hand it back to the engine.}
 \item{n_iterations}{Number of outer iterations run}
 \item{ofv}{Objective function value (-2 log-likelihood). The
 \emph{penalized} objective when the model declares a \code{prior(...)}
@@ -1613,10 +1613,12 @@ judge by. Prefers \code{left_init} to comparing estimates, and is
 \item{estimate_near_boundary}{\code{TRUE} when a theta is pinned to a
 declared bound - the predicate \code{\link{ferx_bootstrap}} applies as
 \code{skip_estimate_near_boundary}.}
-\item{max_abs_correlation}{Largest absolute off-diagonal of the covariance
-matrix in correlation form, on the natural theta / OMEGA / SIGMA scale.
+\item{max_abs_correlation}{Largest absolute off-diagonal of
+\code{cor_matrix}, the natural theta / OMEGA / SIGMA scale, held
+coordinates left out (ferx-core #3605).
 \code{NA} without a covariance matrix carrying two or more free
-parameters. See \code{\link{check_strictness}}.}
+parameters, and when \code{cor_matrix} is \code{NULL}. See
+\code{\link{check_strictness}}.}
 \item{residual_correlations}{Data frame of the fitted \code{block_sigma}
 residual correlations, or \code{NULL} when the model declares none.
 Columns \code{sigma_i} / \code{sigma_j} (1-based indices into
@@ -1696,12 +1698,12 @@ method. Prefer \code{gradient_used} for display.}
 optimizer's gradient method.}
 \item{ferx_version}{ferx-core library version string.}
 \item{bundle}{The fit's \code{.fitrx} bundle as a raw vector, as ferx-core
-  serialized it. These bytes are the fit: \code{\link{ferx_save_fit}} writes
-  them, and \code{\link{ferx_covariance}}, \code{\link{ferx_sir}} and
-  \code{\link{ferx_calc_npde}} read them and return a new fit with new ones,
-  so a change made to the list by hand reaches none of these.
-  \code{ferx_load_fit()} sets it to the file's bytes. Roughly doubles the size
-  of a fit saved with \code{saveRDS()}.}
+serialized it. These bytes are the fit: \code{\link{ferx_save_fit}} writes
+them, and \code{\link{ferx_covariance}}, \code{\link{ferx_sir}} and
+\code{\link{ferx_calc_npde}} read them and return a new fit with new ones,
+so a change made to the list by hand reaches none of these.
+\code{ferx_load_fit()} sets it to the file's bytes. Roughly doubles the size
+of a fit saved with \code{saveRDS()}.}
 \item{model_text}{Verbatim content of the \code{.ferx} model file as a
 character string. \code{NULL} for in-memory fits that were never
 associated with a file, or for fits produced by older engine versions.
@@ -1914,13 +1916,19 @@ column of \code{cov_matrix} are all zero; one that is not is reported
 with a warning. \code{NULL} when
 \code{cov_matrix} is \code{NULL}, and on a fit reloaded from a bundle
 written before this field existed.}
-\item{cor_matrix}{Correlation matrix derived from \code{cov_matrix}, same
-dimnames. A correlation close to \eqn{\pm 1} between two parameters
+\item{cor_matrix}{Correlation matrix of the estimates, same dimnames as
+\code{cov_matrix}, computed by the engine on the natural scale
+(ferx-core #3605): a block omega or block kappa is read as its
+variances and covariances, as NONMEM's \code{.cor} file reports them,
+not as the packed Cholesky factor \code{cov_matrix} holds it in. Its
+largest absolute off-diagonal is \code{max_abs_correlation}. A
+correlation close to \eqn{\pm 1} between two parameters
 flags a structural identifiability problem in the model. The row and
 column of a held coordinate (see \code{cov_fixed}) are
 \code{NA}: it has no variance to correlate. A non-positive variance on
 an estimated parameter gives \code{NA} too, with a warning naming it.
-\code{NULL} when \code{cov_matrix} is \code{NULL}.}
+\code{NULL} when \code{cov_matrix} is \code{NULL}, and for a block
+omega or kappa in a bundle too old to record its layout.}
 \item{estimates}{Tidy data frame of all estimated parameters (theta,
 omega diagonal, sigma, - for IOV models - kappa diagonal, and - for a
 \code{[mixture]} model with \code{omega(k)} / \code{sigma(k)}
@@ -2932,17 +2940,17 @@ starting values before a full run.
 \item \code{\link{plot.ferx_fit}} - convergence trace plot.
 }
 
-Other fitting: 
-\code{\link{ferx_bootstrap}()},
-\code{\link{ferx_bootstrap_summarize}()},
-\code{\link{ferx_check_init}()},
-\code{\link{ferx_coef}()},
-\code{\link{ferx_collect}()},
-\code{\link{ferx_covariance}()},
-\code{\link{ferx_inits_from_nca}()},
-\code{\link{ferx_sir}()},
-\code{\link{ferx_sir_samples}()},
-\code{\link{ferx_stop}()},
-\code{\link{print.ferx_job}()}
+Other fitting:
+\code{\link[=ferx_bootstrap]{ferx_bootstrap()}},
+\code{\link[=ferx_bootstrap_summarize]{ferx_bootstrap_summarize()}},
+\code{\link[=ferx_check_init]{ferx_check_init()}},
+\code{\link[=ferx_coef]{ferx_coef()}},
+\code{\link[=ferx_collect]{ferx_collect()}},
+\code{\link[=ferx_covariance]{ferx_covariance()}},
+\code{\link[=ferx_inits_from_nca]{ferx_inits_from_nca()}},
+\code{\link[=ferx_sir]{ferx_sir()}},
+\code{\link[=ferx_sir_samples]{ferx_sir_samples()}},
+\code{\link[=ferx_stop]{ferx_stop()}},
+\code{\link[=print.ferx_job]{print.ferx_job()}}
 }
 \concept{fitting}

@@ -5592,7 +5592,9 @@ fn rewritten_bundle(
 /// on `fit`, as the subject counts in `fit$subject_summary` read them from there.
 ///
 /// `population` is the bundle's `data.csv` as core reads it, when it has one: the
-/// Gaussian rows' `CMT` for a bundle whose `predictions.csv` has none (core's own).
+/// Gaussian rows' `CMT` for a bundle whose `predictions.csv` has none (core's own),
+/// and the cells of a core-written bundle's discrete and time-to-event rows, which
+/// core's sdtab fills from the data (`TAD`, `TAFD`, `OCC`; ferx-core #3586).
 fn recorded_rows(
     bundle: &[u8],
     fit: &mut FitResult,
@@ -5658,6 +5660,10 @@ fn recorded_rows(
                 fit.subjects[si].tte_rows.push(ferx_core::types::TteObsDiagnostic {
                     cmt: number("CMT") as usize,
                     time: number("TIME"),
+                    // ferx-core #3586: the sdtab has no engine-clock column, so a
+                    // bundle old enough to need this path reads NaN, as core's own
+                    // loader does for a `predictions_tte.csv` written before #3586.
+                    model_time: number("MODEL_TIME"),
                     dv: number("DV"),
                     coxsnell: number("COXSNELL"),
                     martingale: number("MARTINGALE"),
@@ -5760,6 +5766,25 @@ fn recorded_rows(
                             "PIT" => t.pit,
                             _ => f64::NAN,
                         });
+                    }
+                }
+            }
+        }
+        // An endpoint row's `TAD`, `TAFD` and `OCC` are read off the subject's doses
+        // and occasions (ferx-core #3586), which only the data holds. With the data,
+        // every endpoint cell core's own table writes comes from it, by name, so the
+        // rows read as core reads them; without it, they stay as filled above.
+        if let Some(pop) = population.filter(|p| p.subjects.len() == fit.subjects.len()) {
+            let core = ferx_core::io::output::sdtab(fit, pop);
+            let n_rows = cols.first().map_or(0, |(_, v)| v.len());
+            if core.first().is_some_and(|(_, v)| v.len() == n_rows) {
+                let n_gaussian = positions.len();
+                for (name, values) in &mut cols {
+                    if name == "ID" {
+                        continue;
+                    }
+                    if let Some((_, theirs)) = core.iter().find(|(c, _)| c == name) {
+                        values[n_gaussian..].copy_from_slice(&theirs[n_gaussian..]);
                     }
                 }
             }
@@ -9490,6 +9515,15 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
             }
             None => (Vec::new(), 0i32),
         };
+    // Its correlation matrix on the natural scale (ferx-core #3605), indexed like it:
+    // the one `max_abs_correlation` is the largest off-diagonal of. A block Ω or κ is
+    // read as its variances and covariances, not the packed Cholesky factor, and a
+    // held coordinate's row and column are NaN. Empty when there is no matrix, or
+    // core cannot map it: a block Ω/κ whose layout the fit does not record (an older
+    // bundle), or whose Cholesky factor fails.
+    let cor_matrix_flat: Vec<f64> = ferx_core::model_selection::parameter_correlation(result)
+        .map(|m| m.iter().copied().collect())
+        .unwrap_or_default();
 
     let covariance_status_str = covariance_status_str(&result.covariance_status);
 
@@ -9928,6 +9962,7 @@ fn fit_view_to_list(result: &FitResult, view: FitView) -> std::result::Result<Li
         ferx_version = result.ferx_version.clone(),
         cov_matrix = cov_matrix_flat,
         cov_matrix_dim = cov_matrix_dim,
+        cor_matrix = cor_matrix_flat,
         cov_fixed = view.cov_fixed,
         cov_labels = view.cov_labels,
         cov_eigenvalues = result.cov_eigenvalues.clone().unwrap_or_default(),

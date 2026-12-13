@@ -2,7 +2,7 @@
 # ---- header from test-diagnostics-more.R ----
 # Tests for diagnostic functions that operate on a fit's fields and can be
 # driven with crafted inputs (no live model fit needed):
-#   .compute_estimates(), .ferx_est_row(), `.ferx_compute_eta_cov()`, `.ferx_compute_cor_matrix()`,
+#   .compute_estimates(), .ferx_est_row(), `.ferx_compute_eta_cov()`, `.ferx_check_cor_matrix()`,
 #   ferx_get_warnings(), and .ferx_compute_eta_normality().
 # make_fake_fit() comes from helper-trace.R.
 
@@ -25,7 +25,7 @@
 
 
 # ---------------------------------------------------------------------------
-# `.ferx_compute_cor_matrix()` — non-positive diagonal warning
+# `.ferx_check_cor_matrix()` — non-positive diagonal warning
 # ---------------------------------------------------------------------------
 
 

@@ -1242,6 +1242,7 @@
   }
   result$cov_matrix_dim <- NULL
   result$cov_labels <- NULL
+  result$cor_matrix <- .ferx_cor_matrix_from_wire(result$cor_matrix, result$cov_matrix)
   # Which of those coordinates the engine held (#424), named like the rows.
   result$cov_fixed <- .ferx_cov_fixed_named(result$cov_fixed, result$cov_matrix)
 
@@ -1532,7 +1533,7 @@
     }
   }
 
-  # Derived fields (cor_matrix, estimates, eta_cov) - shared with
+  # Derived fields (estimates, eta_cov) and the cor_matrix warnings - shared with
   # ferx_load_fit() via .ferx_populate_derived_fields() so the two
   # construction paths can't diverge. Uses result$data_path (normalised
   # above), not the raw `data` argument, so a fresh fit and a loaded fit of

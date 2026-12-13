@@ -1,18 +1,36 @@
-# Correlation matrix of estimated parameters, derived from `cov_matrix`.
-# Stored on the fit object as `fit$cor_matrix` (NULL when the covariance step
-# was not run or failed). A correlation close to +/-1 between two parameters
-# flags a structural identifiability problem in the model. (Formerly the
-# exported ferx_cor_matrix(fit); see issue #226.)
+# Correlation matrix of estimated parameters: `fit$cor_matrix` (NULL when the
+# covariance step was not run or failed). A correlation close to +/-1 between
+# two parameters flags a structural identifiability problem in the model.
+# (Formerly the exported ferx_cor_matrix(fit); see issue #226.)
 #
-# `fixed` is `fit$cov_fixed`: the engine's mask of the coordinates the
-# optimizer held (FIX, and the structural zeros of a mixed block Omega). The
-# covariance step gives a held coordinate an all-zero row and column, so it has
-# no correlation to report: its row and column are NA, and that is not a
-# warning - every MBMA fit holds `sigma ... FIX` (#424). The warning is kept
-# for what it was meant for, a non-positive variance on a parameter that WAS
-# estimated.
-.ferx_compute_cor_matrix <- function(cov_matrix, fixed = NULL) {
+# The engine computes it (ferx-core #3605, `parameter_correlation()`), on the
+# natural scale: a block Omega or kappa is read as its variances and
+# covariances, as NONMEM's .cor reports them, not as the packed Cholesky
+# factor `cov_matrix` is stored in. It is the matrix `max_abs_correlation` is
+# the largest off-diagonal of, so the two agree. `wire` is its row-major
+# flattening, empty when there is no `cov_matrix` or the engine cannot map it
+# (a block Omega/kappa in an older bundle that does not record its layout).
+# A held coordinate's row and column are NaN on the wire and NA here.
+.ferx_cor_matrix_from_wire <- function(wire, cov_matrix) {
   if (is.null(cov_matrix)) return(NULL)
+  d <- nrow(cov_matrix)
+  if (d == 0L || length(wire) != d * d) return(NULL)
+  m <- matrix(as.numeric(wire), nrow = d, ncol = d, byrow = TRUE)
+  m[is.nan(m)] <- NA_real_
+  dimnames(m) <- dimnames(cov_matrix)
+  m
+}
+
+# Warnings about a `cov_matrix` whose correlations come back NA for a reason
+# other than a held coordinate. `fixed` is `fit$cov_fixed`: the engine's mask
+# of the coordinates the optimizer held (FIX, and the structural zeros of a
+# mixed block Omega). The covariance step gives a held coordinate an all-zero
+# row and column, so it has no correlation to report, and that is not a
+# warning - every MBMA fit holds `sigma ... FIX` (#424). The warnings are for
+# a held row that is not zero, and a non-positive variance on a parameter that
+# WAS estimated.
+.ferx_check_cor_matrix <- function(cov_matrix, fixed = NULL) {
+  if (is.null(cov_matrix)) return(invisible(NULL))
   v <- diag(cov_matrix)
   held <- .ferx_cov_held(cov_matrix, fixed)
   nms <- rownames(cov_matrix)
@@ -20,8 +38,9 @@
     paste(if (is.null(nms)) paste0("#", which(i)) else nms[i], collapse = ", ")
   }
   # The covariance step writes a held coordinate as an all-zero row. A held
-  # row that is not zero means the mask and the matrix disagree; it stays NA
-  # (the mask is the engine's word on what was estimated), but not silently.
+  # row that is not zero means the mask and the matrix disagree; its
+  # correlations are NA (the mask is the engine's word on what was
+  # estimated), but not silently.
   odd <- held & !.ferx_cov_zero_rows(cov_matrix)
   if (any(odd)) {
     warning("cov_matrix has non-zero entries for held parameter(s) ", label(odd),
@@ -32,20 +51,7 @@
     warning("Non-positive variance for estimated parameter(s) ", label(bad),
             " in cov_matrix; their correlations are NA.", call. = FALSE)
   }
-  # Test before sqrt(): a negative variance would otherwise come back NaN with
-  # R's own "NaNs produced" warning and slip past the check above.
-  se <- rep(NA_real_, length(v))
-  ok <- !held & !bad & !is.na(v)
-  se[ok] <- sqrt(v[ok])
-  cor_mat <- cov_matrix / outer(se, se)
-  # Clip to [-1, 1] for numerical noise on the diagonal
-  cor_mat[!is.na(cor_mat) & cor_mat >  1] <-  1
-  cor_mat[!is.na(cor_mat) & cor_mat < -1] <- -1
-  # A correlation matrix has an exactly-unit diagonal by definition. Force it:
-  # cov[i,i] / sqrt(cov[i,i])^2 can drift to 0.9999999999999999, which the `> 1`
-  # clip above does not catch. Held and non-positive rows stay NA.
-  diag(cor_mat)[ok] <- 1
-  cor_mat
+  invisible(NULL)
 }
 
 # Which rows of `cov_matrix` the engine held. The engine's own mask when the

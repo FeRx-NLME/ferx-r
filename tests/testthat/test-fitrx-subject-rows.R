@@ -260,20 +260,31 @@ test_that("a bundle ferx-core wrote alone rebuilds its binary rows as core's sdt
   skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
   fit <- joint_case()$fit
   summ <- fit$subject_summary
-  saved <- withr::local_tempfile(fileext = ".fitrx")
-  ferx_save_fit(fit, saved)
-  # No sdtab_endpoint_rows.csv: the binary rows are only in core's
-  # predictions_discrete.csv, and the glue rebuilds them.
-  path <- fitrx_core_only_bundle(saved)
-
-  loaded <- ferx_load_fit(path)
-  expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab))
-  expect_identical(loaded$subject_summary$n_obs_discrete, summ$n_obs_discrete)
   disc <- sum(summ$n_obs) + seq_len(sum(summ$n_obs_discrete))
-  # Every column the bundle carries, EBE_OFV included, on the binary rows.
-  for (col in names(loaded$sdtab)) {
-    expect_identical(as_doubles(loaded$sdtab)[[col]][disc], fit$sdtab[[col]][disc],
-                     info = col)
+  # A binary row's TAD reads the subject's doses (ferx-core #3586); the joint
+  # case doses at 0, so they are its TIMEs.
+  expect_identical(fit$sdtab$TAD[disc], fit$sdtab$TIME[disc])
+  for (with_data in c(TRUE, FALSE)) {
+    saved <- withr::local_tempfile(fileext = ".fitrx")
+    ferx_save_fit(fit, saved, include_data = with_data)
+    # No sdtab_endpoint_rows.csv: the binary rows are only in core's
+    # predictions_discrete.csv, and the glue rebuilds them.
+    path <- fitrx_core_only_bundle(saved)
+
+    loaded <- ferx_load_fit(path)
+    expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab))
+    expect_identical(loaded$subject_summary$n_obs_discrete, summ$n_obs_discrete)
+    # Every column the bundle carries, EBE_OFV included, on the binary rows.
+    # TAD needs the doses, which only the bundle's data holds: with it the
+    # glue takes the cells from core's sdtab, without it they are blank.
+    # Mutation: that overlay dropped (TAD is NA with the data too).
+    for (col in names(loaded$sdtab)) {
+      want <- fit$sdtab[[col]][disc]
+      if (col == "TAD" && !with_data) want <- rep(NaN, length(disc))
+      expect_identical(as_doubles(loaded$sdtab)[[col]][disc], want,
+                       info = paste(col, "with data:", with_data))
+    }
+    expect_true("TAD" %in% names(loaded$sdtab))
   }
 })
 

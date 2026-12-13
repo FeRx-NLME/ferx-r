@@ -873,6 +873,20 @@ test_that("binary: the x axis is the idv column, in obs and sim (#868 review, fi
   expect_equal(db$sim$idv, rep(fit$sdtab$IPRED, 3L))
 })
 
+test_that("binary and count rows carry TAD, so idv = \"TAD\" draws them (ferx-core #3586)", {
+  # Before #3586 every binary and count row's TAD was NaN, and ferx_vpc()
+  # stopped with "all NaN". The joint fit doses before its binary (CMT 3) and
+  # count (CMT 4) records.
+  fit <- vpc_joint_fit()
+  for (cmt in c(3L, 4L)) {
+    tad <- fit$sdtab$TAD[fit$sdtab$CMT == cmt]
+    expect_true(length(tad) > 0L && all(is.finite(tad)), info = cmt)
+    db <- ferx_vpc(fit, n_sim = 3L, cmt = cmt, idv = "TAD", n_bins = 3,
+                   vpcdb = TRUE)
+    expect_equal(db$obs$idv, tad, info = cmt)
+  }
+})
+
 test_that("stratify = \"CMT\" refuses a limit that would censor a count stratum (#868 review, finding 3)", {
   # Mutation: the count-limit check removed (count values below a PK lloq are
   # then counted as censored, silently).
