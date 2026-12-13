@@ -64,24 +64,34 @@ test_that("ferx_save_fit() keeps the TTE rows through a reload (#689, #711)", {
 test_that("a bundle without the glue's endpoint entry rebuilds its TTE rows from core's", {
   skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
   fit <- joint_fit()
-  path <- tempfile(fileext = ".fitrx")
-  ferx_save_fit(fit, path)
-  # The TTE rows only in core's predictions_tte.csv (ferx-core #911), as in a
-  # bundle written by ferx-core alone. This bundle keeps the R package's wide
-  # predictions.csv, so it already has CMT and the TTE columns: the branch
-  # that adds them for core's narrow predictions.csv is not reached here.
-  status <- utils::zip(path, "sdtab_endpoint_rows.csv", flags = "-qd")
-  skip_if(status != 0L, "zip -d failed")
-  expect_false("sdtab_endpoint_rows.csv" %in% utils::unzip(path, list = TRUE)$Name)
-
-  loaded <- suppressWarnings(ferx_load_fit(path))
-  expect_identical(loaded$subject_summary$n_obs_tte, fit$subject_summary$n_obs_tte)
-  expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab))
   n_tte <- sum(fit$subject_summary$n_obs_tte)
   tte <- seq.int(nrow(fit$sdtab) - n_tte + 1L, nrow(fit$sdtab))
-  # Every column of the TTE block, EBE_OFV included, as core's sdtab fills it.
-  for (col in names(fit$sdtab)) {
-    expect_identical(loaded$sdtab[[col]][tte], fit$sdtab[[col]][tte], info = col)
+  # A TTE row's TAD and TAFD read the subject's doses (ferx-core #3586).
+  expect_true(all(is.finite(fit$sdtab$TAD[tte])))
+  for (with_data in c(TRUE, FALSE)) {
+    path <- tempfile(fileext = ".fitrx")
+    ferx_save_fit(fit, path, include_data = with_data)
+    # The TTE rows only in core's predictions_tte.csv (ferx-core #911), as in a
+    # bundle written by ferx-core alone. This bundle keeps the R package's wide
+    # predictions.csv, so it already has CMT and the TTE columns: the branch
+    # that adds them for core's narrow predictions.csv is not reached here.
+    status <- utils::zip(path, "sdtab_endpoint_rows.csv", flags = "-qd")
+    skip_if(status != 0L, "zip -d failed")
+    expect_false("sdtab_endpoint_rows.csv" %in% utils::unzip(path, list = TRUE)$Name)
+
+    loaded <- suppressWarnings(ferx_load_fit(path))
+    expect_identical(loaded$subject_summary$n_obs_tte, fit$subject_summary$n_obs_tte)
+    expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab))
+    # Every column of the TTE block, EBE_OFV included, as core's sdtab fills
+    # it. TAD and TAFD need the doses, which only the bundle's data holds:
+    # blank without it. Mutation: the glue's overlay from core's sdtab dropped
+    # (they are NA with the data too).
+    for (col in names(fit$sdtab)) {
+      want <- fit$sdtab[[col]][tte]
+      if (col %in% c("TAD", "TAFD") && !with_data) want <- rep(NaN, n_tte)
+      expect_identical(loaded$sdtab[[col]][tte], want,
+                       info = paste(col, "with data:", with_data))
+    }
   }
 })
 
