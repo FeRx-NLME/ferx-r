@@ -120,6 +120,11 @@ so a pin bump needs no Dockerfile edit. What does:
   `apt-get` (build time) or the runtime `apt-get` (run time), and in the root
   `Dockerfile`'s. The PR smoke tests (`library(ferx)` + a fit, both images)
   catch a missing one.
+- **The `vpc` version** is `ARG VPC_VERSION` in both Dockerfiles (#830), kept
+  equal by hand. It is installed before `install_deps(upgrade = 'never')`, which
+  then keeps it, and the build fails unless the installed version equals it.
+  The PR smoke tests draw a prediction-corrected VPC of censored data, which
+  needs `vpc` >= 1.2.9.
 - **Actions** move with the existing `github-actions` Dependabot entry.
 
 Both Dockerfiles copy the license notices (and `ferx --licenses`) to

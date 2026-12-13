@@ -41,10 +41,16 @@ ENV CARGO_HOME=/opt/cargo \
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
         | sh -s -- -y --default-toolchain stable --profile minimal
 
-# R dependencies first: this layer only changes with DESCRIPTION.
+# R dependencies first: this layer only changes with DESCRIPTION (or
+# VPC_VERSION). Hard dependencies only, plus vpc (Suggests), pinned to
+# VPC_VERSION so ferx_vpc() runs in the image, pcVPC of censored data included
+# (needs vpc >= 1.2.9, #830). Keep VPC_VERSION equal to the root Dockerfile's.
+ARG VPC_VERSION=1.3.11
 COPY DESCRIPTION /src/ferx/DESCRIPTION
 RUN R -q -e "install.packages('remotes')" \
-    && R -q -e "remotes::install_deps('/src/ferx', dependencies = NA, upgrade = 'never')"
+    && R -q -e "remotes::install_version('vpc', version = '${VPC_VERSION}', upgrade = 'never')" \
+    && R -q -e "remotes::install_deps('/src/ferx', dependencies = NA, upgrade = 'never')" \
+    && Rscript -e "stopifnot(packageVersion('vpc') == '${VPC_VERSION}')"
 
 # The `ferx` CLI, at the ferx-core commit src/rust/Cargo.lock pins. Same
 # engine feature set as the R package (CARGO_FEATURES in src/Makevars).
