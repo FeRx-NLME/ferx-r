@@ -91,7 +91,7 @@ RUN set -eux; \
 #    vpc (Suggests) is pinned to VPC_VERSION and installed first, so
 #    install_deps(upgrade = 'never') keeps it (#830): ferx_vpc(pred_corr = TRUE)
 #    on censored data needs vpc >= 1.2.9. Keep VPC_VERSION equal to
-#    Dockerfile.slim's.
+#    Dockerfile.slim's; the docker workflow checks it.
 # ---------------------------------------------------------------------------
 ARG VPC_VERSION=1.3.11
 COPY . /opt/ferx

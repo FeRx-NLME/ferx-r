@@ -85,6 +85,18 @@ jobs:
         with:
           persist-credentials: false
 
+      # Both Dockerfiles pin vpc (#830); a bump that edits only one would
+      # give the two images different vpc versions.
+      - name: VPC_VERSION is the same in both Dockerfiles
+        run: |
+          a="$(sed -n 's/^ARG VPC_VERSION=//p' Dockerfile)"
+          b="$(sed -n 's/^ARG VPC_VERSION=//p' Dockerfile.slim)"
+          echo "Dockerfile: '$a', Dockerfile.slim: '$b'"
+          if [ -z "$a" ] || [ "$a" != "$b" ]; then
+            echo "::error::ARG VPC_VERSION must be set once, to the same value, in Dockerfile ('$a') and Dockerfile.slim ('$b')"
+            exit 1
+          fi
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
