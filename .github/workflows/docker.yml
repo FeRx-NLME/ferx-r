@@ -85,6 +85,18 @@ jobs:
         with:
           persist-credentials: false
 
+      # Both Dockerfiles pin vpc (#830); a bump that edits only one would
+      # give the two images different vpc versions.
+      - name: VPC_VERSION is the same in both Dockerfiles
+        run: |
+          a="$(sed -n 's/^ARG VPC_VERSION=//p' Dockerfile)"
+          b="$(sed -n 's/^ARG VPC_VERSION=//p' Dockerfile.slim)"
+          echo "Dockerfile: '$a', Dockerfile.slim: '$b'"
+          if [ -z "$a" ] || [ "$a" != "$b" ]; then
+            echo "::error::ARG VPC_VERSION must be set once, to the same value, in Dockerfile ('$a') and Dockerfile.slim ('$b')"
+            exit 1
+          fi
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
@@ -132,6 +144,19 @@ jobs:
             fit <- ferx_fit(ex$model, ex$data, method = "gn", covariance = FALSE)
             print(fit)
             stopifnot(is.finite(fit$ofv))'
+          # vpc is pinned in the image (VPC_VERSION), and a prediction-corrected
+          # VPC of censored data needs vpc >= 1.2.9 (#830): fit the BLQ example,
+          # build the VPC data and the plot.
+          docker run --rm ferx-r:smoke Rscript -e '
+            library(ferx)
+            cat("vpc", format(packageVersion("vpc")), "\n")
+            ex <- ferx_example("warfarin_bloq")
+            fit <- suppressWarnings(ferx_fit(ex$model, ex$data, covariance = FALSE,
+                                             settings = list(maxiter = 30L)))
+            db <- suppressWarnings(ferx_vpc(fit, n_sim = 20L, pred_corr = TRUE, vpcdb = TRUE))
+            stopifnot(nrow(db$obs) > 0, any(!is.finite(db$obs$dv)))
+            p <- suppressWarnings(ferx_vpc(fit, n_sim = 20L, pred_corr = TRUE))
+            invisible(ggplot2::ggplot_build(p))'
           # The license notices (#773): the package's own and the CLI's.
           docker run --rm ferx-r:smoke sh -euc '
             d=/usr/local/share/doc/ferx
@@ -453,6 +478,19 @@ jobs:
             fit <- ferx_fit(ex$model, ex$data, method = "gn", covariance = FALSE)
             stopifnot(is.finite(fit$ofv))
             cat("OFV", fit$ofv, "\n")'
+          # vpc is pinned in the image (VPC_VERSION), and a prediction-corrected
+          # VPC of censored data needs vpc >= 1.2.9 (#830): fit the BLQ example,
+          # build the VPC data and the plot.
+          docker run --rm ferx-r:rstudio Rscript -e '
+            library(ferx)
+            cat("vpc", format(packageVersion("vpc")), "\n")
+            ex <- ferx_example("warfarin_bloq")
+            fit <- suppressWarnings(ferx_fit(ex$model, ex$data, covariance = FALSE,
+                                             settings = list(maxiter = 30L)))
+            db <- suppressWarnings(ferx_vpc(fit, n_sim = 20L, pred_corr = TRUE, vpcdb = TRUE))
+            stopifnot(nrow(db$obs) > 0, any(!is.finite(db$obs$dv)))
+            p <- suppressWarnings(ferx_vpc(fit, n_sim = 20L, pred_corr = TRUE))
+            invisible(ggplot2::ggplot_build(p))'
           # The license notices (#773): the package's own and the CLI's.
           docker run --rm ferx-r:rstudio sh -euc '
             d=/usr/local/share/doc/ferx

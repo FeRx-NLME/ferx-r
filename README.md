@@ -110,6 +110,11 @@ and `linux/arm64`, so you skip the Rust build:
 docker pull ghcr.io/ferx-nlme/ferx-r:latest
 ```
 
+Both images carry a pinned `vpc` release (`ARG VPC_VERSION` in the
+Dockerfiles), so `ferx_vpc()` works in them, prediction-corrected VPCs of
+censored data included. Of ferx's suggested packages, the slim image carries
+only `vpc` and the ones `vpc` depends on (`cli`, `ggplot2`, `survival`).
+
 The images leave out one bundled example, `mbma_naproxen`: its data are
 CC BY-NC 4.0 and ship with the R package by the authors' permission, which
 does not cover the images. Install ferx from GitHub to use it.
