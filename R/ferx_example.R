@@ -345,6 +345,23 @@
 #'     observation, with no \code{pk}, \code{ode}, compartments, doses, or
 #'     integration. Paired with a fully synthetic 30-subject dataset generated
 #'     from a fixed seed and anchored against the equivalent NONMEM model.}
+#'   \item{mbma_canakinumab}{Case Study 2 of Bracis et al. (CPT
+#'     Pharmacometrics Syst Pharmacol 2026;15:e70158,
+#'     doi:10.1002/psp4.70158): 9 rheumatoid-arthritis studies, 15 arms,
+#'     longitudinal ACR20 responder proportions for placebo, abatacept,
+#'     adalimumab and canakinumab. An Emax time course on the logit of the
+#'     responder proportion, between-study variability and between-arm
+#'     variability weighted by arm size (\code{kappa ... weight = NARM}) on
+#'     logit(Emax), a drug effect on Emax per drug, an adalimumab effect on
+#'     T50, and a residual weighted by \code{1 / sqrt(NARM)} with sigma
+#'     estimated. The fit reproduces NONMEM's FOCE-I optimum of the
+#'     published model.
+#'     \strong{The data are licensed \href{https://creativecommons.org/licenses/by-nc-nd/4.0/}{CC BY-NC-ND 4.0}, not MIT}: ferx ships them
+#'     by the authors' written permission, and no commercial use of the data
+#'     is granted. See \code{system.file("COPYRIGHTS", package = "ferx")} and
+#'     \code{mbma_canakinumab/README.md} in the examples folder. The Docker
+#'     images leave this example out, since the permission does not cover
+#'     them; install ferx from GitHub to use it.}
 #'   \item{mbma_naproxen}{The published naproxen-vs-placebo MBMA case study
 #'     of Boucher and Bennetts (CPT Pharmacometrics Syst Pharmacol
 #'     2018;7(5):288-297, doi:10.1002/psp4.12299): 18 osteoarthritis trials,

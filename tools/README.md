@@ -81,7 +81,7 @@ that the `R-CMD-check` workflow runs (all but the last two rows, which `docker.y
 | `test-changelog.sh` | `changelog.sh` over scratch trees |
 | `test-docker-release-tags.sh` | `docker-release-tags.sh` |
 | `test-scan-image-secrets.sh` | `scan-image-secrets.sh` still catches each planted secret |
-| `test-check-image-no-mbma-naproxen.sh` | `check-image-no-mbma-naproxen.sh` finds the dataset renamed into a root-only directory and by name, passes a clean image, and reports an unrunnable one as "could not check" |
+| `test-check-image-no-nc-datasets.sh` | `check-image-no-nc-datasets.sh` finds each dataset renamed into a root-only directory and by name, passes a clean image, and reports an unrunnable one as "could not check" |
 
 ## Vendored release tarballs: `vendor-rust.sh` (#666)
 
@@ -146,10 +146,13 @@ banners. `known_public()` lists public upstream files it would otherwise flag.
 
 ### Third-party data kept out of the images (#831)
 
-The `mbma_naproxen` example's dataset is CC BY-NC 4.0, and its authors'
-permission covers the R package, not the images, so `.dockerignore` keeps the
-whole example out of the build context. `check-image-no-mbma-naproxen.sh`
-checks each image anyway: the smoke images in both jobs and, like the secret
-scan, the pushed bytes (a finding deletes that version). It runs as root and
-matches by name and by the sha256 of the bundled and upstream CSVs. Exit 0
-clean, 1 found, 2 could not check.
+The `mbma_naproxen` example's dataset is CC BY-NC 4.0 and the
+`mbma_canakinumab` example's is CC BY-NC-ND 4.0. Their authors' permissions
+cover the R package, not the images, so `.dockerignore` keeps both whole
+examples out of the build context. `check-image-no-nc-datasets.sh` checks each
+image anyway: the smoke images in both jobs and, like the secret scan, the
+pushed bytes (a finding deletes that version). It runs as root and matches by
+name and by sha256: the bundled CSVs and the naproxen upstream CSV by content,
+the canakinumab upstream file by name only (its byte size, which keeps the
+content scan cheap, is not recorded). Exit 0 clean, 1 found, 2 could not
+check.

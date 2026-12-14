@@ -26,7 +26,8 @@ SOFTWARE.
 
 The MIT License above covers the ferx R package's own code: the R code, the
 Rust glue in `src/rust/src/`, the build scripts, documentation and examples
-(except the `mbma_naproxen` example dataset, see the end of this file).
+(except the `mbma_naproxen` and `mbma_canakinumab` example datasets, see the
+end of this file).
 
 The compiled package also statically links code under other licenses, which
 the MIT grant does not replace:
@@ -49,10 +50,17 @@ the LGPL-3.0, GPL-3.0, LGPL-2.1 and CC BY-NC 4.0 texts. All of them are
 installed with the package (`system.file("COPYRIGHTS", package = "ferx")`) and
 shipped in the Docker images.
 
-One bundled example dataset is not covered by the MIT grant:
-`inst/examples/data/mbma_naproxen.csv` (Boucher and Bennetts, CPT
-Pharmacometrics Syst Pharmacol 2018, doi:10.1002/psp4.12299) is licensed
-CC BY-NC 4.0 and ships with ferx by the authors' written permission, which
-does not grant commercial use of the data. The Docker images leave the
-dataset and its example out: the permission covers the R package only. See
-section 3 of `inst/COPYRIGHTS`.
+Two bundled example datasets are not covered by the MIT grant:
+
+- `inst/examples/data/mbma_naproxen.csv` (Boucher and Bennetts, CPT
+  Pharmacometrics Syst Pharmacol 2018, doi:10.1002/psp4.12299) is licensed
+  CC BY-NC 4.0 and ships with ferx by the authors' written permission, which
+  does not grant commercial use of the data.
+- `inst/examples/data/mbma_canakinumab.csv` (Bracis et al., CPT
+  Pharmacometrics Syst Pharmacol 2026, doi:10.1002/psp4.70158) is licensed
+  [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) and
+  ships with ferx by the authors' written permission, which does not grant
+  commercial use of the data.
+
+The Docker images leave both datasets and their examples out: neither
+permission covers them. See section 3 of `inst/COPYRIGHTS`.

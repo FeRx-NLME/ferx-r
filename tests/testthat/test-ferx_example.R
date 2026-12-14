@@ -393,3 +393,90 @@ test_that("the mbma_naproxen fit reproduces the published naproxen effect on Ema
   expect_gte(se, 0.055)
   expect_lte(se, 0.095)
 })
+
+# -- mbma_canakinumab ----------------------------------------------------------
+# Case Study 2 of Bracis et al., CPT:PSP 2026;15:e70158 (doi:10.1002/psp4.70158).
+# The CSV is ferx-core's tests/data/mbma_canakinumab/mbma_canakinumab.csv byte
+# for byte (sha256 ecc4a9fb...f738); the md5 below pins that. The data are
+# CC BY-NC-ND 4.0, shipped by the authors' permission, so the provenance note
+# must ship beside them.
+
+canakinumab_cols <- c("ID", "ARM", "TIME", "DV", "NARM", "ABATA", "ADALI", "CANAKI", "MDV")
+
+test_that("mbma_canakinumab bundles ferx-core's CSV unchanged, with its licence and provenance", {
+  ex <- ferx_example("mbma_canakinumab")
+  script <- system.file("examples", "ex_mbma_canakinumab.R", package = "ferx")
+  expect_true(file.exists(script))
+  readme <- system.file("examples", "mbma_canakinumab", "README.md", package = "ferx")
+  expect_true(file.exists(readme))
+
+  expect_identical(unname(tools::md5sum(ex$data)), "0c69247da629fae2d52b500fe94531a7")
+  d <- utils::read.csv(ex$data)
+  expect_identical(names(d), canakinumab_cols)
+  expect_equal(nrow(d), 140L)
+  expect_equal(length(unique(d$ID)), 9L)
+  expect_equal(nrow(unique(d[c("ID", "ARM")])), 15L)
+  expect_true(all(d$NARM > 0))
+
+  # The licence and the permission are named wherever the file is described.
+  for (f in c(readme, system.file("COPYRIGHTS", package = "ferx"))) {
+    text <- paste(readLines(f, encoding = "UTF-8"), collapse = "\n")
+    for (needle in c("mbma_canakinumab.csv", "CC BY-NC-ND 4.0",
+                     "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+                     "doi:10.1002/psp4.70158", "December 2026", "data_9studies.csv",
+                     "PSP4-15-e70158-s002.zip",
+                     # The permission's scope (#877 review): nothing beyond the
+                     # two places it names.
+                     "covers ferx-core and the ferx R package only",
+                     "fork or mirror")) {
+      expect_true(grepl(needle, text, fixed = TRUE), label = paste(basename(f), needle))
+    }
+  }
+
+  # The CSV is a modified copy, and the authors' permission asks for the
+  # transformations to be documented, so the script and the model header say
+  # "derived from" and what was changed.
+  for (f in c(script, ex$model)) {
+    text <- paste(readLines(f), collapse = "\n")
+    expect_true(grepl("derived from the article's", text, fixed = TRUE), label = basename(f))
+    expect_true(grepl("DV = transY / sqrt(Narm)", text, fixed = TRUE), label = basename(f))
+  }
+  # The source Rd when the tests run from a checkout, else the installed one.
+  rd_src <- testthat::test_path("..", "..", "man", "ferx_example.Rd")
+  rd <- if (file.exists(rd_src)) {
+    paste(readLines(rd_src, warn = FALSE), collapse = "\n")
+  } else {
+    paste(as.character(tools::Rd_db("ferx")[["ferx_example.Rd"]]), collapse = "")
+  }
+  expect_true(grepl("https://creativecommons.org/licenses/by-nc-nd/4.0/", rd, fixed = TRUE))
+})
+
+test_that("the mbma_canakinumab fit reproduces NONMEM's FOCE-I optimum", {
+  skip_on_cran()
+  ex <- ferx_example("mbma_canakinumab")
+  fit <- suppressWarnings(ferx_fit(ex$model, ex$data, verbose = FALSE))
+  expect_true(fit$converged)
+  expect_identical(fit$covariance_status, "computed")
+
+  # NONMEM 7.6.0 FOCE-I on the same model (ferx-core's
+  # tests/mbma_canakinumab_case_study.rs: NM_OFV, NM_THETA, NM_SIGMA_SD,
+  # NM_OMEGA_VAR, NM_KAPPA_VAR), at that test's tolerances: 1e-5 on the OFV
+  # (TOL_NM_OFV) and 1e-4 on the worst relative error over all nine estimates
+  # (TOL_NM_REL, whose realised worst in ferx-core is 1.19e-5, on omega^2).
+  # Measured on aarch64 macOS: OFV -277.8623542216 (|diff| 3.6e-8); worst
+  # relative error 9.6e-6 (omega^2), so the 1e-4 bound has ~10x headroom.
+  # Reading sigma as a variance instead of an SD gives 1.46.
+  expect_lt(abs(fit$ofv - (-277.86235425800453)), 1e-5)
+  nonmem <- c(EMAX_POP = 0.42551719936241678, B_EMAX_ABA = 1.5142037978083973,
+              B_EMAX_ADA = 1.3168971074091260, B_EMAX_CAN = 1.1464410527615598,
+              T50_POP = 4.1205572542075855, B_T50_ADA = -0.71141436059298790,
+              sigma_sd = 2.4603771283118130, omega_var = 0.11769542907483575,
+              kappa_var = 1.4048880306803866)
+  got <- c(fit$theta[names(nonmem)[1:6]],
+           sigma_sd = fit$sigma[[1]],
+           omega_var = fit$omega[1, 1],
+           kappa_var = fit$omega_iov[1, 1])
+  expect_true(all(is.finite(got)))
+  rel <- abs(got[names(nonmem)] / nonmem - 1)
+  expect_lt(max(rel), 1e-4, label = paste0("worst |rel diff| (", names(which.max(rel)), ")"))
+})

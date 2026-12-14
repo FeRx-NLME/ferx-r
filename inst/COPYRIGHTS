@@ -2,9 +2,9 @@ ferx: copyrights and licenses
 =============================
 
 The ferx R package is built from two kinds of code with different licenses,
-and ships one example dataset under a third (section 3). Installed, this file
-is system.file("COPYRIGHTS", package = "ferx"); the files it names sit beside
-it.
+and ships two example datasets under licenses of their own (section 3).
+Installed, this file is system.file("COPYRIGHTS", package = "ferx"); the files
+it names sit beside it.
 
 
 1. The package's own code: MIT
@@ -12,7 +12,8 @@ it.
 
 The R code (R/), the Rust glue (src/rust/src/), the build scripts, the
 documentation and the bundled examples of the ferx R package (except the
-dataset examples/data/mbma_naproxen.csv, see section 3) are
+datasets examples/data/mbma_canakinumab.csv and
+examples/data/mbma_naproxen.csv, see section 3) are
 
   Copyright (c) 2026 the FeRx core developer team
 
@@ -80,8 +81,12 @@ this section: anyone distributing the compiled package distributes that code
 too, and must follow its licenses.
 
 
-3. Third-party data in the bundled examples: CC BY-NC 4.0
----------------------------------------------------------
+3. Third-party data in the bundled examples
+-------------------------------------------
+
+Two bundled example datasets are NOT covered by the MIT License of section 1.
+
+3a. CC BY-NC 4.0
 
   examples/data/mbma_naproxen.csv  (the ferx_example("mbma_naproxen") data)
 
@@ -118,6 +123,44 @@ data are the package's own, under section 1.
 The Docker images built from the ferx-r repository (ghcr.io/ferx-nlme/ferx-r
 and the RStudio image) do not include this dataset or the mbma_naproxen
 example: the permission covers the R package, so the images leave it out.
+
+3b. CC BY-NC-ND 4.0
+
+  examples/data/mbma_canakinumab.csv  (the ferx_example("mbma_canakinumab")
+                                       data)
+
+This dataset is NOT covered by the MIT License of section 1. It is derived
+from supplementary material (file data_9studies.csv, inside
+PSP4-15-e70158-s002.zip) of an open access article licensed under the Creative
+Commons Attribution-NonCommercial-NoDerivatives 4.0 International License
+(CC BY-NC-ND 4.0, https://creativecommons.org/licenses/by-nc-nd/4.0/):
+
+  Bracis C, Taneja A, Lyauk YK, Barcomb H, de la Peña A, Cellière G.
+  Model-Based Meta-Analysis With MonolixSuite: A Tutorial for Longitudinal
+  Categorical and Continuous Data. CPT Pharmacometrics Syst Pharmacol.
+  2026;15:e70158. doi:10.1002/psp4.70158 (PMC12896392)
+
+In December 2026 Géraldine Cellière, for the authors, gave written permission
+to include the converted dataset in the ferx-core GitHub repository and in the
+ferx R package as a worked example, on two conditions: that the
+transformations applied to the original dataset are documented, and that the
+publication is clearly referenced. That permission does not relicense the
+file: apart from it, the dataset stays under CC BY-NC-ND 4.0, and commercial
+use of it is not granted.
+
+The file is modified from the original, mechanically (columns renamed, DV
+computed as transY / sqrt(Narm), the drug written as 0/1 indicators, unused
+columns dropped); it is ferx-core's tests/data/mbma_canakinumab/
+mbma_canakinumab.csv, byte for byte. examples/mbma_canakinumab/README.md
+gives the provenance, the transformations and the checksums. The model file
+and the example script that use the data are the package's own, under
+section 1.
+
+The permission covers ferx-core and the ferx R package only: redistributing
+the file anywhere else (taken out of the package, or in a fork or mirror) is
+not covered by it. The Docker images built from the ferx-r repository do not
+include this dataset or the mbma_canakinumab example: the permission does not
+name them, so the images leave it out.
 
 
 4. Using a modified ferx-search
@@ -157,3 +200,7 @@ Rust toolchain and cargo, as any source install of ferx does.
   licenses/LGPL-2.1.txt     GNU LGPL, version 2.1   (NLopt / Luksan)
   licenses/CC-BY-NC-4.0.txt Creative Commons Attribution-NonCommercial 4.0
                             International (examples/data/mbma_naproxen.csv)
+
+The CC BY-NC-ND 4.0 license of examples/data/mbma_canakinumab.csv is referenced
+by its URL, https://creativecommons.org/licenses/by-nc-nd/4.0/; its text is
+not included.

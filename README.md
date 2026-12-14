@@ -115,9 +115,10 @@ Dockerfiles), so `ferx_vpc()` works in them, prediction-corrected VPCs of
 censored data included. Of ferx's suggested packages, the slim image carries
 only `vpc` and the ones `vpc` depends on (`cli`, `ggplot2`, `survival`).
 
-The images leave out one bundled example, `mbma_naproxen`: its data are
-CC BY-NC 4.0 and ship with the R package by the authors' permission, which
-does not cover the images. Install ferx from GitHub to use it.
+The images leave out two bundled examples, `mbma_naproxen` and
+`mbma_canakinumab`: their data are CC BY-NC 4.0 and CC BY-NC-ND 4.0, and ship
+with the R package by their authors' permission, which does not cover the
+images. Install ferx from GitHub to use them.
 
 Pick the tag that fits:
 
@@ -311,7 +312,10 @@ including how to rebuild the package with a modified ferx-search, and
 every linked crate. Installed, they are `system.file("COPYRIGHTS", package =
 "ferx")` and its neighbours.
 
-One bundled example dataset is not MIT either: the `mbma_naproxen` data
+Two bundled example datasets are not MIT either: the `mbma_naproxen` data
 (Boucher and Bennetts, CPT Pharmacometrics Syst Pharmacol 2018) are licensed
-CC BY-NC 4.0 and ship with ferx by the authors' permission, which does not
-grant commercial use of the data. `inst/COPYRIGHTS` has the details.
+CC BY-NC 4.0, and the `mbma_canakinumab` data (Bracis et al., CPT
+Pharmacometrics Syst Pharmacol 2026) are licensed
+[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). Both
+ship with ferx by their authors' permission, which does not grant commercial
+use of the data. `inst/COPYRIGHTS` has the details.
