@@ -480,3 +480,23 @@ test_that("the mbma_canakinumab fit reproduces NONMEM's FOCE-I optimum", {
   rel <- abs(got[names(nonmem)] / nonmem - 1)
   expect_lt(max(rel), 1e-4, label = paste0("worst |rel diff| (", names(which.max(rel)), ")"))
 })
+
+test_that("logit_f/simulate_datasets.R writes the bundled logit-F CSVs", {
+  skip_on_cran()
+  gen <- system.file("examples", "logit_f", "simulate_datasets.R", package = "ferx")
+  env <- new.env()
+  env$logit_f_out_dir <- tempfile("logit_f")
+  dir.create(env$logit_f_out_dir)
+  on.exit(unlink(env$logit_f_out_dir, recursive = TRUE), add = TRUE)
+  sys.source(gen, envir = env)
+  # Byte-identical on aarch64 macOS (R 4.6.1). DV is written to 4 decimals
+  # from exp()/plogis(), so another libm could flip a last digit: compare the
+  # values, not the text.
+  for (nm in c("bioavailability", "bioavailability_ode", "warfarin_logit_f")) {
+    expect_equal(
+      utils::read.csv(file.path(env$logit_f_out_dir, paste0(nm, ".csv")), na.strings = "."),
+      utils::read.csv(ferx_example(nm)$data, na.strings = "."),
+      tolerance = 1e-6, label = nm
+    )
+  }
+})
