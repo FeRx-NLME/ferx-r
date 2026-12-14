@@ -170,7 +170,8 @@ test_that("cor_matrix without a mask reads only an all-zero row and column as he
 test_that("a block omega fit's cor_matrix is the natural-scale one max_abs_correlation reads", {
   # Before #3605 R took the correlation of cov_matrix, which holds a block
   # omega as its packed Cholesky factor: the block rows came out on the wrong
-  # scale (warfarin: r(omega11, omega21) 0.0819 against NONMEM's 0.1617), and
+  # scale (this fit: r(ETA_CL, ETA_V ~ ETA_CL) 0.0789 packed against 0.1556
+  # natural; NONMEM's .cor at its own estimates reads 0.1617), and
   # disagreed with the engine's max_abs_correlation. Mutation: cor_matrix
   # computed as cov2cor(cov_matrix) again (the block-row check and, on this
   # fit, the max check fail).

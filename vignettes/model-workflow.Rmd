@@ -251,7 +251,9 @@ fit$estimates
 
 `?ferx_fit` documents every column of the table.
 
-`fit$cor_matrix` converts the parameter covariance matrix to correlations.
+`fit$cor_matrix` holds the correlations of the estimated parameters, with a
+block omega read as its variances and covariances, as NONMEM's `.cor` reports
+them.
 A value near ±1 between two parameters signals a structural identifiability
 problem worth investigating:
 
