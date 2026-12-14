@@ -11,8 +11,9 @@
 # MonolixSuite: A Tutorial for Longitudinal Categorical and Continuous Data",
 # CPT Pharmacometrics Syst Pharmacol 2026;15:e70158 (doi:10.1002/psp4.70158),
 # written in the ferx DSL from the model's equations: 9 studies, 15 arms, 140
-# longitudinal ACR20 responder proportions. The model sections below are
-# ferx-core's tests/data/mbma_canakinumab/mbma_canakinumab.ferx, unchanged.
+# longitudinal ACR20 responder proportions. The [blocks] below are ferx-core's
+# tests/data/mbma_canakinumab/mbma_canakinumab.ferx, unchanged; this copy only
+# adds the `model` line.
 #
 # The data (data/mbma_canakinumab.csv) are derived from the article's
 # supplementary file data_9studies.csv (columns renamed,

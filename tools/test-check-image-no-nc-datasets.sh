@@ -10,9 +10,10 @@
 #                         extension (.txt), in a root-only directory: found by
 #                         content.
 #   canakinumab-renamed - the same for the bundled mbma_canakinumab CSV.
-#   named               - unrelated files whose names contain mbma_naproxen,
-#                         mbma_canakinumab and the canakinumab supplement's
-#                         PSP4-15-e70158: each found by name.
+#   named               - one unrelated file per name in the check's NAMES,
+#                         each found by name. NAMES is read from the check
+#                         and compared with EXPECTED_NAMES below, so a name
+#                         dropped from the check fails here.
 # Every plant ends with USER 1000, as the slim image does (USER ferx), so the
 # root-only directory is unreadable unless the check runs as root itself.
 # Then: <base image> itself must be clean (exit 0), and an image that cannot
@@ -42,13 +43,18 @@ RUN chmod 700 /root /root/hidden
 USER 1000
 EOF
 done
-cat > "$work/Dockerfile.named" <<EOF
-FROM $base
-USER root
-RUN echo x > /srv/notes_mbma_naproxen.txt && echo x > /srv/notes_mbma_canakinumab.txt \
- && echo x > /srv/PSP4-15-e70158-s002.zip
-USER 1000
-EOF
+names="$(sed -n 's/^NAMES="\(.*\)"$/\1/p' "$check")"
+EXPECTED_NAMES="mbma_naproxen PSP4-7-288-s007 mbma_canakinumab PSP4-15-e70158 data_9studies"
+if [ "$names" != "$EXPECTED_NAMES" ]; then
+  echo "test-check-image-no-nc-datasets: FAIL the check's NAMES are '$names', want '$EXPECTED_NAMES'"
+  exit 1
+fi
+{
+  echo "FROM $base"
+  echo "USER root"
+  for n in $names; do echo "RUN echo x > /srv/notes_$n.txt"; done
+  echo "USER 1000"
+} > "$work/Dockerfile.named"
 
 expect() { # expect <exit code> <must-contain or ""> <image>
   local want="$1" needle="$2" img="$3" out code
@@ -69,9 +75,9 @@ done
 
 expect 1 "content: /root/hidden/arms.txt" ferx-dataset-test:naproxen-renamed
 expect 1 "content: /root/hidden/arms.txt" ferx-dataset-test:canakinumab-renamed
-expect 1 "name: /srv/notes_mbma_naproxen.txt" ferx-dataset-test:named
-expect 1 "name: /srv/notes_mbma_canakinumab.txt" ferx-dataset-test:named
-expect 1 "name: /srv/PSP4-15-e70158-s002.zip" ferx-dataset-test:named
+for n in $names; do
+  expect 1 "name: /srv/notes_$n.txt" ferx-dataset-test:named
+done
 expect 0 "" "$base"
 expect 2 "could not check" ferx-dataset-test:does-not-exist
 

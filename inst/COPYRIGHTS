@@ -156,9 +156,11 @@ gives the provenance, the transformations and the checksums. The model file
 and the example script that use the data are the package's own, under
 section 1.
 
-The Docker images built from the ferx-r repository do not include this
-dataset or the mbma_canakinumab example: the permission does not cover them,
-so the images leave it out.
+The permission covers ferx-core and the ferx R package only: redistributing
+the file anywhere else (taken out of the package, or in a fork or mirror) is
+not covered by it. The Docker images built from the ferx-r repository do not
+include this dataset or the mbma_canakinumab example: the permission does not
+name them, so the images leave it out.
 
 
 4. Using a modified ferx-search

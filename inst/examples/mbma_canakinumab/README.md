@@ -24,8 +24,10 @@ The CSV is not covered by the ferx package's MIT licence.
 - The permission does not relicense the data: apart from it, the CSV stays
   under CC BY-NC-ND 4.0, so **commercial use of the data is not granted**.
   Cite the article whenever you use it.
-- The permission names the ferx-core repository and the ferx R package, not
-  the Docker images, so the images leave this example out.
+- The permission covers ferx-core and the ferx R package only:
+  redistributing the CSV anywhere else (taken out of the package, or in a
+  fork or mirror) is not covered by it. It does not name the Docker images,
+  so the images leave this example out.
 
 The model file (`examples/models/mbma_canakinumab.ferx`), the example script
 (`examples/ex_mbma_canakinumab.R`) and this README are part of the ferx

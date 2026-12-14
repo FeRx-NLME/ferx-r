@@ -455,10 +455,24 @@ test_that("the mbma_canakinumab fit reproduces NONMEM's FOCE-I optimum", {
   expect_identical(fit$covariance_status, "computed")
 
   # NONMEM 7.6.0 FOCE-I on the same model (ferx-core's
-  # tests/mbma_canakinumab_case_study.rs, NM_OFV and NM_THETA[3]), at that
-  # test's tolerances: 1e-5 on the OFV, 1e-4 relative on an estimate.
-  # Measured -277.8623542216 (|diff| 3.6e-8) and B_EMAX_CAN 1.1464413302
-  # (relative 2.4e-7), aarch64 macOS.
+  # tests/mbma_canakinumab_case_study.rs: NM_OFV, NM_THETA, NM_SIGMA_SD,
+  # NM_OMEGA_VAR, NM_KAPPA_VAR), at that test's tolerances: 1e-5 on the OFV
+  # (TOL_NM_OFV) and 1e-4 on the worst relative error over all nine estimates
+  # (TOL_NM_REL, whose realised worst in ferx-core is 1.19e-5, on omega^2).
+  # Measured on aarch64 macOS: OFV -277.8623542216 (|diff| 3.6e-8); worst
+  # relative error 9.6e-6 (omega^2), so the 1e-4 bound has ~10x headroom.
+  # Reading sigma as a variance instead of an SD gives 1.46.
   expect_lt(abs(fit$ofv - (-277.86235425800453)), 1e-5)
-  expect_lt(abs(fit$theta[["B_EMAX_CAN"]] / 1.1464410527615598 - 1), 1e-4)
+  nonmem <- c(EMAX_POP = 0.42551719936241678, B_EMAX_ABA = 1.5142037978083973,
+              B_EMAX_ADA = 1.3168971074091260, B_EMAX_CAN = 1.1464410527615598,
+              T50_POP = 4.1205572542075855, B_T50_ADA = -0.71141436059298790,
+              sigma_sd = 2.4603771283118130, omega_var = 0.11769542907483575,
+              kappa_var = 1.4048880306803866)
+  got <- c(fit$theta[names(nonmem)[1:6]],
+           sigma_sd = fit$sigma[[1]],
+           omega_var = fit$omega[1, 1],
+           kappa_var = fit$omega_iov[1, 1])
+  expect_true(all(is.finite(got)))
+  rel <- abs(got[names(nonmem)] / nonmem - 1)
+  expect_lt(max(rel), 1e-4, label = paste0("worst |rel diff| (", names(which.max(rel)), ")"))
 })
