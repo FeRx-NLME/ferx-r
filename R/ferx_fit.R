@@ -1924,11 +1924,12 @@
 #'     \code{estimate +/- 1.96 * se}. Omega and kappa rows (and their
 #'     \code{[mixture]} class overrides) report a variance, so this is the
 #'     symmetric interval the tools used around NONMEM put on an
-#'     \code{$OMEGA} variance. Sigma rows report an SD (see \code{sigma}), so
-#'     their interval is symmetric on the SD, not on NONMEM's \code{$SIGMA}
-#'     variance (see \code{se_sigma} to convert). Neither is bounded below:
-#'     \code{lower_95} is negative whenever \code{se > estimate / 1.96}, that
-#'     is \code{rse_pct} above about 51 percent (\eqn{100 / 1.96}), although a
+#'     \code{$OMEGA} variance. Sigma rows (and sigma overrides) report an SD
+#'     (see \code{sigma}), so their interval is symmetric on the SD, not on
+#'     NONMEM's \code{$SIGMA} variance (see \code{se_sigma} to convert).
+#'     Neither is bounded below: \code{lower_95} is negative whenever
+#'     \code{se > estimate / 1.96}, that is \code{rse_pct} above about 51
+#'     percent (\eqn{100 / 1.96}), although a
 #'     variance or an SD cannot be. A negative bound is not an error; it says
 #'     the parameter is poorly determined by the data. For an omega or kappa
 #'     it is not a test of whether the ETA or KAPPA is needed: compare the fit
