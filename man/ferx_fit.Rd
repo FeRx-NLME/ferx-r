@@ -1965,7 +1965,16 @@ covariance step was not run or failed; \code{estimate_natural} needs no
 standard error and is reported for every \code{"log"},
 \code{"logit"} and \code{"logit_probability"} theta, held or free.
 \code{lower_95}/\code{upper_95} are always
-the symmetric Wald interval on the scale \code{estimate} is reported on.
+the symmetric Wald interval on the scale \code{estimate} is reported on,
+\code{estimate +/- 1.96 * se}. On omega, kappa and sigma rows (a
+variance, or a sigma's SD) this is the convention of the tools used
+around NONMEM, and it is not bounded below: when \code{rse_pct} exceeds
+about 51 percent (\eqn{100 / 1.96}) \code{lower_95} is negative. A negative
+bound is not an error; it says the parameter is poorly determined by
+the data. It is not a test of whether the random effect is needed: for
+that, compare the fit with one without the ETA (a likelihood-ratio
+test). Whether these rows move to a log-scale interval is open in
+ferx-core #3239.
 For \code{"log"} and \code{"logit"} thetas the natural-scale columns
 back-transform that estimate and interval. A
 \code{"logit_probability"} theta is reported already on \eqn{(0, 1)}, so
