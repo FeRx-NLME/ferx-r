@@ -1423,7 +1423,10 @@ off-diagonal covariance SEs. Named like the rows of \code{cov_matrix}:
 the eta name for a variance, \code{"ETA_V ~ ETA_CL"} for a block
 covariance, \code{"OMEGA(i,j)"} for an unnamed eta.}
 \item{se_sigma}{Standard errors for sigma (on the SD scale, like
-\code{sigma} itself). Named like \code{sigma}.}
+\code{sigma} itself). Named like \code{sigma}. To compare with a tool
+that estimates the residual error as a variance (NONMEM's
+\code{$SIGMA}), use the delta method: \code{SE(sigma^2) = 2 * sigma *
+    SE(sigma)}, so the RSE on the variance is twice the RSE on the SD.}
 \item{theta_fixed, omega_fixed, sigma_fixed}{Logical FIX flags, one per
 theta, per eta (the omega diagonal; every eta of a fixed block is
 \code{TRUE}) and per sigma. \code{TRUE} also marks a theta the engine
@@ -1965,7 +1968,24 @@ covariance step was not run or failed; \code{estimate_natural} needs no
 standard error and is reported for every \code{"log"},
 \code{"logit"} and \code{"logit_probability"} theta, held or free.
 \code{lower_95}/\code{upper_95} are always
-the symmetric Wald interval on the scale \code{estimate} is reported on.
+the symmetric Wald interval on the scale \code{estimate} is reported on,
+\code{estimate +/- 1.96 * se}. Omega and kappa rows (and their
+\code{[mixture]} class overrides) report a variance, so this is the
+symmetric interval the tools used around NONMEM put on an
+\code{$OMEGA} variance. Sigma rows (and sigma overrides) report an SD
+(see \code{sigma}), so their interval is symmetric on the SD, not on
+NONMEM's \code{$SIGMA} variance (see \code{se_sigma} to convert).
+Neither is bounded below: \code{lower_95} is negative whenever
+\code{se > estimate / 1.96}, that is \code{rse_pct} above about 51
+percent (\eqn{100 / 1.96}), although a
+variance or an SD cannot be. A negative bound is not an error; it says
+the parameter is poorly determined by the data. For an omega or kappa
+it is not a test of whether the ETA or KAPPA is needed: compare the fit
+with one without it (a likelihood-ratio test). The variance then sits
+on its boundary of 0, so the plain chi-squared(1) cut-off of 3.84 is
+conservative (the boundary cut-off at 5 percent is 2.71), and dropping
+an ETA from a block also drops its covariances. Whether these rows move
+to a log-scale interval is open in ferx-core #3239.
 For \code{"log"} and \code{"logit"} thetas the natural-scale columns
 back-transform that estimate and interval. A
 \code{"logit_probability"} theta is reported already on \eqn{(0, 1)}, so
