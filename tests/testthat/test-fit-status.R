@@ -174,8 +174,13 @@ test_that("R's condition-number flag joins the verdict in core's order", {
 
 test_that("a fit with a condition number above 1000 is CONVERGED WITH ISSUES", {
   skip_on_cran()
-  ex <- ferx_example("bioavailability")
-  fit <- quiet(ferx_fit(ex$model, ex$data, verbose = FALSE, settings = list(maxiter = 50L)))
+  # warfarin_logit_f's oral period alone: without the IV reference, F cannot
+  # be told apart from CL and V, so the condition number is large.
+  ex <- ferx_example("warfarin_logit_f")
+  dat <- utils::read.csv(ex$data, colClasses = "character")
+  data <- withr::local_tempfile(fileext = ".csv")
+  utils::write.csv(dat[dat$ORAL == "1", ], data, row.names = FALSE, quote = FALSE)
+  fit <- quiet(ferx_fit(ex$model, data, verbose = FALSE, settings = list(maxiter = 50L)))
   skip_if_not(isTRUE(fit$condition_number > 1000), "condition number not above 1000 here")
   w <- ferx_get_warnings(fit, as_df = TRUE)
   expect_true("condition_number" %in% w$category[w$severity == "critical"])

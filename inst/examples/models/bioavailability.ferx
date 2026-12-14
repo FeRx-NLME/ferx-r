@@ -15,11 +15,17 @@
 # variance of F itself; small omega_F still allows large F variability
 # near F=0.5 and smaller variability near F=0 or 1 (the logit squeeze).
 #
-# True simulation parameters used to generate data/bioavailability.csv:
+# Data: data/bioavailability.csv, a two-period crossover in 20 subjects: a
+# 100 mg IV bolus into the central compartment (CMT = 2) at TIME 0, then after
+# a 168 h washout the same dose orally (CMT = 1). Oral data alone identify only
+# CL/F and V/F; the IV period fixes CL and V, so F is identifiable. The ORAL
+# column (0 = IV period, 1 = oral period) is read at each dose record, so F
+# applies to the oral dose only. A plain `f = F` would scale the IV bolus too.
+#
+# True simulation parameters used to generate data/bioavailability.csv
+# (logit_f/simulate_datasets.R, seed 20261214):
 #   TVCL=5, TVV=50, TVKA=1.5, F=0.70, omega_CL=0.09, omega_F=0.10,
 #   sigma_prop=0.15 (15% CV)
-#
-# Data file: data/bioavailability.csv
 
 [parameters]
   theta TVCL(5.0,  0.1,  50.0)       # typical clearance (L/h)
@@ -36,7 +42,8 @@
   CL = TVCL * exp(ETA_CL)
   V  = TVV
   KA = TVKA
-  F  = inv_logit(logit(THETA_F) + ETA_F)  # individual bioavailability ∈ (0, 1)
+  F_ORAL = inv_logit(logit(THETA_F) + ETA_F)  # individual oral bioavailability ∈ (0, 1)
+  F  = ORAL * F_ORAL + (1 - ORAL)              # read at each dose: 1 for the IV dose
 
 [structural_model]
   pk one_cpt_oral(cl=CL, v=V, ka=KA, f=F)

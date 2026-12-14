@@ -118,6 +118,12 @@ itself is declared on the logit scale:
 Both fit the same model and reach the same objective; they differ only in which
 number you type and which number comes back.
 
+The bundled `bioavailability` example has an IV period as well as an oral one,
+since oral data alone cannot tell F apart from CL and V. The IV dose must not be
+scaled, so the model writes the expression above as `F_ORAL` and sets
+`F = ORAL * F_ORAL + (1 - ORAL)`, where the data column `ORAL` is 1 on the oral
+dose record and 0 on the IV one.
+
 ```{r logit-inspect}
 ex_logit <- ferx_example("bioavailability")
 ferx_model_inspect(ex_logit$model)
@@ -136,7 +142,8 @@ fit_logit
 ```
 
 In `fit$estimates`, `estimate_natural` equals `estimate` — there is nothing to
-back-transform. The two interval pairs differ, and the difference is the point:
+back-transform. The two interval pairs are built differently. This fit's
+standard error is small, so here they nearly agree; with a wide one they part:
 
 ```{r logit-estimates}
 est <- fit_logit$estimates
@@ -147,8 +154,10 @@ est["THETA_F", ci_cols]
 
 - `lower_95` / `upper_95` are the symmetric Wald interval on the scale the
   estimate is reported on, exactly as for every other transform. On a
-  probability that interval is not constrained to (0, 1): here `upper_95` is
-  `r signif(est["THETA_F", "upper_95"], 5)`.
+  probability that interval is not constrained to (0, 1). Here `upper_95` is
+  `r signif(est["THETA_F", "upper_95"], 5)`; fitted to oral data alone, where
+  F is barely identified, the same model gave a standard error of 0.25 and an
+  `upper_95` of 1.28.
 - `lower_95_natural` / `upper_95_natural` are formed where the parameter is
   unbounded. The standard error is carried to the logit scale by the delta
   method, `se / (p (1 - p))`, the interval is taken symmetrically there, and
