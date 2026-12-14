@@ -1927,8 +1927,11 @@ flags a structural identifiability problem in the model. The row and
 column of a held coordinate (see \code{cov_fixed}) are
 \code{NA}: it has no variance to correlate. A non-positive variance on
 an estimated parameter gives \code{NA} too, with a warning naming it.
-\code{NULL} when \code{cov_matrix} is \code{NULL}, and for a block
-omega or kappa in a bundle too old to record its layout.}
+\code{NULL} when \code{cov_matrix} is \code{NULL}, and when the engine
+cannot put a block omega or kappa on the natural scale: the fit does
+not record the block layout (a bundle from an older engine), the
+block is not positive definite, or it does not fit the covariance
+matrix. \code{max_abs_correlation} is then \code{NA}.}
 \item{estimates}{Tidy data frame of all estimated parameters (theta,
 omega diagonal, sigma, - for IOV models - kappa diagonal, and - for a
 \code{[mixture]} model with \code{omega(k)} / \code{sigma(k)}

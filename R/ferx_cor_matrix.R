@@ -21,17 +21,19 @@
   m
 }
 
-# Warnings about a `cov_matrix` whose correlations come back NA for a reason
-# other than a held coordinate. `fixed` is `fit$cov_fixed`: the engine's mask
-# of the coordinates the optimizer held (FIX, and the structural zeros of a
-# mixed block Omega). The covariance step gives a held coordinate an all-zero
-# row and column, so it has no correlation to report, and that is not a
-# warning - every MBMA fit holds `sigma ... FIX` (#424). The warnings are for
-# a held row that is not zero, and a non-positive variance on a parameter that
-# WAS estimated.
-.ferx_check_cor_matrix <- function(cov_matrix, fixed = NULL) {
-  if (is.null(cov_matrix)) return(invisible(NULL))
-  v <- diag(cov_matrix)
+# Warnings about rows of `cor_matrix` that the engine left NA for a reason
+# other than a held coordinate. Which rows are NA is the engine's call (on the
+# natural scale, where a block Omega/kappa row's variance is not the packed
+# one), so the warnings read it from `cor_matrix` itself and say nothing about
+# a row that has correlations. `fixed` is `fit$cov_fixed`: the mask of the
+# coordinates the optimizer held (FIX, and the structural zeros of a mixed
+# block Omega). The covariance step gives a held coordinate an all-zero row
+# and column, so it has no correlation to report, and that is not a warning -
+# every MBMA fit holds `sigma ... FIX` (#424). The warnings are for an NA row
+# that is held but not zero, and an NA row on a parameter that WAS estimated.
+.ferx_check_cor_matrix <- function(cor_matrix, cov_matrix, fixed = NULL) {
+  if (is.null(cor_matrix) || is.null(cov_matrix)) return(invisible(NULL))
+  na <- is.na(diag(cor_matrix))
   held <- .ferx_cov_held(cov_matrix, fixed)
   nms <- rownames(cov_matrix)
   label <- function(i) {
@@ -39,17 +41,16 @@
   }
   # The covariance step writes a held coordinate as an all-zero row. A held
   # row that is not zero means the mask and the matrix disagree; its
-  # correlations are NA (the mask is the engine's word on what was
-  # estimated), but not silently.
-  odd <- held & !.ferx_cov_zero_rows(cov_matrix)
+  # correlations are NA, but not silently.
+  odd <- na & held & !.ferx_cov_zero_rows(cov_matrix)
   if (any(odd)) {
     warning("cov_matrix has non-zero entries for held parameter(s) ", label(odd),
             "; their correlations are NA.", call. = FALSE)
   }
-  bad <- !held & !is.na(v) & v <= 0
+  bad <- na & !held
   if (any(bad)) {
     warning("Non-positive variance for estimated parameter(s) ", label(bad),
-            " in cov_matrix; their correlations are NA.", call. = FALSE)
+            "; their correlations are NA.", call. = FALSE)
   }
   invisible(NULL)
 }

@@ -119,30 +119,55 @@ test_that("the wire's correlations read back row-major, NaN as NA, named like co
 #
 # The covariance step gives a coordinate it held an all-zero row and column.
 # `fit$cov_fixed` is the engine's mask of those; cor_matrix is NA there
-# without a warning, and R still warns for a non-positive variance on a
-# parameter that was estimated.
+# without a warning, and R still warns for an NA row on a parameter that was
+# estimated. Which rows are NA is the engine's call (natural scale, #3605), so
+# these tests hand the check the cor_matrix the engine would return.
 
-test_that("cor_matrix warns, naming it, for a negative variance on an estimated parameter", {
+# A correlation matrix with the given rows NA, the rest an identity.
+cor_na <- function(n, na_rows, names = NULL) {
+  m <- diag(n)
+  m[na_rows, ] <- NA_real_
+  m[, na_rows] <- NA_real_
+  dimnames(m) <- if (!is.null(names)) list(names, names)
+  m
+}
+
+test_that("cor_matrix warns, naming it, for an NA row on an estimated parameter", {
   cm <- diag(c(-1, 0, 4))
   dimnames(cm) <- list(c("A", "B", "C"), c("A", "B", "C"))
   # B is held; A was estimated and came back negative. Exactly one warning.
-  w <- testthat::capture_warnings(.check_cor(cm, fixed = c(FALSE, TRUE, FALSE)))
-  expect_identical(w, paste0("Non-positive variance for estimated parameter(s) A ",
-                             "in cov_matrix; their correlations are NA."))
+  w <- testthat::capture_warnings(
+    .check_cor(cor_na(3, 1:2), cm, fixed = c(FALSE, TRUE, FALSE)))
+  expect_identical(w, paste0("Non-positive variance for estimated parameter(s) A",
+                             "; their correlations are NA."))
 })
 
 test_that("cor_matrix keys on the mask: an all-zero row the engine says it estimated warns", {
   # Without a mask this row would read as held; with one saying "estimated",
   # a zero variance is degenerate and the user is told.
-  expect_warning(.check_cor(diag(c(1, 0, 4)), fixed = c(FALSE, FALSE, FALSE)),
-                 "estimated parameter\\(s\\) #2 in cov_matrix")
+  expect_warning(.check_cor(cor_na(3, 2), diag(c(1, 0, 4)),
+                            fixed = c(FALSE, FALSE, FALSE)),
+                 "estimated parameter\\(s\\) #2;")
   # A row the mask holds that is not zero: the mask and the matrix disagree.
   # (A held row that IS zero stays quiet: B in the test above.)
   cm <- diag(c(1, 2, 4))
   dimnames(cm) <- list(c("A", "B", "C"), c("A", "B", "C"))
-  w <- testthat::capture_warnings(.check_cor(cm, fixed = c(FALSE, TRUE, FALSE)))
+  w <- testthat::capture_warnings(
+    .check_cor(cor_na(3, 2), cm, fixed = c(FALSE, TRUE, FALSE)))
   expect_identical(w, paste0("cov_matrix has non-zero entries for held parameter(s) B; ",
                              "their correlations are NA."))
+})
+
+test_that("the warnings follow the engine's NA rows, not cov_matrix's diagonal", {
+  # A block omega row is judged on the natural scale (#3605), where its
+  # variance is not the packed one. A row the packed diagonal calls fine but
+  # the engine left NA is named; a held, non-zero row the engine gave
+  # correlations is not claimed NA. Mutation: `na` read from diag(cov_matrix)
+  # <= 0 again (the first expectation goes quiet).
+  cm <- diag(c(1, 2, 4))
+  expect_warning(.check_cor(cor_na(3, 2), cm, fixed = c(FALSE, FALSE, FALSE)),
+                 "estimated parameter\\(s\\) #2;")
+  expect_no_warning(.check_cor(diag(3), cm, fixed = c(FALSE, TRUE, FALSE)))
 })
 
 test_that("the derived-fields step hands fit$cov_fixed to the cor_matrix check", {
@@ -151,18 +176,21 @@ test_that("the derived-fields step hands fit$cov_fixed to the cor_matrix check",
   # would take the row as held and stay quiet.
   populate <- getFromNamespace(".ferx_populate_derived_fields", "ferx")
   fit <- make_fake_fit(cov_matrix = diag(c(1, 0)), cov_fixed = c(FALSE, FALSE),
+                       cor_matrix = cor_na(2, 2),
                        theta = c(CL = 1), omega = matrix(0.1, 1, 1),
                        eta_names = "ETA_CL", data_path = NA_character_)
-  expect_warning(populate(fit), "estimated parameter\\(s\\) #2 in cov_matrix")
+  expect_warning(populate(fit), "estimated parameter\\(s\\) #2;")
 })
 
 test_that("cor_matrix without a mask reads only an all-zero row and column as held", {
   # A bundle written before #424 carries no mask.
-  expect_no_warning(.check_cor(matrix(c(0, 0, 0, 4), 2, 2)))
+  expect_no_warning(.check_cor(cor_na(2, 1), matrix(c(0, 0, 0, 4), 2, 2)))
   # A zero variance with a non-zero covariance is not how a held row looks.
-  expect_warning(.check_cor(matrix(c(0, 0.1, 0.1, 4), 2, 2)),
-                 "estimated parameter\\(s\\) #1 in cov_matrix")
-  expect_null(.check_cor(NULL))
+  expect_warning(.check_cor(cor_na(2, 1), matrix(c(0, 0.1, 0.1, 4), 2, 2)),
+                 "estimated parameter\\(s\\) #1;")
+  # No matrix, or none the engine could map: nothing to warn about.
+  expect_null(.check_cor(NULL, NULL))
+  expect_null(.check_cor(NULL, diag(2)))
 })
 
 # -- Block omega: the natural scale (ferx-core #3605) -------------------------
