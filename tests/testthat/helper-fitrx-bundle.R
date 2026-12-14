@@ -68,12 +68,14 @@ fitrx_replace_entry <- function(path, name, file) {
 
 # A copy of the bundle at `path` as ferx-core alone writes it: `predictions.csv`
 # narrowed to core's own columns (`write_predictions_csv` in core's
-# src/io/fitrx.rs, in that order, `ROW` last since ferx-core #3591; no CMT, no
+# src/io/fitrx.rs, in that order, `ROW` last since ferx-core #3591; no CMT, no TAFD, no
 # TTE or [output] columns), and
 # without the R package's `sdtab_endpoint_rows.csv`. The discrete and
 # time-to-event rows are then only in core's `predictions_discrete.csv` and
-# `predictions_tte.csv` (ferx-core #911).
-fitrx_core_only_bundle <- function(path) {
+# `predictions_tte.csv` (ferx-core #911). `tad = FALSE` drops `TAD` too, as
+# core does for a model with no lag, `[derived]` or `[output]` (it writes the
+# column only when some subject has a lag-aware TAD).
+fitrx_core_only_bundle <- function(path, tad = TRUE) {
   staging <- tempfile("fitrx_core_")
   dir.create(staging)
   utils::unzip(path, exdir = staging, junkpaths = TRUE)
@@ -81,10 +83,12 @@ fitrx_core_only_bundle <- function(path) {
   preds <- file.path(staging, "predictions.csv")
   wide <- utils::read.csv(preds, colClasses = "character", check.names = FALSE,
                           na.strings = character())
+  # TAD since ferx-core #3586.
   core <- c("ID", "TIME", "DV", "PRED", "IPRED", "CWRES", "IWRES", "NPDE", "NPD",
-            "EBE_OFV", "N_OBS", "CENS", "OCC", "ROW")
+            "EPRED", "PWRES", "EBE_OFV", "N_OBS", "CENS", "OCC", "TAD", "ROW")
   # Core writes ROW only when a Gaussian row has one (ferx-core #3591).
   if (nrow(wide) == 0L) core <- setdiff(core, "ROW")
+  if (!tad) core <- setdiff(core, "TAD")
   utils::write.table(wide[intersect(core, names(wide))], preds, sep = ",",
                      quote = FALSE, row.names = FALSE)
   out <- tempfile(fileext = ".fitrx")

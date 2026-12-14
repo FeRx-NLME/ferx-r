@@ -260,20 +260,86 @@ test_that("a bundle ferx-core wrote alone rebuilds its binary rows as core's sdt
   skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
   fit <- joint_case()$fit
   summ <- fit$subject_summary
-  saved <- withr::local_tempfile(fileext = ".fitrx")
-  ferx_save_fit(fit, saved)
-  # No sdtab_endpoint_rows.csv: the binary rows are only in core's
-  # predictions_discrete.csv, and the glue rebuilds them.
-  path <- fitrx_core_only_bundle(saved)
-
-  loaded <- ferx_load_fit(path)
-  expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab))
-  expect_identical(loaded$subject_summary$n_obs_discrete, summ$n_obs_discrete)
   disc <- sum(summ$n_obs) + seq_len(sum(summ$n_obs_discrete))
-  # Every column the bundle carries, EBE_OFV included, on the binary rows.
-  for (col in names(loaded$sdtab)) {
-    expect_identical(as_doubles(loaded$sdtab)[[col]][disc], fit$sdtab[[col]][disc],
-                     info = col)
+  # A binary row's TAD reads the subject's doses (ferx-core #3586); the joint
+  # case doses at 0, so they are its TIMEs.
+  expect_identical(fit$sdtab$TAD[disc], fit$sdtab$TIME[disc])
+  for (with_data in c(TRUE, FALSE)) {
+    saved <- withr::local_tempfile(fileext = ".fitrx")
+    ferx_save_fit(fit, saved, include_data = with_data)
+    # No sdtab_endpoint_rows.csv: the binary rows are only in core's
+    # predictions_discrete.csv, and the glue rebuilds them.
+    path <- fitrx_core_only_bundle(saved)
+
+    loaded <- ferx_load_fit(path)
+    expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab))
+    expect_identical(loaded$subject_summary$n_obs_discrete, summ$n_obs_discrete)
+    # Every column the bundle carries, EBE_OFV included, on the binary rows.
+    # TAD needs the doses, which only the bundle's data holds: with it the
+    # glue takes the cells from core's sdtab, without it they are blank.
+    # Mutation: that overlay dropped (TAD is NA with the data too).
+    for (col in names(loaded$sdtab)) {
+      want <- fit$sdtab[[col]][disc]
+      if (col == "TAD" && !with_data) want <- rep(NaN, length(disc))
+      expect_identical(as_doubles(loaded$sdtab)[[col]][disc], want,
+                       info = paste(col, "with data:", with_data))
+    }
+    expect_true("TAD" %in% names(loaded$sdtab))
+  }
+})
+
+test_that("a core-written bundle without TAD or TAFD takes them from core's sdtab with its data (ferx-core #3586)", {
+  # Core's predictions.csv never carries TAFD, and TAD only for a lag,
+  # [derived] or [output] model. With the data, the reload takes every column
+  # core's own sdtab has and the bundle lacks, whole; without it there is
+  # nothing to compute them from. Mutation: the loop that appends core's
+  # missing columns dropped (TAD and TAFD are absent with the data too).
+  skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
+  fit <- joint_case()$fit
+  expect_true(all(c("TAD", "TAFD") %in% names(fit$sdtab)))
+  for (with_data in c(TRUE, FALSE)) {
+    saved <- withr::local_tempfile(fileext = ".fitrx")
+    ferx_save_fit(fit, saved, include_data = with_data)
+    loaded <- ferx_load_fit(fitrx_core_only_bundle(saved, tad = FALSE))
+    info <- paste("with data:", with_data)
+    expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab), info = info)
+    if (with_data) {
+      expect_identical(loaded$sdtab$TAD, fit$sdtab$TAD, info = info)
+      expect_identical(loaded$sdtab$TAFD, fit$sdtab$TAFD, info = info)
+    } else {
+      expect_false(any(c("TAD", "TAFD") %in% names(loaded$sdtab)), info = info)
+    }
+  }
+})
+
+test_that("a Gaussian-only core-written bundle takes TAD and TAFD from core's sdtab with its data", {
+  # The same fill as above on a bundle with no binary, count or time-to-event
+  # rows (warfarin): core's predictions.csv has neither column, so without the
+  # fill the reload had none. A bundle R wrote already carries every column
+  # core's sdtab has, so its reload keeps the fit's columns exactly. Mutation:
+  # the fill run only for bundles with endpoint rows again (TAD and TAFD are
+  # absent with the data).
+  skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
+  skip_on_cran()
+  ex <- ferx_example("warfarin")
+  fit <- suppressWarnings(ferx_fit(ex$model, ex$data, verbose = FALSE,
+                                   covariance = FALSE,
+                                   settings = list(maxiter = 5L)))
+  expect_true(all(c("TAD", "TAFD") %in% names(fit$sdtab)))
+  for (with_data in c(TRUE, FALSE)) {
+    saved <- withr::local_tempfile(fileext = ".fitrx")
+    ferx_save_fit(fit, saved, include_data = with_data)
+    info <- paste("with data:", with_data)
+    expect_identical(names(ferx_load_fit(saved)$sdtab), names(fit$sdtab),
+                     info = info)
+    loaded <- ferx_load_fit(fitrx_core_only_bundle(saved, tad = FALSE))
+    expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab), info = info)
+    if (with_data) {
+      expect_identical(loaded$sdtab$TAD, fit$sdtab$TAD, info = info)
+      expect_identical(loaded$sdtab$TAFD, fit$sdtab$TAFD, info = info)
+    } else {
+      expect_false(any(c("TAD", "TAFD") %in% names(loaded$sdtab)), info = info)
+    }
   }
 })
 

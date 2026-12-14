@@ -105,9 +105,6 @@
 #' @param idv The x axis: the name of a numeric column of \code{fit$sdtab},
 #'   such as \code{"TIME"} (the default), \code{"TAD"} or \code{"TAFD"}. Not
 #'   \code{"ID"}, \code{"DV"} or \code{"PRED"}, nor a \code{stratify} column.
-#'   \code{TAD} and \code{TAFD} are \code{NaN} on every binary and count row
-#'   of \code{fit$sdtab} (ferx-core #3586), so for those endpoints use
-#'   \code{"TIME"}.
 #' @param ... Further arguments to \code{vpc::vpc()}, for example \code{bins},
 #'   \code{n_bins}, \code{pi}, \code{ci}, \code{log_y},
 #'   \code{pred_corr_lower_bnd}, \code{xlab} or \code{vpcdb = TRUE}; for a

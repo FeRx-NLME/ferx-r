@@ -310,25 +310,21 @@ test_that("a panel with no band says so", {
                      grid = c(100, 200))
   expect_true(all(is.na(v$band$lo)))
   expect_true(all(is.na(v$survival_band$lo)))
-  # Core's vpc_cif raises no W_VPC_EMPTY_STRATUM at this pin (#778 review,
-  # finding 1), so print() has no reason to show. When this starts failing,
-  # core raises it: give CIF panels the shared note back and drop the CIF one.
-  expect_false(any(grepl("^W_VPC_EMPTY_STRATUM", v$warnings)))
-  # So the panel's note says the reason itself and cites no warning.
-  label <- ferx:::.ferx_vpc_cif_no_band_label
-  expect_false(grepl("W_VPC_EMPTY_STRATUM", label, fixed = TRUE))
-  expect_false(grepl("$warnings", label, fixed = TRUE))
-  expect_match(label, "too few replicates under follow-up", fixed = TRUE)
-  notes <- character()
+  # Core's vpc_cif raises W_VPC_EMPTY_STRATUM since ferx-core #3115, once per
+  # stratum, so the shared note's "see $warnings" points at the reason.
+  w <- grep("^W_VPC_EMPTY_STRATUM", v$warnings, value = TRUE)
+  expect_length(w, 1L)
+  expect_match(w, "stratum `all`", fixed = TRUE)
+  notes <- 0L
   testthat::local_mocked_bindings(
-    .ferx_vpc_no_band_note = function(label = "shared") notes <<- c(notes, label),
+    .ferx_vpc_no_band_note = function() notes <<- notes + 1L,
     .package = "ferx"
   )
   pdf(NULL)
   on.exit(dev.off(), add = TRUE)
   plot(v, survival = TRUE)
-  # Two cause panels and the survival panel, each with the CIF note.
-  expect_identical(notes, rep(label, 3L))
+  # Two cause panels and the survival panel, each with the shared note.
+  expect_identical(notes, 3L)
 })
 
 test_that("the vpc_tte / vpc_kmmc refusal for several causes names ferx_vpc_cif()", {

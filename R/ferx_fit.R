@@ -1565,10 +1565,12 @@
 #'   \item{estimate_near_boundary}{\code{TRUE} when a theta is pinned to a
 #'     declared bound - the predicate \code{\link{ferx_bootstrap}} applies as
 #'     \code{skip_estimate_near_boundary}.}
-#'   \item{max_abs_correlation}{Largest absolute off-diagonal of the covariance
-#'     matrix in correlation form, on the natural theta / OMEGA / SIGMA scale.
+#'   \item{max_abs_correlation}{Largest absolute off-diagonal of
+#'     \code{cor_matrix}, the natural theta / OMEGA / SIGMA scale, held
+#'     coordinates left out (ferx-core #3605).
 #'     \code{NA} without a covariance matrix carrying two or more free
-#'     parameters. See \code{\link{check_strictness}}.}
+#'     parameters, and when \code{cor_matrix} is \code{NULL}. See
+#'     \code{\link{check_strictness}}.}
 #'   \item{residual_correlations}{Data frame of the fitted \code{block_sigma}
 #'     residual correlations, or \code{NULL} when the model declares none.
 #'     Columns \code{sigma_i} / \code{sigma_j} (1-based indices into
@@ -1866,13 +1868,22 @@
 #'     with a warning. \code{NULL} when
 #'     \code{cov_matrix} is \code{NULL}, and on a fit reloaded from a bundle
 #'     written before this field existed.}
-#'   \item{cor_matrix}{Correlation matrix derived from \code{cov_matrix}, same
-#'     dimnames. A correlation close to \eqn{\pm 1} between two parameters
+#'   \item{cor_matrix}{Correlation matrix of the estimates, same dimnames as
+#'     \code{cov_matrix}, computed by the engine on the natural scale
+#'     (ferx-core #3605): a block omega or block kappa is read as its
+#'     variances and covariances, as NONMEM's \code{.cor} file reports them,
+#'     not as the packed Cholesky factor \code{cov_matrix} holds it in. Its
+#'     largest absolute off-diagonal is \code{max_abs_correlation}. A
+#'     correlation close to \eqn{\pm 1} between two parameters
 #'     flags a structural identifiability problem in the model. The row and
 #'     column of a held coordinate (see \code{cov_fixed}) are
 #'     \code{NA}: it has no variance to correlate. A non-positive variance on
 #'     an estimated parameter gives \code{NA} too, with a warning naming it.
-#'     \code{NULL} when \code{cov_matrix} is \code{NULL}.}
+#'     \code{NULL} when \code{cov_matrix} is \code{NULL}, and when the engine
+#'     cannot put a block omega or kappa on the natural scale: the fit does
+#'     not record the block layout (a bundle from an older engine), the
+#'     block is not positive definite, or it does not fit the covariance
+#'     matrix. \code{max_abs_correlation} is then \code{NA}.}
 #'   \item{estimates}{Tidy data frame of all estimated parameters (theta,
 #'     omega diagonal, sigma, - for IOV models - kappa diagonal, and - for a
 #'     \code{[mixture]} model with \code{omega(k)} / \code{sigma(k)}
