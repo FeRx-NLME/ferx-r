@@ -258,8 +258,9 @@ test_that("validate_fit_for_uncertainty (SIR) passes through resamples", {
 # oral-period IPRED by a reference run at theta_hat recovers the drawn F.
 
 # THETA_F and its packed (log-scale) SD, i.e. the relative SE, from a fit of the
-# bundled bioavailability model to oral data alone: wide on purpose, so a
-# log-normal draw would put a quarter of its mass above 1.
+# bundled bioavailability model to the bundled data before #878, which were
+# oral-only: wide on purpose, so a log-normal draw would put a quarter of its
+# mass above 1.
 lp_est <- 0.7923592
 lp_sd  <- 0.3136337
 
