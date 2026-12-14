@@ -424,7 +424,11 @@ test_that("mbma_canakinumab bundles ferx-core's CSV unchanged, with its licence 
     for (needle in c("mbma_canakinumab.csv", "CC BY-NC-ND 4.0",
                      "https://creativecommons.org/licenses/by-nc-nd/4.0/",
                      "doi:10.1002/psp4.70158", "December 2026", "data_9studies.csv",
-                     "PSP4-15-e70158-s002.zip")) {
+                     "PSP4-15-e70158-s002.zip",
+                     # The permission's scope (#877 review): nothing beyond the
+                     # two places it names.
+                     "covers ferx-core and the ferx R package only",
+                     "fork or mirror")) {
       expect_true(grepl(needle, text, fixed = TRUE), label = paste(basename(f), needle))
     }
   }
