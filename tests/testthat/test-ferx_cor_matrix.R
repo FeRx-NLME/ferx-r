@@ -221,6 +221,22 @@ test_that("a block omega fit's cor_matrix is the natural-scale one max_abs_corre
   # The block's own rows are mapped onto omega_ij, so they are not.
   block <- c("ETA_CL", "ETA_V ~ ETA_CL", "ETA_V")
   expect_gt(max(abs(cor[block, block] - packed[block, block])), 1e-3)
+  # An oracle independent of the engine: the delta method by hand. The block
+  # is packed as log(L11), L21, log(L22) of omega = L L', so the Jacobian of
+  # (omega11, omega21, omega22) on those rows is below, and the natural
+  # covariance is J C J'. Measured 2.8e-17 off the engine; the Jacobian
+  # without the log on the diagonal misses by 0.32.
+  om <- fit$omega[c("ETA_CL", "ETA_V"), c("ETA_CL", "ETA_V")]
+  L <- t(chol(om))
+  J <- diag(nrow(fit$cov_matrix))
+  idx <- match(block, rownames(fit$cov_matrix))
+  J[idx, idx] <- rbind(c(2 * L[1, 1]^2, 0, 0),
+                       c(L[2, 1] * L[1, 1], L[1, 1], 0),
+                       c(0, 2 * L[2, 1], 2 * L[2, 2]^2))
+  nat <- J %*% fit$cov_matrix %*% t(J)
+  est <- !is.na(diag(cor))
+  expect_equal(unname(cor[est, est]),
+               unname(stats::cov2cor(nat[est, est])), tolerance = 1e-10)
   # A save / load gives the same matrix.
   f <- withr::local_tempfile(fileext = ".fitrx")
   ferx_save_fit(fit, f)
