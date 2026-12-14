@@ -24,8 +24,9 @@ FROM rocker/tidyverse:4.6.2
 
 # ferx's own code is MIT; the package and the CLI link ferx-search
 # (LGPL-3.0-or-later) and NLopt (LGPL-2.1-or-later). Their texts and notices
-# are installed under /usr/local/share/doc/ferx (#773). The CC BY-NC
-# mbma_naproxen example is kept out of the image by .dockerignore (#831).
+# are installed under /usr/local/share/doc/ferx (#773). The non-commercial
+# mbma_naproxen (#831) and mbma_canakinumab examples are kept out of the image
+# by .dockerignore.
 LABEL org.opencontainers.image.licenses="MIT AND LGPL-3.0-or-later AND LGPL-2.1-or-later"
 
 # ---------------------------------------------------------------------------

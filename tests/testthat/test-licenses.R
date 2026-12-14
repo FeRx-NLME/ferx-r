@@ -29,7 +29,8 @@ test_that("COPYRIGHTS names each license and the rebuild recipe", {
   for (needle in c("MIT License", "LGPL-3.0-or-later", "LGPL-2.1-or-later",
                    "Pharmpy", "src/algs/luksan", "crates/ferx-search",
                    "R CMD INSTALL", "THIRD-PARTY-NOTICES.txt",
-                   "CC BY-NC 4.0", "licenses/CC-BY-NC-4.0.txt")) {
+                   "CC BY-NC 4.0", "licenses/CC-BY-NC-4.0.txt",
+                   "CC BY-NC-ND 4.0", "https://creativecommons.org/licenses/by-nc-nd/4.0/")) {
     expect_true(grepl(needle, text, fixed = TRUE), label = needle)
   }
 })
