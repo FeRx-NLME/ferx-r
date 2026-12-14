@@ -49,7 +49,7 @@ jobs:
       # on the package.
       - name: Retention policy
         if: github.event_name == 'schedule' || inputs.delete_tags == ''
-        uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1.2.2
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: ferx-r
           exclude-tags: latest,release,v*,*.*.*
@@ -60,7 +60,7 @@ jobs:
 
       - name: Delete images by tag
         if: github.event_name == 'workflow_dispatch' && inputs.delete_tags != ''
-        uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1.2.2
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: ferx-r
           delete-tags: ${{ inputs.delete_tags }}
