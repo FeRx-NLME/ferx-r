@@ -10,17 +10,20 @@
 # ferx loads the dose into the state with bioavailability applied by the
 # engine: u[cmt-1] += F * dose.amt (an `F` individual parameter is recognised
 # automatically). F must therefore NOT also appear in the [odes] RHS, or it
-# would be counted twice.
-# Oral doses (CMT=1, AMT=100 mg) go to the depot (amount) compartment; states
+# would be counted twice. The engine applies F to every dose, so F is 1 on the
+# IV dose (ORAL = 0) and F_ORAL on the oral one; see bioavailability.ferx.
+# Oral doses (CMT=1, AMT=100 mg) go to the depot (amount) compartment and IV
+# doses (CMT=2, AMT=100 mg) to the central compartment; states
 # are AMOUNTS and the observed concentration is central / V, read out via
 # `[scaling] obs_scale = V` (the same amount + obs_scale convention used by the
 # other ODE examples, e.g. warfarin_ode).
 #
 # States:
 #   CMT=1  depot     — oral dose amount (mg)
-#   CMT=2  central   — central amount (mg); concentration = central / V
+#   CMT=2  central   — IV dose and central amount (mg); concentration = central / V
 #
-# Dataset: data/bioavailability_ode.csv (oral-only, 20 subjects × 7 obs)
+# Dataset: data/bioavailability_ode.csv, the same rows as bioavailability.csv
+# (IV/oral crossover, 20 subjects x 15 obs; logit_f/simulate_datasets.R)
 #
 # True simulation parameters:
 #   TVCL=5, TVV=50, TVKA=1.5, F=0.70, omega_CL=0.09,
@@ -41,7 +44,8 @@
   CL = TVCL * exp(ETA_CL)
   V  = TVV
   KA = TVKA
-  F  = inv_logit(logit(THETA_F) + ETA_F)  # individual bioavailability ∈ (0, 1)
+  F_ORAL = inv_logit(logit(THETA_F) + ETA_F)  # individual oral bioavailability ∈ (0, 1)
+  F  = ORAL * F_ORAL + (1 - ORAL)              # read at each dose: 1 for the IV dose
 
 [structural_model]
   ode(obs_cmt=central, states=[depot, central])

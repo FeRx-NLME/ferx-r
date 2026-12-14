@@ -159,7 +159,7 @@ test_that("a logit ETA on a logit-scale theta centres its +/-1 SD on the theta",
   fit <- omega_fit("logit", "warfarin_logit_f", function(txt) {
     txt <- edit_line("  theta THETA_F(0.80, 0.001, 0.999)   # typical bioavailability, (0,1) scale",
                      "  theta THETA_F(1.4, -5, 5)")(txt)
-    edit_line("  F  = inv_logit(logit(THETA_F) + ETA_F)", "  F  = inv_logit(THETA_F + ETA_F)")(txt)
+    edit_line("  F_ORAL = inv_logit(logit(THETA_F) + ETA_F)", "  F_ORAL = inv_logit(THETA_F + ETA_F)")(txt)
   })
   expect_identical(fit$eta_param_types[[3L]], "logit")
   core <- expect_core_omega_rows(fit, "logit")

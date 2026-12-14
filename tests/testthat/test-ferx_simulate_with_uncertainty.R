@@ -253,11 +253,17 @@ test_that("validate_fit_for_uncertainty (SIR) passes through resamples", {
 #
 # The fixture fit pins every other parameter (packed SD 1e-6) and shrinks both
 # omegas to the smallest variance the packed box allows, so within a draw every
-# subject carries F almost exactly, and IPRED is proportional to it. Dividing
-# each draw's IPRED by a reference run at theta_hat recovers the drawn F.
+# subject carries F almost exactly, and IPRED in the oral period is
+# proportional to it (the IV dose carries F = 1). Dividing each draw's
+# oral-period IPRED by a reference run at theta_hat recovers the drawn F.
 
-lp_est <- 0.7923592 # THETA_F on the bundled bioavailability fit
-lp_sd  <- 0.3136337 # its packed (log-scale) SD, i.e. the relative SE
+# THETA_F and its packed (log-scale) SD, i.e. the relative SE, from a fit of the
+# bundled bioavailability model to oral data alone: wide on purpose, so a
+# log-normal draw would put a quarter of its mass above 1.
+lp_est <- 0.7923592
+lp_sd  <- 0.3136337
+
+lp_oral_start <- 168 # the oral dose's TIME in the bundled crossover data
 
 lp_fit <- function(sd_f = lp_sd) {
   theta <- c(TVCL = 5.7131442, TVV = 56.6724035, TVKA = 1.5000921,
@@ -297,7 +303,7 @@ lp_drawn_f <- function(model, n_draws = 400L) {
     model, ex$data, lp_fit(),
     n_uncertainty_draws = n_draws, n_sim_per_draw = 1L, seed = 11L
   )
-  keep <- ref$IPRED > 0
+  keep <- ref$IPRED > 0 & ref$TIME >= lp_oral_start
   vapply(split(sims$IPRED, sims$DRAW), function(ipred) {
     lp_est * stats::median(ipred[keep] / ref$IPRED[keep])
   }, numeric(1))
