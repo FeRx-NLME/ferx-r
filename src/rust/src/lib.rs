@@ -5630,7 +5630,9 @@ fn recorded_rows(
     }
     let mut subjects = positions.clone();
 
-    if let Some((extra_header, extra_rows)) = bundle_csv(bundle, ENDPOINT_ROWS_ENTRY)? {
+    let endpoint_entry = bundle_csv(bundle, ENDPOINT_ROWS_ENTRY)?;
+    let r_endpoint_entry = endpoint_entry.is_some();
+    if let Some((extra_header, extra_rows)) = endpoint_entry {
         fn cell<'a>(header: &[String], name: &str, row: &'a [String]) -> Option<&'a str> {
             header.iter().position(|h| h == name).map(|c| row[c].as_str())
         }
@@ -5770,13 +5772,16 @@ fn recorded_rows(
                 }
             }
         }
-        // An endpoint row's `TAD`, `TAFD` and `OCC` are read off the subject's doses
-        // and occasions (ferx-core #3586), which only the data holds. With the data,
-        // every endpoint cell core's own table writes comes from it, by name, so the
-        // rows read as core reads them; without it, they stay as filled above. A
-        // column core's table has and the bundle's `predictions.csv` lacks (core
-        // never writes `TAFD` there, and `TAD` only for a lag, `[derived]` or
-        // `[output]` model) is taken whole, every row from core.
+    }
+    // A bundle core wrote, without R's endpoint-rows entry, whose data came with it:
+    // every cell core's own sdtab writes on an endpoint row (`TAD`, `TAFD` and `OCC`
+    // are read off the subject's doses and occasions, ferx-core #3586) comes from it,
+    // by name, so the rows read as core reads them; without the data they stay as
+    // filled above. A column core's table has and `predictions.csv` lacks (core never
+    // writes `TAFD` there, and `TAD` only for a lag, `[derived]` or `[output]` model)
+    // is taken whole, every row from core, Gaussian-only bundles included. A bundle R
+    // wrote carries every such column already, so nothing is added to it.
+    if !r_endpoint_entry {
         if let Some(pop) = population.filter(|p| p.subjects.len() == fit.subjects.len()) {
             let core = ferx_core::io::output::sdtab(fit, pop);
             let n_rows = cols.first().map_or(0, |(_, v)| v.len());

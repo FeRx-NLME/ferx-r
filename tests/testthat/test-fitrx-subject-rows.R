@@ -312,6 +312,37 @@ test_that("a core-written bundle without TAD or TAFD takes them from core's sdta
   }
 })
 
+test_that("a Gaussian-only core-written bundle takes TAD and TAFD from core's sdtab with its data", {
+  # The same fill as above on a bundle with no binary, count or time-to-event
+  # rows (warfarin): core's predictions.csv has neither column, so without the
+  # fill the reload had none. A bundle R wrote already carries every column
+  # core's sdtab has, so its reload keeps the fit's columns exactly. Mutation:
+  # the fill run only for bundles with endpoint rows again (TAD and TAFD are
+  # absent with the data).
+  skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
+  skip_on_cran()
+  ex <- ferx_example("warfarin")
+  fit <- suppressWarnings(ferx_fit(ex$model, ex$data, verbose = FALSE,
+                                   covariance = FALSE,
+                                   settings = list(maxiter = 5L)))
+  expect_true(all(c("TAD", "TAFD") %in% names(fit$sdtab)))
+  for (with_data in c(TRUE, FALSE)) {
+    saved <- withr::local_tempfile(fileext = ".fitrx")
+    ferx_save_fit(fit, saved, include_data = with_data)
+    info <- paste("with data:", with_data)
+    expect_identical(names(ferx_load_fit(saved)$sdtab), names(fit$sdtab),
+                     info = info)
+    loaded <- ferx_load_fit(fitrx_core_only_bundle(saved, tad = FALSE))
+    expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab), info = info)
+    if (with_data) {
+      expect_identical(loaded$sdtab$TAD, fit$sdtab$TAD, info = info)
+      expect_identical(loaded$sdtab$TAFD, fit$sdtab$TAFD, info = info)
+    } else {
+      expect_false(any(c("TAD", "TAFD") %in% names(loaded$sdtab)), info = info)
+    }
+  }
+})
+
 # fixtures/mixture_override.ferx on mixture_iv.csv with three binary records
 # per subject on CMT 3, a per-subject data column called MIXNUM, and MIXNUM in
 # the model's [output] block. On a [mixture] model `[output] MIXNUM` tables the
