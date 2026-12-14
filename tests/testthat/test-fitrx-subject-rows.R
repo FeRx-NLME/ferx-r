@@ -288,6 +288,34 @@ test_that("a bundle ferx-core wrote alone rebuilds its binary rows as core's sdt
   }
 })
 
+test_that("a core-written bundle of a plain model gets TAD and TAFD from its data (ferx-core #3586)", {
+  # Core's predictions.csv never carries TAFD, and TAD only for a lag,
+  # [derived] or [output] model, so for warfarin a bundle the ferx command
+  # line wrote holds neither. With the data, the reload takes the columns
+  # core's own sdtab has and the bundle lacks, whole; without it there is
+  # nothing to compute them from. Mutation: the loop that appends core's
+  # missing columns dropped (TAD and TAFD are absent with the data too).
+  skip_on_cran()
+  ex <- ferx_example("warfarin")
+  fit <- suppressWarnings(ferx_fit(ex$model, ex$data, verbose = FALSE,
+                                   covariance = FALSE,
+                                   settings = list(maxiter = 5L)))
+  expect_true(all(c("TAD", "TAFD") %in% names(fit$sdtab)))
+  for (with_data in c(TRUE, FALSE)) {
+    saved <- withr::local_tempfile(fileext = ".fitrx")
+    ferx_save_fit(fit, saved, include_data = with_data)
+    loaded <- ferx_load_fit(fitrx_core_only_bundle(saved, tad = FALSE))
+    info <- paste("with data:", with_data)
+    expect_identical(nrow(loaded$sdtab), nrow(fit$sdtab), info = info)
+    if (with_data) {
+      expect_identical(loaded$sdtab$TAD, fit$sdtab$TAD, info = info)
+      expect_identical(loaded$sdtab$TAFD, fit$sdtab$TAFD, info = info)
+    } else {
+      expect_false(any(c("TAD", "TAFD") %in% names(loaded$sdtab)), info = info)
+    }
+  }
+})
+
 # fixtures/mixture_override.ferx on mixture_iv.csv with three binary records
 # per subject on CMT 3, a per-subject data column called MIXNUM, and MIXNUM in
 # the model's [output] block. On a [mixture] model `[output] MIXNUM` tables the

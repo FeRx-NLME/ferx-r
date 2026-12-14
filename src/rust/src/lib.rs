@@ -5773,11 +5773,14 @@ fn recorded_rows(
         // An endpoint row's `TAD`, `TAFD` and `OCC` are read off the subject's doses
         // and occasions (ferx-core #3586), which only the data holds. With the data,
         // every endpoint cell core's own table writes comes from it, by name, so the
-        // rows read as core reads them; without it, they stay as filled above.
+        // rows read as core reads them; without it, they stay as filled above. A
+        // column core's table has and the bundle's `predictions.csv` lacks (core
+        // never writes `TAFD` there, and `TAD` only for a lag, `[derived]` or
+        // `[output]` model) is taken whole, every row from core.
         if let Some(pop) = population.filter(|p| p.subjects.len() == fit.subjects.len()) {
             let core = ferx_core::io::output::sdtab(fit, pop);
             let n_rows = cols.first().map_or(0, |(_, v)| v.len());
-            if core.first().is_some_and(|(_, v)| v.len() == n_rows) {
+            if core.iter().all(|(_, v)| v.len() == n_rows) {
                 let n_gaussian = positions.len();
                 for (name, values) in &mut cols {
                     if name == "ID" {
@@ -5785,6 +5788,11 @@ fn recorded_rows(
                     }
                     if let Some((_, theirs)) = core.iter().find(|(c, _)| c == name) {
                         values[n_gaussian..].copy_from_slice(&theirs[n_gaussian..]);
+                    }
+                }
+                for (name, theirs) in core {
+                    if column(&cols, &name).is_none() {
+                        cols.push((name, theirs));
                     }
                 }
             }
