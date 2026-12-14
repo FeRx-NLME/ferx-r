@@ -54,7 +54,8 @@ says why}
 \item{warfarin_additive_eta}{One-compartment oral with additive ETA on lag time}
 \item{warfarin_logit_f}{One-compartment oral with logit-normal bioavailability.
 Its data are an IV/oral crossover, so F is identifiable; F applies to
-the oral dose only (\code{ORAL = 1} on its dose record)}
+the oral dose only (\code{ORAL = 1} on its dose record). The data come
+from the seeded generator \code{logit_f/simulate_datasets.R}}
 \item{warfarin_if}{Two-compartment oral with conditional if/else covariate (WT)}
 \item{one_cpt_iv}{One-compartment IV (analytical \code{one_cpt_iv})}
 \item{one_cpt_iv_pooled}{One-compartment IV with \emph{no random effects} --
@@ -101,7 +102,8 @@ starting values intentionally far from truth to demonstrate multi-start
 \item{bioavailability}{One-compartment oral with logit-normal bioavailability F
 (analytical; THETA_F specified directly on the (0,1) scale). Its data are
 an IV/oral crossover, so F is identifiable; F applies to the oral dose
-only (\code{ORAL = 1} on its dose record)}
+only (\code{ORAL = 1} on its dose record). The data come from the
+seeded generator \code{logit_f/simulate_datasets.R}}
 \item{bioavailability_ode}{ODE equivalent of \code{bioavailability} - same model
 and data via explicit depot/central ODEs; useful for comparing analytical vs ODE paths}
 \item{warfarin_dcm}{Two-compartment oral with a Deep Compartment Model
