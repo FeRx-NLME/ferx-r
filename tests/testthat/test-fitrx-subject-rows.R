@@ -288,18 +288,14 @@ test_that("a bundle ferx-core wrote alone rebuilds its binary rows as core's sdt
   }
 })
 
-test_that("a core-written bundle of a plain model gets TAD and TAFD from its data (ferx-core #3586)", {
+test_that("a core-written bundle without TAD or TAFD takes them from core's sdtab with its data (ferx-core #3586)", {
   # Core's predictions.csv never carries TAFD, and TAD only for a lag,
-  # [derived] or [output] model, so for warfarin a bundle the ferx command
-  # line wrote holds neither. With the data, the reload takes the columns
+  # [derived] or [output] model. With the data, the reload takes every column
   # core's own sdtab has and the bundle lacks, whole; without it there is
   # nothing to compute them from. Mutation: the loop that appends core's
   # missing columns dropped (TAD and TAFD are absent with the data too).
-  skip_on_cran()
-  ex <- ferx_example("warfarin")
-  fit <- suppressWarnings(ferx_fit(ex$model, ex$data, verbose = FALSE,
-                                   covariance = FALSE,
-                                   settings = list(maxiter = 5L)))
+  skip_if(!nzchar(Sys.which("zip")), "needs a zip binary")
+  fit <- joint_case()$fit
   expect_true(all(c("TAD", "TAFD") %in% names(fit$sdtab)))
   for (with_data in c(TRUE, FALSE)) {
     saved <- withr::local_tempfile(fileext = ".fitrx")
