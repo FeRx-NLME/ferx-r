@@ -2,7 +2,10 @@
 #
 # Demonstrates logit-transformed bioavailability F in an ODE context.
 # This is the ODE equivalent of bioavailability.ferx (same data, same true
-# parameters) — useful for verifying the ODE and analytical paths agree.
+# parameters). Its [odes] system is linear, so the default ode_method = auto
+# solves it exactly by the matrix exponential, not by an integrator: the
+# predictions then match the closed form to rounding. To compare the RK45
+# integrator against the closed form, fit with ode_method = "rk45".
 #
 # F is the oral bioavailability, constrained to (0,1) via logit transform.
 #
@@ -67,9 +70,11 @@
 [fit_options]
   method     = focei
   maxiter    = 500
-  # tight ODE solver tolerance so the ODE-form OFV matches the analytical
-  # closed form (the FOCE objective amplifies the default 1e-4 solver error);
-  # see tests/testthat/test-ode-analytical-equivalence.R.
+  # This system is linear, so the default ode_method = auto solves it exactly
+  # by the matrix exponential and these tolerances are not used. They apply
+  # when an integrator is named (ode_method = rk45): tight, so the integrated
+  # OFV still matches the analytical closed form (the FOCE objective amplifies
+  # the default 1e-4 solver error); see test-ode-analytical-equivalence.R.
   ode_reltol = 1e-10
   ode_abstol = 1e-12
   covariance = true
