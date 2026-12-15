@@ -4205,6 +4205,8 @@ fn vpc_cif_to_list(vpc: &ferx_core::CifVpc) -> Robj {
 ///   etas to the subjects' posthoc etas (ferx-core #3388): "none" (off),
 ///   "optimal", "nearest" or "rank", as for `ferx_rust_simulate`. Applies to the
 ///   Gaussian NPDE/NPD/EPRED/PWRES, not the time-to-event NPDE.
+/// @param bloq_method The LOQ method the fit scored (`fit$bloq_method_label`):
+///   "drop" or "m3", or "" to keep the model file's
 /// @return Data frame with ID, TIME, NPDE, NPD, EPRED, EWRES, PWRES columns, and an
 ///   `npde_notes` character attribute (the fingerprint check's notes, then the
 ///   engine's NPDE warnings)
@@ -4230,6 +4232,7 @@ fn ferx_rust_npde_from_fit(
     nsim: i32,
     seed: i32,
     match_method: &str,
+    bloq_method: &str,
 ) -> Robj {
     entry(move || {
         if nsim <= 0 {
@@ -4290,6 +4293,23 @@ fn ferx_rust_npde_from_fit(
             Ok(p) => p,
             Err(e) => return Err(e),
         };
+
+        // The LOQ method the fit scored, which a `ferx_fit(bloq_method =)`
+        // override sets apart from the model file's (ferx-r #855): without it, an
+        // m3 fit of a file stating none scores its censored rows under `drop`,
+        // and none of its subjects is left without an NPDE. Set on this call's
+        // own model rather than armed (`arm_bloq_override`), since the override
+        // is per thread and the engine pool's workers would not see it.
+        match bloq_method {
+            "" => {}
+            "m3" => parsed.model.bloq_method = BloqMethod::M3,
+            "drop" => parsed.model.bloq_method = BloqMethod::Drop,
+            other => {
+                return Err(format!(
+                    "internal: unknown fit bloq_method '{other}' (expected \"drop\", \"m3\" or \"\")"
+                ))
+            }
+        }
 
         let seed_opt = if seed < 0 { None } else { Some(seed as u64) };
         // The `_diag` variant, so the warnings a fit with `npde_nsim > 0` raises
