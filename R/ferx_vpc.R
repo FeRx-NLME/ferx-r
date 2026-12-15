@@ -66,8 +66,11 @@
 #' endpoint's values are prediction-corrected, so they are no longer whole
 #' numbers. Under \code{stratify = "CMT"} a limit applies to every stratum, so
 #' one with a count stratum and another is refused: draw each with
-#' \code{cmt =}. A Markov endpoint (\code{[markov_model]}) has no VPC: ferx
-#' cannot simulate it yet.
+#' \code{cmt =}. A Markov endpoint (\code{[markov_model]}) has no VPC yet.
+#' \code{\link{ferx_simulate}()} draws a discrete-time one's (\code{type =
+#' dtmm}) states, in \code{DV_SIM} on its \code{CMT}, from which a VPC can be
+#' built by hand; a continuous-time one (\code{type = ctmm}) ferx cannot
+#' simulate yet.
 #'
 #' \strong{Several endpoints.} A fit with more than one endpoint
 #' \code{ferx_vpc()} can draw (\code{CMT} values in \code{fit$sdtab}) needs
@@ -466,28 +469,29 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 }
 
 # What a fit's endpoints that ferx_vpc() does not draw have instead: the TTE
-# VPCs, or nothing yet for a Markov endpoint, which ferx cannot simulate.
+# VPCs; a DTMM endpoint's states from ferx_simulate(), but no VPC yet; nothing
+# for a CTMM endpoint, which ferx cannot simulate (ferx-core #820).
 .ferx_vpc_elsewhere <- function(kinds, which = names(kinds)) {
   k <- kinds[which]
-  tte <- names(k)[k %in% c("tte", "rtte")]
-  markov <- names(k)[k %in% c("ctmm", "dtmm")]
+  # One sentence for the CMTs of `kinds_in`, its singular or plural wording.
+  say <- function(kinds_in, one, many) {
+    cmts <- names(k)[k %in% kinds_in]
+    if (length(cmts) == 0L) return(NULL)
+    gsub("<cmt>", .ferx_vpc_list(as.numeric(cmts)),
+         if (length(cmts) == 1L) one else many, fixed = TRUE)
+  }
   c(
-    if (length(tte) == 1L) paste0(
-      "CMT ", tte, " is a time-to-event endpoint: ",
-      "use ferx_vpc_tte() or ferx_vpc_cif() for its VPC."
-    ),
-    if (length(tte) > 1L) paste0(
-      "CMT ", .ferx_vpc_list(as.numeric(tte)), " are time-to-event endpoints: ",
-      "use ferx_vpc_tte() or ferx_vpc_cif() for their VPCs."
-    ),
-    if (length(markov) == 1L) paste0(
-      "CMT ", markov, " is a Markov endpoint, ",
-      "which ferx cannot simulate yet, so it has no VPC."
-    ),
-    if (length(markov) > 1L) paste0(
-      "CMT ", .ferx_vpc_list(as.numeric(markov)), " are Markov endpoints, ",
-      "which ferx cannot simulate yet, so they have no VPC."
-    )
+    say(c("tte", "rtte"),
+        "CMT <cmt> is a time-to-event endpoint: use ferx_vpc_tte() or ferx_vpc_cif() for its VPC.",
+        "CMT <cmt> are time-to-event endpoints: use ferx_vpc_tte() or ferx_vpc_cif() for their VPCs."),
+    say("dtmm",
+        paste0("CMT <cmt> is a discrete-time Markov endpoint: ferx_simulate() draws its states ",
+               "(DV_SIM on CMT <cmt>), but ferx_vpc() has no VPC for it yet."),
+        paste0("CMT <cmt> are discrete-time Markov endpoints: ferx_simulate() draws their states ",
+               "(DV_SIM on CMT <cmt>), but ferx_vpc() has no VPC for them yet.")),
+    say("ctmm",
+        "CMT <cmt> is a continuous-time Markov endpoint, which ferx cannot simulate yet, so it has no VPC.",
+        "CMT <cmt> are continuous-time Markov endpoints, which ferx cannot simulate yet, so they have no VPC.")
   )
 }
 

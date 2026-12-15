@@ -140,8 +140,11 @@ and \code{uloq} are refused, as is any argument in \code{...} that
 endpoint's values are prediction-corrected, so they are no longer whole
 numbers. Under \code{stratify = "CMT"} a limit applies to every stratum, so
 one with a count stratum and another is refused: draw each with
-\code{cmt =}. A Markov endpoint (\code{[markov_model]}) has no VPC: ferx
-cannot simulate it yet.
+\code{cmt =}. A Markov endpoint (\code{[markov_model]}) has no VPC yet.
+\code{\link{ferx_simulate}()} draws a discrete-time one's (\code{type =
+dtmm}) states, in \code{DV_SIM} on its \code{CMT}, from which a VPC can be
+built by hand; a continuous-time one (\code{type = ctmm}) ferx cannot
+simulate yet.
 
 \strong{Several endpoints.} A fit with more than one endpoint
 \code{ferx_vpc()} can draw (\code{CMT} values in \code{fit$sdtab}) needs

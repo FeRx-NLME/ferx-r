@@ -582,19 +582,33 @@ test_that("no drawable rows: a TTE fit is pointed at the TTE VPCs (#865)", {
   expect_no_match(conditionMessage(e), "continuous observations", fixed = TRUE)
 })
 
-test_that("a Markov fit is refused as not simulable, with no vpc_cat pointer (#865)", {
-  # Mutation: the Markov sentence removed, or the "time-to-event" branch taken.
+test_that("a DTMM fit is pointed at ferx_simulate(), a CTMM fit is refused as not simulable (#865, #870)", {
+  # Mutations: the Markov sentences removed, the "time-to-event" branch taken,
+  # or the DTMM and CTMM wordings swapped or merged.
+  dtmm <- paste0("CMT 5 is a discrete-time Markov endpoint: ferx_simulate() draws ",
+                 "its states (DV_SIM on CMT 5), but ferx_vpc() has no VPC for it yet.")
   fit <- vpc_fit("dtmm_2state")
   expect_equal(nrow(fit$sdtab), 0L)
   for (c in list(NULL, 5)) {
     e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = c))
     expect_s3_class(e, "ferx_vpc_error")
-    expect_match(conditionMessage(e), "CMT 5 is a Markov endpoint, which ferx cannot simulate yet, so it has no VPC.",
-                 fixed = TRUE)
+    expect_match(conditionMessage(e), dtmm, fixed = TRUE)
+    expect_no_match(conditionMessage(e), "cannot simulate", fixed = TRUE)
     expect_no_match(conditionMessage(e), "vpc_cat", fixed = TRUE)
     expect_no_match(conditionMessage(e), "has none", fixed = TRUE)
     expect_no_match(conditionMessage(e), "time-to-event", fixed = TRUE)
   }
+  # The DTMM sentence's claim: ferx_simulate() gives state codes on that CMT.
+  sim <- ferx_simulate(fit$model_path, fit$data_path, n_sim = 1L, seed = 1L, fit = fit)
+  expect_true(nrow(sim[sim$CMT == 5, ]) > 0L)
+  expect_true(all(sim$DV_SIM[sim$CMT == 5] %in% c(0, 1)))
+
+  fit <- vpc_fit("ctmm_2state")
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L))
+  expect_s3_class(e, "ferx_vpc_error")
+  expect_match(conditionMessage(e), "is a continuous-time Markov endpoint, which ferx cannot simulate yet, so it has no VPC.",
+               fixed = TRUE)
+  expect_no_match(conditionMessage(e), "ferx_simulate()", fixed = TRUE)
 })
 
 test_that("ferx_rust_model_endpoints() gives each declared endpoint's CMT and kind (#865)", {
@@ -935,12 +949,20 @@ test_that("a Markov or TTE cmt among drawable endpoints is named with what it ha
   expect_s3_class(e, "ferx_vpc_error")
   expect_identical(conditionMessage(e), paste0(
     "`cmt = 5` is not an endpoint ferx_vpc() can draw; its continuous ",
-    "endpoints are CMT 2, 3. CMT 5 is a Markov endpoint, which ferx cannot ",
-    "simulate yet, so it has no VPC."))
+    "endpoints are CMT 2, 3. CMT 5 is a discrete-time Markov endpoint: ",
+    "ferx_simulate() draws its states (DV_SIM on CMT 5), but ferx_vpc() has ",
+    "no VPC for it yet."))
   kinds <- c("5" = "dtmm", "6" = "ctmm", "7" = "tte", "8" = "rtte")
   expect_identical(.ferx_vpc_elsewhere(kinds), c(
     "CMT 7, 8 are time-to-event endpoints: use ferx_vpc_tte() or ferx_vpc_cif() for their VPCs.",
-    "CMT 5, 6 are Markov endpoints, which ferx cannot simulate yet, so they have no VPC."))
+    paste0("CMT 5 is a discrete-time Markov endpoint: ferx_simulate() draws its states ",
+           "(DV_SIM on CMT 5), but ferx_vpc() has no VPC for it yet."),
+    "CMT 6 is a continuous-time Markov endpoint, which ferx cannot simulate yet, so it has no VPC."))
+  kinds <- c("5" = "dtmm", "6" = "dtmm", "7" = "ctmm", "8" = "ctmm")
+  expect_identical(.ferx_vpc_elsewhere(kinds), c(
+    paste0("CMT 5, 6 are discrete-time Markov endpoints: ferx_simulate() draws their states ",
+           "(DV_SIM on CMT 5, 6), but ferx_vpc() has no VPC for them yet."),
+    "CMT 7, 8 are continuous-time Markov endpoints, which ferx cannot simulate yet, so they have no VPC."))
 })
 
 # -- stratify by record key (#872). The joint fit's data interleave its PK,
