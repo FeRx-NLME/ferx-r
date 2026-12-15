@@ -28,10 +28,10 @@ ci = ["ferx-core/ci"]
 # `[covariate_nn]` blocks and the matching `neural_networks` section in
 # `FitResult` / fit YAML / .fitrx output. Not on by default, but the R
 # package build names it explicitly (`--no-default-features --features
-# ci,nn` in src/Makevars), so an `R CMD INSTALL` ships it. It is the
-# heaviest part of the dependency graph; to build without it, override
-# CARGO_FEATURES in the environment - see the comment on that line in
-# src/Makevars.
+# ci,nn` in src/Makevars), so an `R CMD INSTALL` ships it. It adds no
+# dependencies and no measurable build time or memory (#869); to build
+# without it, override CARGO_FEATURES in the environment - see the comment
+# on that line in src/Makevars.
 nn = ["ferx-core/nn"]
 
 [dependencies]

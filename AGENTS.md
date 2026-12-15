@@ -86,7 +86,7 @@ Rscript -e 'roxygen2::roxygenize()'
 
 Building against the sibling is an explicit opt-in: the R-driven commands take it automatically when the checkout is there, and plain `cargo` never does. Each leaves `src/rust/Cargo.lock` as it found it; still run `tools/check-ferx-core-pin.sh` before staging.
 
-The cargo feature set is `CARGO_FEATURES` in `src/Makevars`, assigned with `?=` so the environment wins (#288): `CARGO_FEATURES="--no-default-features --features ci" R CMD INSTALL .` builds without `nn` (Deep Compartment Models), the heaviest part of the dependency graph. Unset, the default `ci,nn` is used - that is what CI and every release build compile. `survival` and `markov` are not in the set: `src/rust/Cargo.toml` turns them on through the ferx-core dependency, so no build drops them (#755).
+The cargo feature set is `CARGO_FEATURES` in `src/Makevars`, assigned with `?=` so the environment wins (#288): `CARGO_FEATURES="--no-default-features --features ci" R CMD INSTALL .` builds without `nn` (Deep Compartment Models). That drops the feature, not build cost: `nn` adds no dependencies, and the build's time and peak memory are the same without it (#869); `CARGO_BUILD_JOBS` is what lowers the peak. Unset, the default `ci,nn` is used - that is what CI and every release build compile. `survival` and `markov` are not in the set: `src/rust/Cargo.toml` turns them on through the ferx-core dependency, so no build drops them (#755).
 
 ### Release tarballs and Docker images
 

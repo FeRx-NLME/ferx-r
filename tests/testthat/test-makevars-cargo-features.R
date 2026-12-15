@@ -1,7 +1,6 @@
 # src/Makevars must let CARGO_FEATURES be replaced from the environment, so a
-# constrained machine can build without `nn` (Deep Compartment Models / neural
-# ODEs, the heaviest part of the dependency graph) without editing a tracked
-# file (#288). A plain `=` assignment beats the environment - `R CMD INSTALL`
+# build can drop `nn` (Deep Compartment Models / neural ODEs) without editing a
+# tracked file (#288). A plain `=` assignment beats the environment - `R CMD INSTALL`
 # does not run make with -e - so the check below runs make against a probe
 # makefile that includes Makevars and prints the resolved value.
 

@@ -28,9 +28,15 @@ endif
 #
 #   CARGO_FEATURES="--no-default-features --features ci" R CMD INSTALL .
 #
-# drops `nn` (Deep Compartment Models / low-dim neural ODEs), the heaviest part
-# of the dependency graph and where the final staticlib link dies on a
-# memory-constrained machine. No `make -e` is needed: make imports the
+# drops `nn` (Deep Compartment Models / low-dim neural ODEs). That removes a
+# feature, not build cost: `nn` adds no dependencies (ferx-core runs the MLP on
+# `nalgebra`), and measured on one machine (#869: 15-core Apple Silicon, 24 GB,
+# rustc 1.100.1, ferx-core 17a50d4, no sccache) a clean build took 91 s with
+# `ci,nn` and 86 s with `ci`, its largest process 2246 vs 2278 MiB, and the
+# final thin-LTO step that emits the staticlib 37-41 s / 1949-2290 MiB vs
+# 37-46 s / 1900-2179 MiB over four runs each - no difference beyond noise.
+# What does lower the peak is fewer jobs: CARGO_BUILD_JOBS=2 gave 241 s and
+# 1425 MiB (default: 99 s, 2047 MiB). No `make -e` is needed: make imports the
 # environment into its own variable space, so a variable set there is already
 # defined and `?=` declines to overwrite it. Unset, the default below is used
 # and the shipped build is unchanged.
