@@ -610,7 +610,11 @@
 #'       \emph{objective evaluations}, at \code{maxiter * (n + 1)} for
 #'       \code{n} packed parameters, plus \code{40 * (n + 1)} for
 #'       \code{"bobyqa"}; on \code{"trust_region"} and \code{method = "gn"}
-#'       it counts iterations. \code{n_iterations} on the fit counts in the
+#'       it counts iterations. \code{method = "gn_hybrid"} runs its
+#'       Gauss-Newton phase on \code{maxiter} iterations and its FOCEI polish
+#'       on a fixed \code{maxiter = 100}, whatever non-zero value is set (at
+#'       \code{maxiter = 0} the polish does not run).
+#'       \code{n_iterations} on the fit counts in the
 #'       same unit: \code{maxiter = 100} on 7 packed parameters allows 800. See
 #'       \href{https://ferx-nlme.org/ferx-core/model-file/fit-options.html#maxiter-budget}{What maxiter counts}.
 #'       Not applicable to SAEM, which controls iterations via

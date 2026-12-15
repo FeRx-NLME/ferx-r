@@ -1,6 +1,6 @@
 #' Quick convergence check with an optimizer trace
 #'
-#' Runs a short pilot fit (\code{maxiter} 5 or 20 depending on the method)
+#' Runs a short pilot fit (a budget of 5, or 20 SAEM iterations)
 #' with \code{optimizer_trace = TRUE} so you can inspect how the optimizer
 #' moves from the initial parameter values before committing to a full fit.
 #' Useful for diagnosing poor starting values, ill-scaled parameters, or
@@ -15,11 +15,14 @@
 #'   file declares a \code{[data]} block (\code{path = ...}).
 #' @param method Estimation method string, passed to \code{\link{ferx_fit}}.
 #'   Default \code{"focei"}.
-#' @param maxiter \code{maxiter} for the pilot fit, in the unit
-#'   \code{\link{ferx_fit}} documents for it (objective evaluations on the
-#'   NLopt optimizers, iterations otherwise). Default: 5 for
-#'   gradient-based methods, 20 for SAEM (to get a meaningful accept-rate
-#'   trajectory).
+#' @param maxiter Budget of the pilot fit. For every method but SAEM it is
+#'   passed as the \code{maxiter} setting, in the unit \code{\link{ferx_fit}}
+#'   documents for it (objective evaluations on the NLopt optimizers,
+#'   iterations otherwise). For SAEM, which does not cap its iterations with
+#'   \code{maxiter}, it is the total number of SAEM iterations, split
+#'   between \code{n_exploration} (the larger half) and
+#'   \code{n_convergence}. Default: 5, or 20 for SAEM (to get a meaningful
+#'   accept-rate trajectory).
 #' @param ... Additional arguments forwarded verbatim to
 #'   \code{\link{ferx_fit}} (e.g. \code{threads}, \code{settings}).
 #'
@@ -62,15 +65,22 @@ ferx_check_init <- function(model, data = NULL, method = "focei", maxiter = NULL
       "(`path = ...`) to the model file."
     )
   }
-  if (is.null(maxiter)) {
-    maxiter <- if (tolower(method) == "saem") 20L else 5L
+  is_saem <- tolower(method) == "saem"
+  if (is.null(maxiter)) maxiter <- if (is_saem) 20L else 5L
+  maxiter <- as.integer(maxiter)
+  # SAEM reads `maxiter` as its M-step budget, not an iteration cap: the
+  # pilot's iterations go to its two phases instead.
+  pilot <- if (is_saem) {
+    n_convergence <- max(1L, maxiter %/% 2L)
+    list(n_exploration = max(1L, maxiter - n_convergence),
+         n_convergence = n_convergence)
+  } else {
+    list(maxiter = maxiter)
   }
   dots <- list(...)
-  # maxiter flows through settings in ferx_fit (not a dedicated arg); merge
-  # with any user-supplied settings, letting maxiter win.
-  user_settings <- dots$settings
-  dots$settings <- c(list(maxiter = as.integer(maxiter)), user_settings)
-  dots$settings[["maxiter"]] <- as.integer(maxiter)
+  # The budget flows through settings in ferx_fit (not a dedicated arg);
+  # merge with any user-supplied settings, letting the budget win.
+  dots$settings <- c(pilot, dots$settings)
   dots$settings <- dots$settings[!duplicated(names(dots$settings))]
 
   fit <- do.call(ferx_fit, c(
