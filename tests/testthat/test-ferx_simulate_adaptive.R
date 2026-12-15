@@ -1244,6 +1244,16 @@ test_that("uncertainty: method = \"sir\" draws from kept SIR samples, refused wi
   expect_identical(sort(unique(res$metrics$DRAW)), 1:2)
   expect_error(.run_unc(uncertainty = list(method = "sir", n_draws = 2L)),
                "sir_keep_samples = TRUE", fixed = TRUE)
+  # The refusal says which case it is (#834): no SIR on the fit, or a SIR
+  # that ran without keeping its draws.
+  expect_error(.run_unc(uncertainty = list(method = "sir", n_draws = 2L)),
+               "SIR has not run on this fit", fixed = TRUE)
+  no_keep <- ferx_sir(fx$fit, sir_samples = 200L, sir_resamples = 50L,
+                      sir_keep_samples = FALSE, sir_seed = 1L)
+  expect_error(ferx_simulate_adaptive(
+    fx$model, fx$data, n_sim = 1L, seed = 7L, fit = no_keep,
+    uncertainty = list(method = "sir", n_draws = 2L)
+  ), "SIR did not keep its draws", fixed = TRUE)
 })
 
 # A theta named DRAW must not shadow the key: the key stays the one `DRAW`

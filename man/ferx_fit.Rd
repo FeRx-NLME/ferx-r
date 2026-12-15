@@ -1115,8 +1115,9 @@ proposal, and \code{Inf} (or \code{"normal"}) is the
 multivariate-normal proposal itself.}
 \item{\code{sir_keep_samples}}{(default \code{FALSE}) Retain the resampled
 parameter vectors, which \code{\link{ferx_simulate_with_uncertainty}}
-requires and \code{\link{ferx_sir_samples}} returns as a data
-frame.}
+and \code{\link{ferx_simulate_adaptive}} draw from with
+\code{method = "sir"}, and \code{\link{ferx_sir_samples}} returns as
+a data frame.}
 \item{\code{sir_keep_diagnostics}}{(default \code{TRUE}) Retain SIR's
 per-draw record (each proposal draw, its delta-OFV, log-weight and
 outcome, and which draws were resampled) in the fit's bytes. It

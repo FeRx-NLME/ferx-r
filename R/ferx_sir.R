@@ -84,8 +84,9 @@
 #'   seed the fit's SIR recorded, else the engine's built-in seed (12345).
 #' @param sir_keep_samples When `TRUE`, retain the resampled packed
 #'   parameter vectors on the returned fit. Required for
-#'   [ferx_simulate_with_uncertainty()] with `method = "sir"`. `NULL` takes
-#'   the fit's recorded value, else `FALSE`.
+#'   [ferx_simulate_with_uncertainty()] with `method = "sir"` and
+#'   [ferx_simulate_adaptive()] with `uncertainty = list(method = "sir")`.
+#'   `NULL` takes the fit's recorded value, else `FALSE`.
 #' @param threads Worker threads the step runs on. `NULL` (the default)
 #'   takes the width the fit ran on, `fit$n_threads_used`; `0` asks for the
 #'   engine default; a positive integer pins the width. It does not change
