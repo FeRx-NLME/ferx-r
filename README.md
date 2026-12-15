@@ -46,19 +46,35 @@ All estimation methods (FOCE/FOCEI/SAEM/IMP) work with the standard build.
 #### Building without Deep Compartment Models
 
 The default build enables `nn` (Deep Compartment Models / low-dim neural ODEs,
-the `[covariate_nn NAME]` block). It is the heaviest part of the dependency
-graph, and the final link of the Rust static library is where a machine short
-on memory tends to give up. Drop it by setting `CARGO_FEATURES` in the
+the `[covariate_nn NAME]` block). Drop it by setting `CARGO_FEATURES` in the
 environment:
 
 ```bash
 CARGO_FEATURES="--no-default-features --features ci" R CMD INSTALL .
 ```
 
+This removes Deep Compartment Model support; it does not make the build
+lighter. `nn` adds no dependencies (the networks run on `nalgebra`, which the
+engine uses anyway), and the build takes the same time and peak memory with
+or without it.
+
 Time-to-event, binary, count and Markov-model support is not optional and
 ships in every build. A build without `nn` rejects a model
 declaring `[covariate_nn]` with `E_NN_FEATURE_DISABLED`; everything else is
 unchanged.
+
+#### Building on a machine short on memory
+
+The build's memory peak is its last step, the link-time-optimised compile that
+produces the Rust static library. Cargo runs it, and the compiles before it,
+with one job per CPU core; fewer jobs lower the peak and lengthen the build:
+
+```bash
+CARGO_BUILD_JOBS=2 R CMD INSTALL .
+```
+
+On a 15-core machine this took the largest compiler process from about 2.0 to
+1.4 GiB, and the build from under 2 to about 4 minutes.
 
 #### Installing without network access
 
