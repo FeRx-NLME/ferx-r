@@ -19,7 +19,9 @@ file declares a \code{[data]} block (\code{path = ...}).}
 \item{method}{Estimation method string, passed to \code{\link{ferx_fit}}.
 Default \code{"focei"}.}
 
-\item{maxiter}{Maximum iterations for the pilot fit. Default: 5 for
+\item{maxiter}{\code{maxiter} for the pilot fit, in the unit
+\code{\link{ferx_fit}} documents for it (objective evaluations on the
+NLopt optimizers, iterations otherwise). Default: 5 for
 gradient-based methods, 20 for SAEM (to get a meaningful accept-rate
 trajectory).}
 
@@ -34,7 +36,7 @@ A named list with:
 \code{ofv_end}, \code{ofv_drop}, and \code{converged}}
 }
 \description{
-Runs a short pilot fit (5 or 20 outer iterations depending on the method)
+Runs a short pilot fit (\code{maxiter} 5 or 20 depending on the method)
 with \code{optimizer_trace = TRUE} so you can inspect how the optimizer
 moves from the initial parameter values before committing to a full fit.
 Useful for diagnosing poor starting values, ill-scaled parameters, or

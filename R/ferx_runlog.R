@@ -325,7 +325,7 @@ ferx_runlog <- function(fit, gradient_tol = 0.1, show_iterations = TRUE, verbose
       lines <- c(lines, start_str)
     }
     if (!is.null(fit$outer_maxiter) && fit$outer_maxiter > 0L) {
-      lines <- c(lines, sprintf("  Max iterations: %d", as.integer(fit$outer_maxiter)))
+      lines <- c(lines, sprintf("  maxiter:        %d", as.integer(fit$outer_maxiter)))
     }
     has_gradient_optimizer <- !is.null(fit$gradient_method_outer) &&
                               !grepl("N/A|not_applicable", fit$gradient_method_outer %||% "", ignore.case = TRUE)

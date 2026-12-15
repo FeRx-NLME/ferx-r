@@ -263,7 +263,7 @@ test_that("ferx_runlog estimation settings section present when optimizer_label 
   out <- ferx_runlog(fit, verbose = FALSE)
   expect_match(out, "ESTIMATION SETTINGS", fixed = TRUE)
   expect_match(out, "LBFGS",              fixed = TRUE)
-  expect_match(out, "Max iterations:",    fixed = TRUE)
+  expect_match(out, "maxiter:",           fixed = TRUE)
   expect_match(out, "Gradient tol:",      fixed = TRUE)
   expect_match(out, "Censoring:",         fixed = TRUE)
 })
