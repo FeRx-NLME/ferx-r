@@ -33,8 +33,9 @@ seed the fit's SIR recorded, else the engine's built-in seed (12345).}
 
 \item{sir_keep_samples}{When \code{TRUE}, retain the resampled packed
 parameter vectors on the returned fit. Required for
-\code{\link[=ferx_simulate_with_uncertainty]{ferx_simulate_with_uncertainty()}} with \code{method = "sir"}. \code{NULL} takes
-the fit's recorded value, else \code{FALSE}.}
+\code{\link[=ferx_simulate_with_uncertainty]{ferx_simulate_with_uncertainty()}} with \code{method = "sir"} and
+\code{\link[=ferx_simulate_adaptive]{ferx_simulate_adaptive()}} with \code{uncertainty = list(method = "sir")}.
+\code{NULL} takes the fit's recorded value, else \code{FALSE}.}
 
 \item{verbose}{When \code{TRUE}, the engine prints progress to stderr.
 Default \code{FALSE}.}

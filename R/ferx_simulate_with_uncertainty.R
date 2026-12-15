@@ -258,7 +258,9 @@ validate_fit_for_uncertainty <- function(fit, method) {
     d <- fit$sir_resamples_dim
     if (is.null(resamples) || length(resamples) == 0L ||
         is.null(n) || n == 0L || is.null(d) || d == 0L) {
-      stop("`fit$sir_resamples` is empty: SIR did not keep its draws. ",
+      why <- if (is.null(fit$sir_settings)) "SIR has not run on this fit"
+             else "SIR did not keep its draws"
+      stop("`fit$sir_resamples` is empty: ", why, ". ",
            "Run `fit <- ferx_sir(fit, sir_keep_samples = TRUE)`, or fit with ",
            "`ferx_fit(..., sir = TRUE, settings = list(sir_keep_samples = TRUE))`.")
     }

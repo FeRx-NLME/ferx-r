@@ -235,6 +235,20 @@ test_that("validate_fit_for_uncertainty (SIR) names both calls that keep draws (
                fixed = TRUE)
   expect_no_match(msg, "re-fit", fixed = TRUE)
 })
+test_that("validate_fit_for_uncertainty (SIR) says whether SIR ran (#834)", {
+  # No SIR on the fit: no `sir_settings` record.
+  msg <- tryCatch(.validate_uncertainty(list(), "sir"),
+                  error = conditionMessage)
+  expect_match(msg, "SIR has not run on this fit", fixed = TRUE)
+  expect_no_match(msg, "did not keep", fixed = TRUE)
+  # SIR ran without `sir_keep_samples = TRUE`.
+  msg <- tryCatch(.validate_uncertainty(
+    list(sir_settings = list(keep_samples = FALSE)), "sir"),
+    error = conditionMessage)
+  expect_match(msg, "SIR did not keep its draws", fixed = TRUE)
+  expect_no_match(msg, "has not run", fixed = TRUE)
+  expect_match(msg, "ferx_sir(fit, sir_keep_samples = TRUE)", fixed = TRUE)
+})
 test_that("validate_fit_for_uncertainty (SIR) passes through resamples", {
   fit <- list(sir_resamples = c(1, 2, 3, 4), sir_resamples_n = 2L,
               sir_resamples_dim = 2L)
