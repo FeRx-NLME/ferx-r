@@ -205,7 +205,10 @@ ferx_calc_npde <- function(fit, nsim = 1000L, seed = NULL, model = NULL, data = 
       iov_occasion = as.character(fit$iov_occasion %||% ""),
       nsim       = nsim,
       seed       = seed_int,
-      match_method = match_method
+      match_method = match_method,
+      # The LOQ method the fit scored, which a `ferx_fit(bloq_method =)`
+      # override may set apart from the model file's (#855).
+      bloq_method = .ferx_fit_bloq_label(fit)
     ),
     model, data
   )

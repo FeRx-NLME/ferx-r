@@ -615,3 +615,44 @@ test_that("ferx_calc_npde warns for the subjects left without an NPDE, as a fit 
   expect_match(short, "10 of 10 subjects, which hold 110 of 110 observations", fixed = TRUE)
   expect_length(npde_warnings(12L), 0L)
 })
+
+test_that("ferx_calc_npde scores under the fit's bloq_method and warns for its censored subjects (#855)", {
+  skip_on_cran()
+  # warfarin_bloq with its `bloq_method = m3` turned to `drop`, so m3 comes only
+  # from the `ferx_fit()` argument, which the model file does not state.
+  ex <- ferx_example("warfarin_bloq")
+  text <- readLines(ex$model)
+  m3_line <- grepl("^\\s*bloq_method\\s*=\\s*m3\\s*$", text)
+  expect_equal(sum(m3_line), 1L)
+  text[m3_line] <- "  bloq_method  = drop"
+  model <- tempfile(fileext = ".ferx")
+  writeLines(text, model)
+  on.exit(unlink(model), add = TRUE)
+
+  fit_under <- function(bloq_method) {
+    suppressWarnings(ferx_fit(
+      model, ex$data, method = "focei", verbose = FALSE, covariance = FALSE,
+      bloq_method = bloq_method, settings = list(maxiter = 30L)
+    ))
+  }
+  npde_warnings <- function(fit) {
+    got <- character()
+    withCallingHandlers(
+      # 20 replicates is above every subject's 11 observations, so no subject
+      # is left rank deficient.
+      ferx_calc_npde(fit, nsim = 20L, seed = 1L),
+      warning = function(w) {
+        got <<- c(got, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    grep("W_NPDE_", got, value = TRUE, fixed = TRUE)
+  }
+
+  m3 <- npde_warnings(fit_under("m3"))
+  expect_length(m3, 1L)
+  expect_match(m3, "W_NPDE_CENSORED_SUBJECTS", fixed = TRUE)
+  expect_match(m3, "8 of 10 subjects, which hold 88 of 110 observations", fixed = TRUE)
+  # The same censored rows fitted under `drop` are ordinary observations.
+  expect_length(npde_warnings(fit_under("drop")), 0L)
+})
