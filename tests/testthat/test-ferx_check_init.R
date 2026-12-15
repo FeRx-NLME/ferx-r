@@ -17,6 +17,17 @@ test_that("ferx_check_init() accepts a ferx_model in a pipe and uses its data", 
   expect_s3_class(chk$fit, "ferx_fit")
   expect_true(is.data.frame(chk$summary))
 })
+# SAEM does not cap its iterations with `maxiter` (it is the M-step budget
+# there), so the pilot budget must reach n_exploration/n_convergence: before
+# #823 a SAEM pilot ran the default 150 + 250 iterations.
+test_that("ferx_check_init() caps a SAEM pilot at maxiter iterations (#823)", {
+  ex <- ferx_example("warfarin")
+  chk <- suppressWarnings(
+    ferx_check_init(ex$model, ex$data, method = "saem", maxiter = 6L)
+  )
+  expect_identical(as.integer(chk$fit$n_iterations), 6L)
+  expect_identical(chk$summary$n_iter, 6L)
+})
 test_that("ferx_check_init() errors when ferx_model has no data and none is supplied", {
   path <- write_pipe_test_model()
   on.exit(unlink(path))

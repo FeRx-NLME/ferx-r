@@ -603,7 +603,20 @@
 #'
 #'   \strong{FOCE / FOCEI / Laplace / GN / GN-hybrid: iteration cap}
 #'   \describe{
-#'     \item{\code{maxiter}}{Maximum outer-optimizer iterations (default 500).
+#'     \item{\code{maxiter}}{Outer-optimizer budget (default 500). Its unit
+#'       depends on the optimizer: on the NLopt optimizers
+#'       (\code{"nlopt_lbfgs"}, which \code{"auto"} usually picks,
+#'       \code{"slsqp"}, \code{"mma"} and \code{"bobyqa"}) it caps
+#'       \emph{objective evaluations}, at \code{maxiter * (n + 1)} for
+#'       \code{n} packed parameters, plus \code{40 * (n + 1)} for
+#'       \code{"bobyqa"}; on \code{"trust_region"} and \code{method = "gn"}
+#'       it counts iterations. \code{method = "gn_hybrid"} runs its
+#'       Gauss-Newton phase on \code{maxiter} iterations and its FOCEI polish
+#'       on a fixed \code{maxiter = 100}, whatever non-zero value is set (at
+#'       \code{maxiter = 0} the polish does not run).
+#'       \code{n_iterations} on the fit counts in the
+#'       same unit: \code{maxiter = 100} on 7 packed parameters allows 800. See
+#'       \href{https://ferx-nlme.org/ferx-core/model-file/fit-options.html#maxiter-budget}{What maxiter counts}.
 #'       Not applicable to SAEM, which controls iterations via
 #'       \code{n_exploration} and \code{n_convergence}.}
 #'   }
@@ -1183,7 +1196,10 @@
 #'     ran under. `TRUE` for FOCEI and `FALSE` for FOCE; SAEM, VI and
 #'     Gauss-Newton inherit it from the options they ran under.
 #'     [ferx_covariance()] and [ferx_sir()] hand it back to the engine.}
-#'   \item{n_iterations}{Number of outer iterations run}
+#'   \item{n_iterations}{Outer-optimizer steps run, in the unit
+#'     \code{maxiter} counts: objective evaluations on the NLopt optimizers,
+#'     iterations on \code{"trust_region"} and Gauss-Newton (see
+#'     \code{maxiter} under \code{settings} above).}
 #'   \item{ofv}{Objective function value (-2 log-likelihood). The
 #'     \emph{penalized} objective when the model declares a \code{prior(...)}
 #'     on any parameter, i.e. \code{ofv_data + ofv_prior}. After an
@@ -1827,8 +1843,10 @@
 #'     sampling seed. \code{NULL} when IS was not run.}
 #'   \item{bloq_method_label}{Character string describing the LOQ-censoring
 #'     handling method used (\code{"m3"}, \code{"drop"}, etc.).}
-#'   \item{outer_maxiter}{Integer. Maximum number of outer-loop iterations
-#'     passed to the optimizer.}
+#'   \item{outer_maxiter}{Integer. The \code{maxiter} budget passed to the
+#'     outer optimizer: objective evaluations on the NLopt optimizers,
+#'     iterations on \code{"trust_region"} and Gauss-Newton (see
+#'     \code{maxiter} under \code{settings} above).}
 #'   \item{outer_gtol}{Numeric. Gradient tolerance passed to the outer
 #'     optimizer. \code{NA} for derivative-free optimizers.}
 #'   \item{inits_from_nca}{Character string giving the NCA initialisation
