@@ -1,68 +1,71 @@
 # Each standard analytical PK model ships with an ODE-form sibling that is its
 # hand transcription (amount-based states, concentration read out via
-# `[scaling] obs_scale = V`/`V1`). The two must produce identical population
-# predictions. We predict both forms on the *analytical* model's dataset so the
-# dosing/observation grid is identical, and compare PRED.
+# `[scaling] obs_scale = V`/`V1`). We predict and fit both forms on the
+# *analytical* model's dataset so the dosing/observation grid is identical.
 #
-# We ALSO compare the fit objective (OFV). PRED agrees at eta=0 to RK45
-# tolerance, but the FOCE OFV exercises the ODE solve at the per-subject
-# conditional modes, so the ODE examples set a tight `ode_reltol` in their
-# `[fit_options]` (see inst/examples/models/*_ode.ferx). Both forms compute the
-# same objective with *analytic* sensitivities -- closed-form for the analytical
-# PK path, an RK45-integrated sensitivity walk for the ODE path (there is no
-# finite-difference gradient here; the Enzyme/autodiff path was retired in
-# ferx-core #381) -- so once the inner EBE solve lands on the same mode the two
-# OFVs agree to solver round-off (~1e-6 here). The check is a per-pair `ofv_band`
-# rather than exact equality only to tolerate that RK45 round-off; each band is
-# set just above the observed residual (set FERX_OFV_MEASURE=1 to print it). It
-# still guards against gross regressions -- e.g. the ODE tolerance plumbing
-# breaking, which would push these pairs back to 10-15 OFV units.
+# Every sibling's [odes] system is linear in the states, so the default
+# `ode_method = auto` never reaches the integrator: it solves the system exactly
+# by the matrix exponential (ferx-core #852). A default-settings comparison
+# therefore checks the exact linear path against the closed form -- two exact
+# engines, agreeing to rounding (PRED ~1e-14 relative, OFV ~1e-8 measured). To
+# exercise the integrator as well, each pair is checked a second time with
+# `ode_method = rk45` written into a copy of the ODE model, which integrates
+# at the tight `ode_reltol`/`ode_abstol` in the model's [fit_options] (PRED
+# ~6e-11 relative, OFV ~1e-7 measured). `fit$ode_linear_exact` pins which route
+# each fit took, so a change in the engine's route choice fails here instead of
+# silently turning one leg into a copy of the other.
+#
+# The OFV is the FOCE(I) objective at the shared initial parameters, so it also
+# solves the per-subject inner EBE modes. Both forms use analytic
+# sensitivities (closed-form, matrix-exponential or RK45-integrated). The
+# three_cpt_iv / two_cpt_oral_cov / three_cpt_oral pairs once diverged by up to
+# ~18 OFV units when the two inner solves landed on different modes of a
+# multimodal subject objective; ferx-core #378 fixed that, and these bands
+# guard against it returning. Set FERX_OFV_MEASURE=1 to print each residual.
 #
 # The exhaustive PRED equivalence check across every dosing mode (bolus,
 # infusion, multi-dose, steady state, lag, bioavailability) lives in ferx-core's
 # tests/analytical_ode_equivalence.rs; this guards the *shipped* example files.
 
-# analytical name -> ODE sibling, fit method, and OFV tolerance band.
+# analytical name -> ODE sibling and fit method.
 ode_pairs <- list(
-  list(an = "one_cpt_iv",       ode = "one_cpt_iv_ode",       method = "foce",  ofv_band = 0.5),
-  list(an = "warfarin",         ode = "warfarin_ode",         method = "foce",  ofv_band = 0.5),
-  list(an = "two_cpt_iv",       ode = "two_cpt_iv_ode",       method = "foce",  ofv_band = 0.5),
-  # two_cpt_oral_cov once showed a ~0.91 (Linux-release CI) init-point OFV gap:
-  # the analytical and ODE inner-EBE solves could land on different modes of a
-  # multimodal per-subject objective (the same failure as three_cpt_iv below).
-  # ferx-core #378 makes the exact (analytical) path keep the better inner-EBE
-  # estimate, matching the ODE path, so the gap collapses to solver round-off
-  # (|diff| ~0 measured). Tightened 1.0 -> 0.5 to match the other pairs.
-  list(an = "two_cpt_oral_cov", ode = "two_cpt_oral_cov_ode", method = "focei", ofv_band = 0.5),
-  # three_cpt_iv's FOCE *marginal* OFV (Sheiner-Beal linearised marginal built on
-  # the per-subject inner EBE eta-hat solve -- NOT a Laplace log|H| term) once
-  # diverged from its analytical sibling by ~18 OFV units (Linux-release CI; ~0.13
-  # macOS-dev) -- platform-sensitive because it hinged on which mode each form's
-  # inner solve reached. Root cause (ferx-core #378): on a subject whose
-  # individual objective is multimodal (id 14, 6 IIV etas / 10 obs) the closed-form
-  # inner BFGS found the better mode but stalled just above the tightened inner_tol
-  # (#330); the exact-path recovery then discarded that near-global partial for a
-  # worse cold Nelder-Mead basin, while the ODE form kept the good mode. #378 keeps
-  # the lower-objective of {BFGS partial, NM} on the non-FREM exact path (matching
-  # the ODE path's #555 guard), so both forms condition to the same mode and the
-  # marginals agree to round-off (|diff| ~1e-6 measured). Back to a tight guard
-  # alongside the other IV pairs.
-  list(an = "three_cpt_iv",     ode = "three_cpt_iv_ode",     method = "foce",  ofv_band = 0.5),
-  # three_cpt_oral is the highest-dimensional pair (depot + central + 2
-  # peripherals, plus KA). Its wide band was attributed to "FD inner-EBE
-  # residual", but both forms use analytic sensitivities; the real cause was the
-  # same multimodal inner-EBE mode split fixed in ferx-core #378. With that fix
-  # the residual collapses to round-off (|diff| ~0 measured), so this tightens
-  # 8.0 -> 0.5 like the rest.
-  list(an = "three_cpt_oral",   ode = "three_cpt_oral_ode",   method = "foce",  ofv_band = 0.5),
-  list(an = "bioavailability",  ode = "bioavailability_ode",  method = "focei", ofv_band = 0.5)
+  list(an = "one_cpt_iv",       ode = "one_cpt_iv_ode",       method = "foce"),
+  list(an = "warfarin",         ode = "warfarin_ode",         method = "foce"),
+  list(an = "two_cpt_iv",       ode = "two_cpt_iv_ode",       method = "foce"),
+  list(an = "two_cpt_oral_cov", ode = "two_cpt_oral_cov_ode", method = "focei"),
+  list(an = "three_cpt_iv",     ode = "three_cpt_iv_ode",     method = "foce"),
+  list(an = "three_cpt_oral",   ode = "three_cpt_oral_ode",   method = "foce"),
+  list(an = "bioavailability",  ode = "bioavailability_ode",  method = "focei")
 )
 
-for (pair in ode_pairs) {
+# The two routes for an ODE model: `auto` (the model file as shipped; exact on a
+# linear system) and `rk45` (integrated). Tolerances sit well above the
+# residuals measured above but below what the default 1e-4 RK45 tolerance
+# gives (~1e-6 relative PRED), so the integrated leg also guards the
+# ode_reltol plumbing.
+ode_routes <- list(
+  list(route = "auto", linear_exact = TRUE,  pred_tol = 1e-12, ofv_band = 1e-3),
+  list(route = "rk45", linear_exact = FALSE, pred_tol = 1e-8,  ofv_band = 1e-3)
+)
+
+# The ODE model file for a route: as shipped for `auto`, else a temp copy with
+# `ode_method = <route>` added to its [fit_options].
+ode_model_for_route <- function(path, route) {
+  if (route == "auto") return(path)
+  txt <- readLines(path)
+  at  <- grep("^\\[fit_options\\]", txt)
+  stopifnot(length(at) == 1L)
+  out <- tempfile(fileext = ".ferx")
+  writeLines(append(txt, sprintf("  ode_method = %s", route), after = at), out)
+  out
+}
+
+for (pair in ode_pairs) for (r in ode_routes) {
   analytical <- pair$an
   ode        <- pair$ode
 
-  test_that(sprintf("ODE form '%s' matches analytical '%s' (PRED)", ode, analytical), {
+  test_that(sprintf("ODE form '%s' (%s) matches analytical '%s' (PRED)",
+                    ode, r$route, analytical), {
     an_ex  <- ferx_example(analytical)
     ode_ex <- ferx_example(ode)
 
@@ -70,66 +73,63 @@ for (pair in ode_pairs) {
     # apples-to-apples (same doses, same observation times).
     data <- an_ex$data
 
-    an_pred  <- ferx_predict(an_ex$model,  data)
-    ode_pred <- ferx_predict(ode_ex$model, data)
+    an_pred  <- ferx_predict(an_ex$model, data)
+    ode_pred <- ferx_predict(ode_model_for_route(ode_ex$model, r$route), data)
 
     expect_equal(nrow(ode_pred), nrow(an_pred))
     expect_equal(ode_pred$TIME, an_pred$TIME)
     expect_true(all(is.finite(ode_pred$PRED)))
-
-    # RK45 reproduces the analytical closed form to solver tolerance.
-    expect_equal(ode_pred$PRED, an_pred$PRED, tolerance = 1e-3)
+    expect_equal(ode_pred$PRED, an_pred$PRED, tolerance = r$pred_tol)
   })
 }
 
 # OFV equivalence (tolerance band). Evaluated at the shared initial parameters
 # (settings = list(maxiter = 0)): no outer optimisation runs, so it is a
 # deterministic check of the likelihood surface at theta0 -- though the FOCE OFV
-# still solves the inner EBE modes per subject. That inner solve (at the tight
-# `ode_reltol` baked into the ODE side's [fit_options]) is why it is slower than
-# the PRED check and why the comparison is a band rather than exact equality.
-ofv_at_init <- function(model_path, data_path, method) {
+# still solves the inner EBE modes per subject, which is why it is slower than
+# the PRED check.
+fit_at_init <- function(model_path, data_path, method) {
   # covariance = FALSE and maxiter = 0 intentionally override the model file's
   # [fit_options]; suppress the resulting (expected) override warnings.
-  fit <- suppressWarnings(ferx_fit(
+  suppressWarnings(ferx_fit(
     model_path, data_path,
     method = method, covariance = FALSE, verbose = FALSE,
     settings = list(maxiter = 0)
   ))
-  fit$ofv
 }
 
-for (pair in ode_pairs) {
+for (pair in ode_pairs) for (r in ode_routes) {
   analytical <- pair$an
   ode        <- pair$ode
   method     <- pair$method
-  band       <- pair$ofv_band
 
-  test_that(sprintf("ODE form '%s' OFV is within %.2g of analytical '%s'",
-                    ode, band, analytical), {
+  test_that(sprintf("ODE form '%s' (%s) OFV is within %.2g of analytical '%s'",
+                    ode, r$route, r$ofv_band, analytical), {
     skip_on_cran()
     an_ex  <- ferx_example(analytical)
     ode_ex <- ferx_example(ode)
     data   <- an_ex$data
 
-    an_ofv  <- ofv_at_init(an_ex$model,  data, method)
-    ode_ofv <- ofv_at_init(ode_ex$model, data, method)
+    an_ofv  <- fit_at_init(an_ex$model, data, method)$ofv
+    ode_fit <- fit_at_init(ode_model_for_route(ode_ex$model, r$route), data,
+                           method)
+    ode_ofv <- ode_fit$ofv
 
     # Measurement scaffold: set FERX_OFV_MEASURE=1 to print the actual residual
-    # per pair without failing. Use this after a ferx-core pin bump (e.g. the
-    # inner-EBE accuracy work in ferx-core #337/#289/#354) to see how far each
-    # band can be tightened, then set `ofv_band` just above the observed values.
-    # Lines are tagged "[OFV-MEASURE]" so they are easy to grep out of test logs.
+    # per pair and route without failing. Use this after a ferx-core pin bump
+    # to see how far each band can be tightened. Lines are tagged
+    # "[OFV-MEASURE]" so they are easy to grep out of test logs.
     if (nzchar(Sys.getenv("FERX_OFV_MEASURE"))) {
       message(sprintf(
-        "[OFV-MEASURE] %-18s an=%.6f ode=%.6f |diff|=%.6f band=%.2g headroom=%.6f",
-        ode, an_ofv, ode_ofv, abs(ode_ofv - an_ofv), band,
-        band - abs(ode_ofv - an_ofv)
+        "[OFV-MEASURE] %-20s %-4s an=%.6f ode=%.6f |diff|=%.3g band=%.2g",
+        ode, r$route, an_ofv, ode_ofv, abs(ode_ofv - an_ofv), r$ofv_band
       ))
     }
 
+    # Which engine ran: the matrix exponential under `auto`, RK45 otherwise.
+    expect_identical(ode_fit$ode_linear_exact, r$linear_exact)
     expect_true(is.finite(an_ofv) && is.finite(ode_ofv))
-    expect_lt(abs(ode_ofv - an_ofv), band)
+    expect_lt(abs(ode_ofv - an_ofv), r$ofv_band)
   })
 }
 

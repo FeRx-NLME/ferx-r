@@ -74,8 +74,10 @@
 #'     \code{three_cpt_iv}, \code{three_cpt_oral}). Each shares its analytical
 #'     counterpart's dataset and parameters; states are amounts and the
 #'     observed concentration is read out with \code{[scaling] obs_scale = V}
-#'     (or \code{V1}). The two forms give identical predictions - verified by
-#'     \code{test-ode-analytical-equivalence.R}.}
+#'     (or \code{V1}). Each system is linear, so the default
+#'     \code{ode_method = "auto"} solves it exactly and its predictions match
+#'     the closed form to rounding; \code{test-ode-analytical-equivalence.R}
+#'     checks that and, with \code{ode_method = "rk45"}, the integrated path.}
 #'   \item{mm_oral}{One-compartment oral with Michaelis-Menten elimination (ODE)}
 #'   \item{warfarin_sde}{One-compartment oral as ODE with SDE process noise
 #'     (\code{[diffusion]} block, EKF likelihood; \code{DIFF_CENTRAL} in theta)}
@@ -88,7 +90,10 @@
 #'     only (\code{ORAL = 1} on its dose record). The data come from the
 #'     seeded generator \code{logit_f/simulate_datasets.R}}
 #'   \item{bioavailability_ode}{ODE equivalent of \code{bioavailability} - same model
-#'     and data via explicit depot/central ODEs; useful for comparing analytical vs ODE paths}
+#'     and data via explicit depot/central ODEs. The system is linear, so the
+#'     default \code{ode_method = "auto"} solves it exactly rather than
+#'     integrating it; name an integrator (\code{ode_method = "rk45"}) to
+#'     compare the integrated path with the analytical one}
 #'   \item{warfarin_dcm}{Two-compartment oral with a Deep Compartment Model
 #'     covariate model: a small neural network (\code{[covariate_nn TYPICAL_PK]})
 #'     reads WT + CRCL and outputs a multiplicative modulator on the baseline
