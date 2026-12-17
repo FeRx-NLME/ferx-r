@@ -231,6 +231,12 @@ ferx_rust_fitrx_wire_keys <- function(bundle, keys) {
 
 #' @title Internal Rust backend binding
 #' @keywords internal
+ferx_rust_bic <- function(bundle, bic_type) {
+  .Call("wrap__ferx_rust_bic", bundle, bic_type)
+}
+
+#' @title Internal Rust backend binding
+#' @keywords internal
 ferx_rust_bundle_with_extras <- function(bundle, extras) {
   .Call("wrap__ferx_rust_bundle_with_extras", bundle, extras)
 }

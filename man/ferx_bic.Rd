@@ -26,19 +26,24 @@ gives \code{NA_real_} with a warning that points at
 \code{vi_final_ofv = "laplace"} or a \code{c("vi", "laplace")} chain with
 \code{agq_eval_only = TRUE}. So does a SAEM fit whose OFV is the SAEM
 objective (the default \code{saem_ofv = "saem"}), which is not a
-likelihood; refit with \code{saem_ofv = "imp"} for one.
+likelihood; refit with \code{saem_ofv = "imp"} for one. A fit with no
+bundle (made by an older ferx) is refused with an error of class
+\code{ferx_no_bundle_error}.
 }
 \description{
 The four BIC conventions an automated model search ranks candidates on, as
 implemented by \code{ferx_core::model_selection::bic()} and by
 \code{pharmpy.modeling.calculate_bic}. \code{fit$bic} is the classical
-\code{OFV + p * log(n_obs)}, which is the \code{"fixed"} variant here;
+\code{ofv_data + p * log(n_obs)}, which is the \code{"fixed"} variant here;
 Pharmpy's \code{modelsearch} and \code{iivsearch} rank on \code{"mixed"} and
 \code{"iiv"} instead, because penalising a random-effects structure on the
 observation count systematically favours the wrong model.
 }
 \details{
-The penalty added to the OFV is:
+Every variant is \code{fit$ofv_data}, the -2 log-likelihood of the data,
+plus a penalty. On a fit with priors that is not \code{fit$ofv}, which also
+holds the prior's share (\code{fit$ofv_prior}); without priors the two are
+equal. The penalty is:
 
 \describe{
 \item{mixed}{Delattre et al. (2014):
@@ -52,10 +57,10 @@ only, for comparing variability structures.}
 \item{fixed}{\code{n_parameters * log(n_obs)} - reproduces \code{fit$bic}.}
 }
 
-The class tally comes from \code{fit$bic_inputs}, which the engine fills
-from the same packed parameter mask it counts \code{n_parameters} from, so
-the variants can be recomputed for a saved fit without the model or data in
-hand.
+ferx-core computes the number from the fit's bundle (\code{fit$bundle}). The
+class tally is \code{fit$bic_inputs}, which the engine fills from the same
+packed parameter mask it counts \code{n_parameters} from, so the variants
+can be recomputed for a saved fit without the model or data in hand.
 }
 \examples{
 \dontrun{
