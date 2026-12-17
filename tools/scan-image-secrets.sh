@@ -161,6 +161,10 @@ known_public() {
     name:\ /usr/share/cmake-*/Templates/Windows/Windows_TemporaryKey.pfx) return 0 ;;
     # CRAN openssl: example keys in the package's own documentation.
     private-key:\ /usr/local/lib/R/site-library/openssl/doc/keys.html) return 0 ;;
+    # CRAN nanonext (via purrr >= 1.3.0 -> mirai): its TLS vignette prints
+    # str() of a throwaway key pair from write_cert(cn = "127.0.0.1").
+    private-key:\ /usr/local/lib/R/site-library/nanonext/doc/v03-configuration.Rmd) return 0 ;;
+    private-key:\ /usr/local/lib/R/site-library/nanonext/doc/v03-configuration.html) return 0 ;;
     # CRAN xpose (a ferx Suggests; RStudio image only): example NONMEM output
     # whose banner names Uppsala University's 2018 license. A registration
     # line, not a license key; public on CRAN.
