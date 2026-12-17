@@ -14,22 +14,22 @@ ferx_bic(fit, type = c("mixed", "fixed", "iiv", "random"))
 \code{"fixed"}, \code{"iiv"} or \code{"random"}.}
 }
 \value{
-A single numeric: the BIC under \code{type}. \code{NA_real_} when
-the tally cannot support the penalty - a fit saved before the tally
-existed, a tally that disagrees with \code{n_parameters}, or a zero
-subject / record count under a convention that needs its logarithm.
-(ferx-core's \code{bic()} reports \code{NaN} in exactly those cases.)
-That \code{NA_real_} comes with a warning naming them. A fit with no free
-parameter returns its OFV under every convention.
+A single numeric: the BIC under \code{type}. \code{NA_real_}, with
+a warning, when ferx-core's \code{bic()} reports \code{NaN}: for example
+a tally that disagrees with \code{n_parameters} (an edited or damaged
+bundle), a fit with no scored record, or a zero subject count under a
+convention that needs its logarithm. A fit with no free parameter returns
+its \code{ofv_data} under every convention, as long as it has a scored
+record.
 A variational-inference fit with no OFV (\code{method = "vi"} under the
 default \code{vi_final_ofv = "none"}, whose \code{fit$ofv} is \code{NaN})
 gives \code{NA_real_} with a warning that points at
 \code{vi_final_ofv = "laplace"} or a \code{c("vi", "laplace")} chain with
 \code{agq_eval_only = TRUE}. So does a SAEM fit whose OFV is the SAEM
 objective (the default \code{saem_ofv = "saem"}), which is not a
-likelihood; refit with \code{saem_ofv = "imp"} for one. A fit with no
-bundle (made by an older ferx) is refused with an error of class
-\code{ferx_no_bundle_error}.
+likelihood; refit with \code{saem_ofv = "imp"} for one. So does a fit
+with no \code{.fitrx} bundle (one the engine could not serialize, or one
+made by an older ferx), since the BIC is computed from the bundle.
 }
 \description{
 The four BIC conventions an automated model search ranks candidates on, as

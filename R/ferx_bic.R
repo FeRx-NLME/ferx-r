@@ -34,22 +34,22 @@
 #'   \code{\link{ferx_load_fit}}.
 #' @param type Which penalty convention to apply: \code{"mixed"} (default),
 #'   \code{"fixed"}, \code{"iiv"} or \code{"random"}.
-#' @return A single numeric: the BIC under \code{type}. \code{NA_real_} when
-#'   the tally cannot support the penalty - a fit saved before the tally
-#'   existed, a tally that disagrees with \code{n_parameters}, or a zero
-#'   subject / record count under a convention that needs its logarithm.
-#'   (ferx-core's \code{bic()} reports \code{NaN} in exactly those cases.)
-#'   That \code{NA_real_} comes with a warning naming them. A fit with no free
-#'   parameter returns its OFV under every convention.
+#' @return A single numeric: the BIC under \code{type}. \code{NA_real_}, with
+#'   a warning, when ferx-core's \code{bic()} reports \code{NaN}: for example
+#'   a tally that disagrees with \code{n_parameters} (an edited or damaged
+#'   bundle), a fit with no scored record, or a zero subject count under a
+#'   convention that needs its logarithm. A fit with no free parameter returns
+#'   its \code{ofv_data} under every convention, as long as it has a scored
+#'   record.
 #'   A variational-inference fit with no OFV (\code{method = "vi"} under the
 #'   default \code{vi_final_ofv = "none"}, whose \code{fit$ofv} is \code{NaN})
 #'   gives \code{NA_real_} with a warning that points at
 #'   \code{vi_final_ofv = "laplace"} or a \code{c("vi", "laplace")} chain with
 #'   \code{agq_eval_only = TRUE}. So does a SAEM fit whose OFV is the SAEM
 #'   objective (the default \code{saem_ofv = "saem"}), which is not a
-#'   likelihood; refit with \code{saem_ofv = "imp"} for one. A fit with no
-#'   bundle (made by an older ferx) is refused with an error of class
-#'   \code{ferx_no_bundle_error}.
+#'   likelihood; refit with \code{saem_ofv = "imp"} for one. So does a fit
+#'   with no \code{.fitrx} bundle (one the engine could not serialize, or one
+#'   made by an older ferx), since the BIC is computed from the bundle.
 #' @examples
 #' \dontrun{
 #' ex  <- ferx_example("warfarin")
@@ -84,17 +84,28 @@ ferx_bic <- function(fit, type = c("mixed", "fixed", "iiv", "random")) {
     return(NA_real_)
   }
 
+  # The BIC is computed from the fit's bytes. A fit the engine could not
+  # serialize is still a fit (only a save refuses it), so NA, not an error:
+  # a refit would fail to serialize the same way.
+  bundle <- fit$bundle
+  if (!is.raw(bundle) || !length(bundle)) {
+    warning("This fit carries no .fitrx bundle (the engine could not ",
+            "serialize it, or an older ferx made it), and ferx_bic() computes ",
+            "the BIC from the bundle.", call. = FALSE)
+    return(NA_real_)
+  }
   # Core's `model_selection::bic()` on the fit's own bytes: the penalty on
   # `ofv_data`, the -2 log L without a prior's share, never `fit$ofv` (#889).
-  bic <- ferx_rust_bic(.ferx_fit_bundle(fit, "ferx_bic"), type)
-  # Core gives NaN without a reason. The warning lists core's documented cases
-  # rather than re-checking them here, which would copy its logic into R.
+  bic <- ferx_rust_bic(bundle, type)
+  # Core gives NaN without a reason. The warning gives core's documented cases
+  # as examples rather than re-checking them here, which would copy its logic
+  # into R.
   if (is.nan(bic)) {
-    warning("ferx-core reports no \"", type, "\" BIC for this fit: its ",
-            "parameter tally (bic_inputs) is missing or does not add up to ",
-            "n_parameters, as in a bundle saved before the tally existed, or ",
-            "the convention needs log(0) of a zero subject or observation ",
-            "count.", call. = FALSE)
+    warning("ferx-core reports no \"", type, "\" BIC for this fit, for ",
+            "example because its parameter tally (bic_inputs) does not add up ",
+            "to n_parameters (an edited or damaged bundle), or because the ",
+            "convention needs the log of a zero subject or record count.",
+            call. = FALSE)
     return(NA_real_)
   }
   bic

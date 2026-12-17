@@ -95,7 +95,7 @@ test_that("a tally that disagrees with n_parameters yields NA with a warning", {
   }
 })
 
-test_that("an all-zero tally (a bundle from before the tally) yields NA with a warning", {
+test_that("an all-zero tally (an edited bundle) yields NA with a warning", {
   skip_on_cran()
   fit <- fitrx_edit_fit(warfarin_fit(), function(w) {
     for (k in c("n_obs", "theta_random", "theta_fixed", "omega", "kappa",
@@ -110,11 +110,15 @@ test_that("an all-zero tally (a bundle from before the tally) yields NA with a w
   }
 })
 
-test_that("a fit with no bundle is refused", {
+test_that("a fit with no bundle yields NA with a warning", {
   skip_on_cran()
+  # A fit the engine could not serialize carries no bundle; it is still a fit.
   fit <- unsealed_fit(warfarin_fit())
   fit$bundle <- NULL
-  expect_error(ferx_bic(fit), class = "ferx_no_bundle_error")
+  for (ty in bic_types) {
+    expect_warning(b <- ferx_bic(fit, ty), "no .fitrx bundle", fixed = TRUE)
+    expect_identical(b, NA_real_)
+  }
 })
 
 test_that("input validation", {
