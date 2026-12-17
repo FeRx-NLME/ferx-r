@@ -12,9 +12,11 @@
 #' records the fit used, after any \code{[data_selection]} block and with its
 #' \code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit,
 #' selection = "fit")}) reads the data as the fit read them, so the records a
-#' \code{[data_selection]} rule dropped are not simulated, and a data file whose
-#' records changed since the fit is refused (\code{E_POPULATION_MISMATCH}):
-#' refit to draw a VPC on the new data. Each replicate is
+#' \code{[data_selection]} rule dropped are not simulated. A fit whose
+#' population cannot be re-read is refused: one that recorded its population
+#' fingerprint, when its data file changed since the fit
+#' (\code{E_POPULATION_MISMATCH}), and one that predates the record of a
+#' selection its model file does not state. Refit to draw its VPC. Each replicate is
 #' matched to the observations by compartment, subject, time and, for repeated
 #' times, the order within them - never by position. Simulated records of other
 #' endpoints are left out, and every simulated row carries the \code{PRED} of the
@@ -584,13 +586,21 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
 # #793): the records the fit's data selection removed are not simulated, so
 # the engine's checks of the simulated population (W_OBS_CMT_UNREAD on a
 # compartment the selection dropped) see the fit's population (#892).
-# A data file changed since the fit is refused (E_POPULATION_MISMATCH), not
-# re-paired: the VPC is evidence about the fit's population or none.
+# A fit whose population cannot be reproduced is refused, not re-paired: the
+# VPC is evidence about the fit's population or none. Both refusals are
+# worded for ferx_vpc(), which has no `selection` to fall back on: a fit that
+# predates the record of its selection (checked here, before ferx_simulate()
+# would name itself), and a data file changed since the fit
+# (E_POPULATION_MISMATCH, checked by the engine against the fit's
+# population fingerprint).
 .ferx_vpc_simulate <- function(fit, n_sim, seed, horizon) {
+  .ferx_refuse_unrecorded_selection(
+    fit, "ferx_vpc", "Refit the model to draw its VPC."
+  )
+  data <- .ferx_fit_data_path(fit)
   tryCatch(
-    ferx_simulate(fit$model_path, .ferx_fit_data_path(fit), n_sim = n_sim,
-                  seed = seed, fit = fit, horizon = horizon,
-                  selection = "fit"),
+    ferx_simulate(fit$model_path, data, n_sim = n_sim, seed = seed,
+                  fit = fit, horizon = horizon, selection = "fit"),
     error = function(e) {
       if (is.null(horizon) && identical(e$code, "E_SIMULATE_HORIZON")) {
         .ferx_vpc_stop(paste0(
@@ -599,6 +609,15 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
           "follow-up, to ferx_vpc(). The VPC still shows the endpoint `cmt` ",
           "picks, not the time-to-event one."
         ), code = "E_SIMULATE_HORIZON")
+      }
+      if (identical(e$code, "E_POPULATION_MISMATCH")) {
+        .ferx_vpc_stop(paste0(
+          "The data file ", data, " no longer holds the population the fit ",
+          "was given, so ferx_vpc() cannot simulate the data the fit was ",
+          "scored on. Refit the model to draw a VPC on the new data. (",
+          sub("^ferx_simulate: ", "",
+              strsplit(conditionMessage(e), "\n")[[1L]][[1L]]), ")"
+        ), code = "E_POPULATION_MISMATCH")
       }
       stop(e)
     }

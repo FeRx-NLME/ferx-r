@@ -86,9 +86,11 @@ The observations are the rows of \code{fit$sdtab} on one endpoint: the
 records the fit used, after any \code{[data_selection]} block and with its
 \code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit,
 selection = "fit")}) reads the data as the fit read them, so the records a
-\code{[data_selection]} rule dropped are not simulated, and a data file whose
-records changed since the fit is refused (\code{E_POPULATION_MISMATCH}):
-refit to draw a VPC on the new data. Each replicate is
+\code{[data_selection]} rule dropped are not simulated. A fit whose
+population cannot be re-read is refused: one that recorded its population
+fingerprint, when its data file changed since the fit
+(\code{E_POPULATION_MISMATCH}), and one that predates the record of a
+selection its model file does not state. Refit to draw its VPC. Each replicate is
 matched to the observations by compartment, subject, time and, for repeated
 times, the order within them - never by position. Simulated records of other
 endpoints are left out, and every simulated row carries the \code{PRED} of the

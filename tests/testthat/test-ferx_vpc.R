@@ -1273,8 +1273,46 @@ test_that("ferx_vpc() refuses a data file whose records changed since the fit (#
   lines[3:4] <- lines[4:3]
   writeLines(lines, fit$data_path)
   e <- vpc_err(suppressWarnings(ferx_vpc(fit, n_sim = 2L, vpcdb = TRUE)))
-  expect_s3_class(e, "ferx_engine_error")
+  # Worded for ferx_vpc() (#893 review 1, finding 3): its data file, the
+  # step that read it, the remedy, and the engine's reason. Mutation: the
+  # E_POPULATION_MISMATCH branch of .ferx_vpc_simulate() removed (the
+  # engine's ferx_simulate error then arrives unwrapped).
+  expect_s3_class(e, "ferx_vpc_error")
   expect_identical(e$code, "E_POPULATION_MISMATCH")
+  msg <- conditionMessage(e)
+  expect_match(msg, paste0("The data file ", fit$data_path,
+                           " no longer holds the population"), fixed = TRUE)
+  expect_match(msg, "Refit the model to draw a VPC on the new data.",
+               fixed = TRUE)
+  expect_match(msg, "(this population is not the one the fit was given",
+               fixed = TRUE)
+  expect_false(grepl("ferx_simulate", msg, fixed = TRUE))
+})
+
+test_that("a fit that predates the record of its selection is refused in ferx_vpc()'s words (#893 review 1, finding 2)", {
+  # A fit made with a call-level `ignore =` before #462 recorded its reader
+  # settings: its population cannot be re-read, so no VPC. ferx_vpc() has no
+  # `selection` argument, so the remedy is to refit, not ferx_simulate()'s
+  # `selection = "all"`. Mutation: the .ferx_refuse_unrecorded_selection()
+  # call removed from .ferx_vpc_simulate() (ferx_simulate()'s wording then
+  # names itself and `selection`).
+  ex <- ferx_example("warfarin")
+  base <- suppressWarnings(ferx_fit(ex$model, ex$data, verbose = FALSE,
+                                    covariance = FALSE, ignore = rs_ignore,
+                                    settings = list(maxiter = 3L)))
+  for (fit in list(rs_legacy(base), rs_fingerprint_only(base))) {
+    e <- vpc_err(suppressWarnings(ferx_vpc(fit, n_sim = 2L, vpcdb = TRUE)))
+    expect_s3_class(e, "error")
+    msg <- conditionMessage(e)
+    expect_true(startsWith(msg, "ferx_vpc: this fit predates the record"))
+    expect_match(msg, paste0("`ignore: ", rs_ignore, "`"), fixed = TRUE)
+    expect_match(msg, "Refit the model to draw its VPC.", fixed = TRUE)
+    expect_false(grepl("selection = \"all\"", msg, fixed = TRUE))
+    expect_false(grepl("ferx_simulate", msg, fixed = TRUE))
+  }
+  # Control: the same fit with its record intact draws its VPC.
+  expect_s3_class(suppressWarnings(ferx_vpc(base, n_sim = 2L, vpcdb = TRUE)),
+                  "vpcdb_continuous")
 })
 
 test_that("an engine row finds its data record by ROW, before any selection (ferx-core #3591)", {
@@ -1416,8 +1454,10 @@ test_that("the simulation reads the data as the fit did: no row or warning for a
   expect_true(all(sim$CMT == 2))
   expect_equal(nrow(sim), 3L * nrow(obs))
 
-  # And the VPC raises no W_OBS_CMT_UNREAD (it does on an engine with
-  # ferx-core #3627 when the CMT 3 rows are simulated).
+  # And the VPC raises no W_OBS_CMT_UNREAD. Only an engine with ferx-core
+  # #3627 raises it at all, so on an older engine this assertion cannot fail
+  # and the two above carry the test; the row count below holds either way,
+  # since the pairing drops unmatched rows (#893 review 1, finding 4).
   msgs <- character(0)
   db <- withCallingHandlers(
     ferx_vpc(fit, n_sim = 3L, vpcdb = TRUE),
