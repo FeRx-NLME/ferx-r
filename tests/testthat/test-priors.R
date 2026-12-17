@@ -8,39 +8,8 @@
 
 prior_cov_skip <- "covariance step did not converge - skipping"
 
-# A copy of the bundled warfarin model with a prior on TVCL, plus the matching
-# data path. Written once per test file run.
-priored_warfarin_paths <- local({
-  paths <- NULL
-  function() {
-    if (is.null(paths)) {
-      ex <- ferx_example("warfarin")
-      txt <- readLines(ex$model, warn = FALSE)
-      i <- grep("theta TVCL(0.134, 0.001, 10.0)", txt, fixed = TRUE)
-      stopifnot(length(i) == 1L)
-      txt[i] <- "  theta TVCL(0.134, 0.001, 10.0) prior(0.15, rse = 10%)"
-      model <- file.path(tempdir(), "warfarin_prior.ferx")
-      writeLines(txt, model)
-      paths <<- list(model = model, data = ex$data)
-    }
-    paths
-  }
-})
-
-# Cached FOCEI fit of that priored model, with the covariance step on (both the
-# SIR and the covariance test need the matrix).
-priored_warfarin_fit <- local({
-  fit <- NULL
-  function() {
-    if (is.null(fit)) {
-      p <- priored_warfarin_paths()
-      fit <<- ferx_fit(p$model, p$data,
-                       method = "focei", verbose = FALSE,
-                       covariance = TRUE, settings = list(maxiter = 30L))
-    }
-    fit
-  }
-})
+# `priored_warfarin_paths()` / `priored_warfarin_fit()` live in
+# helper-warfarin-fit.R, shared with the BIC tests (#889).
 
 test_that("an unpriored fit reports the whole objective as the data half", {
   fit <- warfarin_fit()

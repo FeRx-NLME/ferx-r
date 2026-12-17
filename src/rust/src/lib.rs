@@ -6032,6 +6032,25 @@ fn ferx_rust_fitrx_wire_keys(bundle: Raw, keys: Vec<String>) -> Strings {
     })
 }
 
+/// A fit's BIC under one of `model_selection::bic()`'s four penalty conventions, read
+/// off the fit's bundle: core's `ofv_data + penalty` (ferx-r #889).
+///
+/// @param bundle The bundle's bytes.
+/// @param bic_type `"mixed"`, `"fixed"`, `"iiv"` or `"random"`, core's `BicType`
+///   spelling.
+/// @return The BIC; `NaN` where core reports no penalty.
+/// @export
+#[extendr]
+fn ferx_rust_bic(bundle: Raw, bic_type: &str) -> f64 {
+    entry(move || {
+        let kind: ferx_core::model_selection::BicType =
+            serde_json::from_value(serde_json::Value::from(bic_type))
+                .map_err(|e| format!("ferx_bic: {e}"))?;
+        let fit = read_bundle_fit(bundle.as_slice())?.fit;
+        Ok(ferx_core::model_selection::bic(&fit, kind))
+    })
+}
+
 /// Set a bundle's `interface_extras.json`, the fields only this interface reads.
 ///
 /// @param bundle The bundle's bytes.
@@ -18404,6 +18423,7 @@ extendr_module! {
     fn ferx_rust_sha256_raw;
     fn ferx_rust_load_fit;
     fn ferx_rust_fitrx_wire_keys;
+    fn ferx_rust_bic;
     fn ferx_rust_bundle_with_extras;
     fn ferx_rust_bundle_for_file;
     fn ferx_rust_bundle_with_data;
