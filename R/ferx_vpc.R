@@ -10,12 +10,18 @@
 #' @details
 #' The observations are the rows of \code{fit$sdtab} on one endpoint: the
 #' records the fit used, after any \code{[data_selection]} block and with its
-#' \code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit)})
-#' covers the whole data file, so each replicate is matched to those
-#' observations by compartment, subject, time and, for repeated times, the
-#' order within them - never by position. Simulated records the fit did not use
-#' (for example the rows a \code{[data_selection]} \code{ignore} rule dropped)
-#' are left out, and every simulated row carries the \code{PRED} of the
+#' \code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit,
+#' selection = "fit")}) reads the data as the fit read them, so the records a
+#' \code{[data_selection]} rule dropped are not simulated. A fit whose
+#' population cannot be re-read is refused: one that recorded its population
+#' fingerprint, when its data file changed since the fit
+#' (\code{E_POPULATION_MISMATCH}), and one that predates the record of its
+#' data selection and was read with a selection its model file does not
+#' state (unless its population fingerprint shows that selection removed
+#' nothing more). Refit to draw its VPC. Each replicate is
+#' matched to the observations by compartment, subject, time and, for repeated
+#' times, the order within them - never by position. Simulated records of other
+#' endpoints are left out, and every simulated row carries the \code{PRED} of the
 #' observation it matches, which is what the pcVPC needs. If a replicate does
 #' not match every observation exactly once the call is refused.
 #'
@@ -578,22 +584,60 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   ))
 }
 
+# The simulation reads the data as the fit read them (`selection = "fit"`,
+# #793): the records the fit's data selection removed are not simulated, so
+# the engine's checks of the simulated population (W_OBS_CMT_UNREAD on a
+# compartment the selection dropped) see the fit's population (#892).
+# A fit whose population cannot be reproduced is refused, not re-paired: the
+# VPC is evidence about the fit's population or none. Both refusals are
+# worded for ferx_vpc(), which has no `selection` to fall back on: a fit that
+# predates the record of its selection (checked here, before ferx_simulate()
+# would name itself), and a data file changed since the fit
+# (E_POPULATION_MISMATCH, checked by the engine against the fit's
+# population fingerprint).
 .ferx_vpc_simulate <- function(fit, n_sim, seed, horizon) {
+  # For a fit that predates its selection record and is not refused here,
+  # ferx_simulate() repeats this check (one more engine call, only on such
+  # fits).
+  .ferx_refuse_unrecorded_selection(
+    fit, "ferx_vpc", "Refit the model to draw its VPC."
+  )
+  data <- .ferx_fit_data_path(fit)
   tryCatch(
-    ferx_simulate(fit$model_path, .ferx_fit_data_path(fit), n_sim = n_sim,
-                  seed = seed, fit = fit, horizon = horizon),
+    ferx_simulate(fit$model_path, data, n_sim = n_sim, seed = seed,
+                  fit = fit, horizon = horizon, selection = "fit"),
     error = function(e) {
       if (is.null(horizon) && identical(e$code, "E_SIMULATE_HORIZON")) {
-        .ferx_vpc_stop(paste0(
+        .ferx_vpc_engine_stop(e, paste0(
           "This model's simulation needs an administrative horizon (it has a ",
           "drug-driven time-to-event endpoint): pass `horizon =`, the end of ",
           "follow-up, to ferx_vpc(). The VPC still shows the endpoint `cmt` ",
           "picks, not the time-to-event one."
-        ), code = "E_SIMULATE_HORIZON")
+        ))
+      }
+      if (identical(e$code, "E_POPULATION_MISMATCH")) {
+        .ferx_vpc_engine_stop(e, paste0(
+          "The data file ", data, " no longer holds the population the ",
+          "fit was given, so ferx_vpc() cannot simulate the data the fit ",
+          "was scored on. Refit the model to draw a VPC on the new data. (",
+          sub("^ferx_simulate: ", "",
+              strsplit(conditionMessage(e), "\n")[[1L]][[1L]]), ")"
+        ))
       }
       stop(e)
     }
   )
+}
+
+# An engine refusal `e` re-raised in ferx_vpc()'s words: still a
+# `ferx_engine_error` with the engine's fields, as every entry point's engine
+# refusal is (?ferx_fit; #893 review 2).
+.ferx_vpc_engine_stop <- function(e, msg) {
+  stop(errorCondition(
+    msg, code = e$code, block = e$block, line = e$line,
+    suggestion = e$suggestion,
+    class = c("ferx_vpc_error", "ferx_engine_error"), call = NULL
+  ))
 }
 
 # Key of each row within its group: compartment, subject, time and the row's
