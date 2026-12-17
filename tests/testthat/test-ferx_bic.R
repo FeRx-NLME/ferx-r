@@ -83,16 +83,19 @@ test_that("mixed is the default", {
   expect_identical(ferx_bic(fit), ferx_bic(fit, "mixed"))
 })
 
-test_that("a tally that disagrees with n_parameters yields NA", {
+test_that("a tally that disagrees with n_parameters yields NA with a warning", {
   skip_on_cran()
   fit <- fitrx_edit_fit(warfarin_fit(), function(w) {
     w$bic_inputs$omega <- w$bic_inputs$omega + 1L
     w
   })
-  for (ty in bic_types) expect_identical(ferx_bic(fit, ty), NA_real_)
+  for (ty in bic_types) {
+    expect_warning(b <- ferx_bic(fit, ty), "reports no", fixed = TRUE)
+    expect_identical(b, NA_real_)
+  }
 })
 
-test_that("an all-zero tally (a bundle from before the tally) yields NA", {
+test_that("an all-zero tally (a bundle from before the tally) yields NA with a warning", {
   skip_on_cran()
   fit <- fitrx_edit_fit(warfarin_fit(), function(w) {
     for (k in c("n_obs", "theta_random", "theta_fixed", "omega", "kappa",
@@ -101,7 +104,10 @@ test_that("an all-zero tally (a bundle from before the tally) yields NA", {
     }
     w
   })
-  for (ty in bic_types) expect_identical(ferx_bic(fit, ty), NA_real_)
+  for (ty in bic_types) {
+    expect_warning(b <- ferx_bic(fit, ty), "reports no", fixed = TRUE)
+    expect_identical(b, NA_real_)
+  }
 })
 
 test_that("a fit with no bundle is refused", {

@@ -18,8 +18,9 @@ A single numeric: the BIC under \code{type}. \code{NA_real_} when
 the tally cannot support the penalty - a fit saved before the tally
 existed, a tally that disagrees with \code{n_parameters}, or a zero
 subject / record count under a convention that needs its logarithm.
-(ferx-core's \code{bic()} reports \code{NaN} in exactly those cases.) A
-fit with no free parameter returns its OFV under every convention.
+(ferx-core's \code{bic()} reports \code{NaN} in exactly those cases.)
+That \code{NA_real_} comes with a warning naming them. A fit with no free
+parameter returns its OFV under every convention.
 A variational-inference fit with no OFV (\code{method = "vi"} under the
 default \code{vi_final_ofv = "none"}, whose \code{fit$ofv} is \code{NaN})
 gives \code{NA_real_} with a warning that points at

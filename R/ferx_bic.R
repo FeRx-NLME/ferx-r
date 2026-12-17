@@ -38,8 +38,9 @@
 #'   the tally cannot support the penalty - a fit saved before the tally
 #'   existed, a tally that disagrees with \code{n_parameters}, or a zero
 #'   subject / record count under a convention that needs its logarithm.
-#'   (ferx-core's \code{bic()} reports \code{NaN} in exactly those cases.) A
-#'   fit with no free parameter returns its OFV under every convention.
+#'   (ferx-core's \code{bic()} reports \code{NaN} in exactly those cases.)
+#'   That \code{NA_real_} comes with a warning naming them. A fit with no free
+#'   parameter returns its OFV under every convention.
 #'   A variational-inference fit with no OFV (\code{method = "vi"} under the
 #'   default \code{vi_final_ofv = "none"}, whose \code{fit$ofv} is \code{NaN})
 #'   gives \code{NA_real_} with a warning that points at
@@ -85,7 +86,16 @@ ferx_bic <- function(fit, type = c("mixed", "fixed", "iiv", "random")) {
 
   # Core's `model_selection::bic()` on the fit's own bytes: the penalty on
   # `ofv_data`, the -2 log L without a prior's share, never `fit$ofv` (#889).
-  # NaN where the tally cannot support the penalty; NA here.
   bic <- ferx_rust_bic(.ferx_fit_bundle(fit, "ferx_bic"), type)
-  if (is.nan(bic)) NA_real_ else bic
+  # Core gives NaN without a reason. The warning lists core's documented cases
+  # rather than re-checking them here, which would copy its logic into R.
+  if (is.nan(bic)) {
+    warning("ferx-core reports no \"", type, "\" BIC for this fit: its ",
+            "parameter tally (bic_inputs) is missing or does not add up to ",
+            "n_parameters, as in a bundle saved before the tally existed, or ",
+            "the convention needs log(0) of a zero subject or observation ",
+            "count.", call. = FALSE)
+    return(NA_real_)
+  }
+  bic
 }
