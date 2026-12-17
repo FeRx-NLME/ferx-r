@@ -1278,6 +1278,9 @@ test_that("ferx_vpc() refuses a data file whose records changed since the fit (#
   # E_POPULATION_MISMATCH branch of .ferx_vpc_simulate() removed (the
   # engine's ferx_simulate error then arrives unwrapped).
   expect_s3_class(e, "ferx_vpc_error")
+  # Still the engine's refusal for a `ferx_engine_error` handler (#893
+  # review 2). Mutation: "ferx_engine_error" dropped from the classes.
+  expect_s3_class(e, "ferx_engine_error")
   expect_identical(e$code, "E_POPULATION_MISMATCH")
   msg <- conditionMessage(e)
   expect_match(msg, paste0("The data file ", fit$data_path,

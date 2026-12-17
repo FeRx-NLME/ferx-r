@@ -611,13 +611,20 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
         ), code = "E_SIMULATE_HORIZON")
       }
       if (identical(e$code, "E_POPULATION_MISMATCH")) {
-        .ferx_vpc_stop(paste0(
-          "The data file ", data, " no longer holds the population the fit ",
-          "was given, so ferx_vpc() cannot simulate the data the fit was ",
-          "scored on. Refit the model to draw a VPC on the new data. (",
-          sub("^ferx_simulate: ", "",
-              strsplit(conditionMessage(e), "\n")[[1L]][[1L]]), ")"
-        ), code = "E_POPULATION_MISMATCH")
+        # Still a `ferx_engine_error` with the engine's fields, as every
+        # entry point's engine refusal is (?ferx_fit; #893 review 2).
+        stop(errorCondition(
+          paste0(
+            "The data file ", data, " no longer holds the population the ",
+            "fit was given, so ferx_vpc() cannot simulate the data the fit ",
+            "was scored on. Refit the model to draw a VPC on the new data. (",
+            sub("^ferx_simulate: ", "",
+                strsplit(conditionMessage(e), "\n")[[1L]][[1L]]), ")"
+          ),
+          code = e$code, block = e$block, line = e$line,
+          suggestion = e$suggestion,
+          class = c("ferx_vpc_error", "ferx_engine_error"), call = NULL
+        ))
       }
       stop(e)
     }
