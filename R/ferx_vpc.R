@@ -10,12 +10,14 @@
 #' @details
 #' The observations are the rows of \code{fit$sdtab} on one endpoint: the
 #' records the fit used, after any \code{[data_selection]} block and with its
-#' \code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit)})
-#' covers the whole data file, so each replicate is matched to those
-#' observations by compartment, subject, time and, for repeated times, the
-#' order within them - never by position. Simulated records the fit did not use
-#' (for example the rows a \code{[data_selection]} \code{ignore} rule dropped)
-#' are left out, and every simulated row carries the \code{PRED} of the
+#' \code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit,
+#' selection = "fit")}) reads the data as the fit read them, so the records a
+#' \code{[data_selection]} rule dropped are not simulated, and a data file whose
+#' records changed since the fit is refused (\code{E_POPULATION_MISMATCH}):
+#' refit to draw a VPC on the new data. Each replicate is
+#' matched to the observations by compartment, subject, time and, for repeated
+#' times, the order within them - never by position. Simulated records of other
+#' endpoints are left out, and every simulated row carries the \code{PRED} of the
 #' observation it matches, which is what the pcVPC needs. If a replicate does
 #' not match every observation exactly once the call is refused.
 #'
@@ -578,10 +580,17 @@ ferx_vpc <- function(fit, n_sim = 200L, seed = 42L, pred_corr = FALSE,
   ))
 }
 
+# The simulation reads the data as the fit read them (`selection = "fit"`,
+# #793): the records the fit's data selection removed are not simulated, so
+# the engine's checks of the simulated population (W_OBS_CMT_UNREAD on a
+# compartment the selection dropped) see the fit's population (#892).
+# A data file changed since the fit is refused (E_POPULATION_MISMATCH), not
+# re-paired: the VPC is evidence about the fit's population or none.
 .ferx_vpc_simulate <- function(fit, n_sim, seed, horizon) {
   tryCatch(
     ferx_simulate(fit$model_path, .ferx_fit_data_path(fit), n_sim = n_sim,
-                  seed = seed, fit = fit, horizon = horizon),
+                  seed = seed, fit = fit, horizon = horizon,
+                  selection = "fit"),
     error = function(e) {
       if (is.null(horizon) && identical(e$code, "E_SIMULATE_HORIZON")) {
         .ferx_vpc_stop(paste0(

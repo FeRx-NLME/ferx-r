@@ -1255,12 +1255,13 @@ test_that("a ROW that pairs rows of another CMT, ID or TIME does not decide (#87
     "the fit's 3 observations"), fixed = TRUE)
 })
 
-test_that("ferx_vpc() pairs by key after two data records swap since the fit (#874 review 1, finding 1)", {
-  # End to end: the fit's sdtab ROW and the re-read file's disagree on two
-  # rows; each observation still takes the simulated value at its own TIME.
-  # The frame's sim TIME is the observation's (the x axis), so DV_SIM is
-  # what tells. Mutation: ROW pairing taken unchecked (subject 1's draws at
-  # TIME 0.5 and 1 trade places).
+test_that("ferx_vpc() refuses a data file whose records changed since the fit (#892)", {
+  # The simulation reads the data as the fit read them (selection = "fit"),
+  # so a VPC is drawn on the fit's population or not at all: two records
+  # swapped since the fit are refused, not re-paired by key (#874 review 1,
+  # finding 1, paired them). Mutations: `selection = "fit"` removed from
+  # .ferx_vpc_simulate(); the engine error caught and replaced by a
+  # selection = "all" simulation.
   # `edit` gives the fit a data file of its own, which the test may change.
   fit <- vpc_fit("warfarin", edit = identity, tag = "swap-after-fit")
   expect_false(identical(normalizePath(fit$data_path),
@@ -1271,15 +1272,9 @@ test_that("ferx_vpc() pairs by key after two data records swap since the fit (#8
   expect_identical(as.numeric(t), c(0.5, 1))
   lines[3:4] <- lines[4:3]
   writeLines(lines, fit$data_path)
-  fr <- .ferx_vpc_frames(fit, n_sim = 2L, seed = 1L, cmt = NULL, stratify = NULL,
-                         lloq = NULL, uloq = NULL, horizon = NULL)
-  sim <- .ferx_vpc_simulate(fit, 2L, 1L, NULL)
-  obs <- fit$sdtab
-  obs$CMT <- 1L
-  at <- .ferx_vpc_match(obs[names(obs) != "ROW"], sim[names(sim) != "ROW"], 2L)
-  expect_identical(fr$sim$DV_SIM, sim$DV_SIM[at])
-  # The two swapped records pair across the swap.
-  expect_identical(at[1:2], c(2L, 1L))
+  e <- vpc_err(suppressWarnings(ferx_vpc(fit, n_sim = 2L, vpcdb = TRUE)))
+  expect_s3_class(e, "ferx_engine_error")
+  expect_identical(e$code, "E_POPULATION_MISMATCH")
 })
 
 test_that("an engine row finds its data record by ROW, before any selection (ferx-core #3591)", {
@@ -1381,4 +1376,56 @@ test_that("a data selection that drops one of two twin records leaves the kept o
   at <- as.character(fr$obs$ID) == "2" & fr$obs$TIME == 48
   expect_identical(as.character(fr$obs$REC[at]), "999")
   expect_false("999" %in% as.character(fr$obs$REC[!at]))
+})
+
+test_that("the simulation reads the data as the fit did: no row or warning for a compartment the selection dropped (#892)", {
+  # Warfarin with its observations moved to CMT 2 and two scores per subject
+  # added on CMT 3, which `[data_selection] accept = CMT <= 2` drops. Under
+  # selection = "all" the simulation held the CMT 3 rows and the engine
+  # (ferx-core #3627) warned W_OBS_CMT_UNREAD, advising a `[data_selection]`
+  # the model already has. Mutation: `selection = "fit"` removed from
+  # .ferx_vpc_simulate().
+  ex <- ferx_example("warfarin")
+  d <- utils::read.csv(ex$data, colClasses = "character", check.names = FALSE)
+  d$CMT[d$EVID == "0"] <- "2"
+  ids <- unique(d$ID)
+  score <- d[rep(1L, 2L * length(ids)), , drop = FALSE]
+  score$ID <- rep(ids, each = 2L)
+  score$TIME <- rep(c("24", "48"), length(ids))
+  score$DV <- "1"
+  score$EVID <- "0"
+  score$AMT <- "."
+  score$CMT <- "3"
+  score$RATE <- "0"
+  score$MDV <- "0"
+  d <- rbind(d, score)
+  d <- d[order(match(d$ID, ids), as.numeric(d$TIME), seq_len(nrow(d))), ]
+  data <- tempfile(fileext = ".csv")
+  utils::write.csv(d, data, row.names = FALSE, quote = FALSE)
+  model <- tempfile(fileext = ".ferx")
+  writeLines(c(readLines(ex$model), "", "[data_selection]",
+               "  accept = CMT <= 2"), model)
+  fit <- suppressWarnings(ferx_fit(model, data, verbose = FALSE,
+                                   covariance = FALSE,
+                                   settings = list(maxiter = 5L)))
+  obs <- vpc_obs(fit)
+  expect_true(all(obs$CMT == 2))
+
+  # The simulated rows are the fit's: none on CMT 3.
+  sim <- .ferx_vpc_simulate(fit, 3L, 42L, NULL)
+  expect_true(all(sim$CMT == 2))
+  expect_equal(nrow(sim), 3L * nrow(obs))
+
+  # And the VPC raises no W_OBS_CMT_UNREAD (it does on an engine with
+  # ferx-core #3627 when the CMT 3 rows are simulated).
+  msgs <- character(0)
+  db <- withCallingHandlers(
+    ferx_vpc(fit, n_sim = 3L, vpcdb = TRUE),
+    warning = function(w) {
+      msgs <<- c(msgs, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_false(any(grepl("W_OBS_CMT_UNREAD", msgs, fixed = TRUE)))
+  expect_equal(nrow(db$sim), 3L * nrow(obs))
 })

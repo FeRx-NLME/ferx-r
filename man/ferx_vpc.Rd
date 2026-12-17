@@ -84,12 +84,14 @@ decides which rows go in.
 \details{
 The observations are the rows of \code{fit$sdtab} on one endpoint: the
 records the fit used, after any \code{[data_selection]} block and with its
-\code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit)})
-covers the whole data file, so each replicate is matched to those
-observations by compartment, subject, time and, for repeated times, the
-order within them - never by position. Simulated records the fit did not use
-(for example the rows a \code{[data_selection]} \code{ignore} rule dropped)
-are left out, and every simulated row carries the \code{PRED} of the
+\code{PRED}. The simulation (\code{\link{ferx_simulate}(..., fit = fit,
+selection = "fit")}) reads the data as the fit read them, so the records a
+\code{[data_selection]} rule dropped are not simulated, and a data file whose
+records changed since the fit is refused (\code{E_POPULATION_MISMATCH}):
+refit to draw a VPC on the new data. Each replicate is
+matched to the observations by compartment, subject, time and, for repeated
+times, the order within them - never by position. Simulated records of other
+endpoints are left out, and every simulated row carries the \code{PRED} of the
 observation it matches, which is what the pcVPC needs. If a replicate does
 not match every observation exactly once the call is refused.
 
