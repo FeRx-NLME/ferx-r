@@ -24,13 +24,13 @@ When working on a feature branch or any branch other than `main`, always use `En
 
 ## ferx-core dependency: do NOT edit `src/rust/Cargo.toml`
 
-`src/rust/Cargo.toml` declares **three** git dependencies pinned to `main`, all from the ferx-core repository: `ferx-core` (the engine), `ferx-tools` (model-development tooling: the bootstrap and GAM screening) and `ferx-search` (model search: `search`, `covsearch`, `iivsearch`, `amd`, ...). The list lives once, as `FERX_CRATES` in `tools/ferx-core-lock-lib.sh`; a fourth crate from that repository goes there, in `Cargo.toml` and in `.github/dependabot.yml`'s ignore list.
+`src/rust/Cargo.toml` declares **three** git dependencies tracking ferx-core `main` (on a ferx-r `release-X.Y.Z` branch: ferx-core's `release-X.Y.Z`, and every "ferx-core `main`" below means that branch there), all from the ferx-core repository: `ferx-core` (the engine), `ferx-tools` (model-development tooling: the bootstrap and GAM screening) and `ferx-search` (model search: `search`, `covsearch`, `iivsearch`, `amd`, ...). The list lives once, as `FERX_CRATES` in `tools/ferx-core-lock-lib.sh`; a fourth crate from that repository goes there, in `Cargo.toml` and in `.github/dependabot.yml`'s ignore list.
 
 **Never change any of them to a path dep**, not even locally. Reviewers and CI build the GitHub pin, so a path dep breaks their builds. The local swap is a cargo `[patch]` that `src/Makevars` hands, through `tools/sibling-cargo-build.sh`, to one cargo invocation whenever a sibling `../ferx-core` checkout exists - for all three crates, or the wrapper refuses the build. Without a sibling (CI), Makevars runs cargo directly on the revision `Cargo.lock` pins. Develop against a feature branch in `../ferx-core` freely. How the wrapper works and how it is tested: `tools/README.md`.
 
 **A patch that does not apply is a warning, not an error**: cargo builds the pinned revision and nothing else looks wrong. Read the wrapper's last line - `ferx: the sibling supplied ALL of ...` or `ferx: WARNING the sibling was NOT used ...`. Two ways to get a "local" build that is not local:
 
-- **The sibling's version differs from the locked one**, by any amount, in either direction (`0.4.0` locked vs `0.4.1` or `0.3.9` in the sibling). Cargo only patches a crate whose version equals the locked one. Bump the lock (below) when the sibling is at ferx-core `main`; otherwise check out a sibling revision at the locked version.
+- **The sibling's version differs from the locked one**, by any amount, in either direction (`0.4.0` locked vs `0.4.1` or `0.3.9` in the sibling). Cargo only patches a crate whose version equals the locked one. Bump the lock (below) when the sibling is at the head of the ferx-core branch `Cargo.toml` tracks; otherwise check out a sibling revision at the locked version.
 - **Working inside a `.claude/worktrees/` worktree.** Makevars looks for `../../ferx-core` relative to `src/`, i.e. `<repo>/.claude/worktrees/ferx-core`, usually absent - so the build uses the pin, as CI does, and says `ferx: no sibling checkout at ... (this is a git worktree)`. To build worktrees against the sibling, link it once from the repo root: `ln -s ../../../ferx-core .claude/worktrees/ferx-core`. The link redirects **every** worktree build, PR-review and pin-bump worktrees included: remove it before a review or a bump, or neutralise it for one command with `MAKEFLAGS="LOCAL_FERX_CORE=" R CMD INSTALL .`. Never hand-write a `[patch]` into `src/rust/.cargo/config.toml`: Makevars truncates that file on every build (#353).
 
 ### The lock, and what still rewrites it
@@ -53,14 +53,14 @@ tools/check-ferx-core-pin.sh
 If it fails, read `git diff src/rust/Cargo.lock` before restoring; the script names the same three cases:
 
 - **Only the damage:** `git checkout -- src/rust/Cargo.lock`.
-- **A pin bump you meant:** re-run `tools/update-ferx-core-lock.sh`.
+- **A pin bump you meant:** re-run `tools/update-ferx-core-lock.sh` (it moves the pin to the head of the branch `Cargo.toml` tracks). To keep a specific revision instead: `git checkout -- src/rust/Cargo.lock`, `cargo update -p ferx-core --precise <sha>` in `src/rust`, then `python3 tools/third-party-notices.py`.
 - **Any other change you meant**, such as a dependency newly added to `src/rust/Cargo.toml`: `git checkout -- src/rust/Cargo.lock`, then run cargo in `src/rust` (e.g. `cargo metadata --format-version 1 >/dev/null`) and check again. Not the bump script: its whole-graph `cargo update` also moves every registry crate and the pin to ferx-core `main`.
 
 ### Bumping the pinned ferx-core commit (`src/rust/Cargo.lock`)
 
 **CI builds the commit pinned in `src/rust/Cargo.lock`**, not the latest `main`, so a new ferx-core commit is invisible to CI until the lock is bumped. Symptom: a PR using a freshly-`pub`'d ferx-core API fails CI with `error[E0603]: ... is private`.
 
-To bump: run `tools/update-ferx-core-lock.sh` from the repo root (it moves all three crates to ferx-core `main` HEAD on one shared revision - one bump, never a second pin), then commit `src/rust/Cargo.lock` and the regenerated `inst/THIRD-PARTY-NOTICES.txt`. To pin a specific revision, run `cargo update -p ferx-core --precise <sha>` in `src/rust`, never through the wrapper.
+To bump: run `tools/update-ferx-core-lock.sh` from the repo root (it moves all three crates to the HEAD of the ferx-core branch `Cargo.toml` tracks, on one shared revision - one bump, never a second pin), then commit `src/rust/Cargo.lock` and the regenerated `inst/THIRD-PARTY-NOTICES.txt`. To pin a specific revision, run `cargo update -p ferx-core --precise <sha>` in `src/rust`, never through the wrapper.
 
 ### License notices (#773)
 

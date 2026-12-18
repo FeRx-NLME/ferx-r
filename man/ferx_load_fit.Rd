@@ -26,7 +26,7 @@ the fit kept in the bundle's \code{interface_extras.json}, and the objects
 the user added to the fit before it was saved. The loaded fit is read-only,
 as a fresh one is (\link{ferx_fit-read-only}).
 \code{fit$individual_estimates} needs the data, so it is \code{NULL} for a
-bundle without \code{data.csv}. Only bundles of format version 2 load: an
+bundle without \code{data.csv}. Only bundles of format version 3 load: an
 older one fails with a version error, and the model must be refitted.
 }
 \details{

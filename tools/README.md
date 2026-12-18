@@ -63,7 +63,8 @@ cargo produced one anyway.
 `check-ferx-core-pin.sh` runs no cargo. It fails if any `FERX_CRATES` entry lost
 its git source, if they sit on different revisions, or if the lock carries
 `[[patch.unused]]` tables, and names the three restore cases `AGENTS.md` lists.
-`update-ferx-core-lock.sh` moves all of them to ferx-core `main` HEAD in one
+`update-ferx-core-lock.sh` moves all of them to the HEAD of the ferx-core branch
+`src/rust/Cargo.toml` tracks (`main`, or `release-X.Y.Z` on a release branch) in one
 `cargo update`, checks each `source = "git+..."` line survived on one shared
 revision, and regenerates `inst/THIRD-PARTY-NOTICES.txt`.
 

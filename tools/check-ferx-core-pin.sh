@@ -70,20 +70,28 @@ if [[ "$status" -ne 0 ]]; then
   if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     cat <<'EOF'
 The committed Cargo.lock is broken, so there is nothing local to check out. Locally,
-restore it from main (`git checkout origin/main -- src/rust/Cargo.lock`) and redo any
-wanted lock change the way AGENTS.md's "ferx-core dependency" section describes, or, if
-this PR bumps the pin, re-run tools/update-ferx-core-lock.sh. Then commit the lock.
+if this PR leaves src/rust/Cargo.toml's ferx-core branch as its base has it, restore the
+base's lock (`git checkout origin/<base> -- src/rust/Cargo.lock`) and redo any wanted
+lock change the way AGENTS.md's "ferx-core dependency" section describes. If this PR
+bumps the pin or changes that branch (so the base's lock names another git source),
+re-run tools/update-ferx-core-lock.sh instead, which moves the pin to that branch's
+head; to keep a specific revision, run `cargo update -p ferx-core --precise <sha>` in
+src/rust and then python3 tools/third-party-notices.py. Then commit the lock, and
+inst/THIRD-PARTY-NOTICES.txt with it.
 EOF
   else
     cat >&2 <<'EOF'
 Read `git diff src/rust/Cargo.lock` before restoring:
 - only the damage above: `git checkout -- src/rust/Cargo.lock`.
-- a pin bump you meant: re-run tools/update-ferx-core-lock.sh.
+- a pin bump you meant: re-run tools/update-ferx-core-lock.sh, which moves the pin to the
+  head of the ferx-core branch Cargo.toml tracks; to pin a specific revision instead,
+  `git checkout -- src/rust/Cargo.lock`, run `cargo update -p ferx-core --precise <sha>` in
+  src/rust, then python3 tools/third-party-notices.py.
 - any other change you meant (e.g. a new dependency): `git checkout -- src/rust/Cargo.lock`,
   run cargo in src/rust (e.g. `cargo metadata --format-version 1 >/dev/null`), and run this
   check again. A plain cargo run there carries no [patch], so it records that change and
   nothing else. Not the bump script: its whole-graph `cargo update` also moves the pin to
-  ferx-core main.
+  the head of the ferx-core branch Cargo.toml tracks.
 EOF
   fi
   exit 1

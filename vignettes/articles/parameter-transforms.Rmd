@@ -122,7 +122,9 @@ The bundled `bioavailability` example has an IV period as well as an oral one,
 since oral data alone cannot tell F apart from CL and V. The IV dose must not be
 scaled, so the model writes the expression above as `F_ORAL` and sets
 `F = ORAL * F_ORAL + (1 - ORAL)`, where the data column `ORAL` is 1 on the oral
-dose record and 0 on the IV one.
+dose record and 0 on the IV one. Since ferx 0.5.0 a bare `f =` applies only to
+doses into compartment 1, the oral depot here, so `f = F_ORAL` alone gives the
+same fit; the `ORAL` form also runs on older ferx.
 
 ```{r logit-inspect}
 ex_logit <- ferx_example("bioavailability")

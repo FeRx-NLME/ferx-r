@@ -729,6 +729,19 @@ the trust-region subproblem (default chosen by the engine). Only
 consumed when \code{optimizer = "trust_region"} is set under FOCE /
 FOCEI / GN-hybrid. Increase if the subproblem solver exits too early
 on ill-conditioned problems.}
+\item{\code{trust_region_hessian}}{Curvature of the trust-region
+quadratic model: \code{"bhhh"} (default; the BHHH approximation,
+whose rank is at most the number of subjects), \code{"exact"} (the
+exact adjoint Hessian of the objective, made positive definite), or
+\code{"auto"} (the exact Hessian only on iterations where BHHH is
+rank-deficient: fewer subjects than free parameters, or a condition
+number above 1e8). Iterations where the exact Hessian is out of scope
+or not finite keep BHHH: mixtures, covariate-NN penalties, a subject
+the adjoint does not cover, and every iteration when
+\code{analytic_cov_hessian = FALSE}, which turns off the analytic
+Hessian that \code{"exact"} and \code{"auto"} use. With
+\code{"exact"} or \code{"auto"} and \code{verbose = TRUE} the fit
+reports how many Hessian calls used the exact matrix. ferx-core #3638.}
 }
 
 \strong{SAEM}
@@ -1461,8 +1474,10 @@ absent from a fit loaded from a bundle written before it - unless that
 model named a data column \code{ROW} in \code{[output]}, whose values
 it then holds), TIME, DV, PRED, IPRED, CWRES, IWRES,
 EBE_OFV, N_OBS; OCC if any subject carries an occasion column; CENS
-if any rows are LOQ-censored; CMT if the dataset has more than one
-endpoint (any observation with \code{CMT != 1}).  TAFD (time after
+if any rows are LOQ-censored; CMT if any observation has
+\code{CMT != 1} - a dataset with more than one endpoint, or a single
+endpoint observed on another compartment, such as the bundled oral
+examples' \code{CMT = 2}.  TAFD (time after
 first dose) and TAD (time after last dose, SS-aware) are included
 automatically.  Columns declared in \code{[derived]} (per-row
 expressions, aggregates, integrals) and \code{[output]} (individual

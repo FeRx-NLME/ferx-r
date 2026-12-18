@@ -13,8 +13,11 @@
 # ferx loads the dose into the state with bioavailability applied by the
 # engine: u[cmt-1] += F * dose.amt (an `F` individual parameter is recognised
 # automatically). F must therefore NOT also appear in the [odes] RHS, or it
-# would be counted twice. The engine applies F to every dose, so F is 1 on the
-# IV dose (ORAL = 0) and F_ORAL on the oral one; see bioavailability.ferx.
+# would be counted twice. Since ferx 0.5.0 (ferx-core #3620) the engine applies
+# a bare F only to doses into CMT 1 (the depot), so the IV dose on CMT 2 is
+# not scaled either way; the ORAL form (F is 1 on the IV dose, ORAL = 0, and
+# F_ORAL on the oral one) gives the same fit and also runs on older ferx. See
+# bioavailability.ferx.
 # Oral doses (CMT=1, AMT=100 mg) go to the depot (amount) compartment and IV
 # doses (CMT=2, AMT=100 mg) to the central compartment; states
 # are AMOUNTS and the observed concentration is central / V, read out via

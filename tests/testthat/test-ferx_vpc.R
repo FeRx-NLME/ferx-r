@@ -815,9 +815,9 @@ test_that("joint Gaussian + binary + count: cmt picks the endpoint and its vpc f
   expect_s3_class(e, "ferx_vpc_error")
   expect_match(conditionMessage(e), paste0(
     "This fit has 3 endpoints ferx_vpc() can draw: its continuous endpoint is ",
-    "CMT 1, its binary endpoint is CMT 3 and its count endpoint is CMT 4. ",
+    "CMT 2, its binary endpoint is CMT 3 and its count endpoint is CMT 4. ",
     "Pass `cmt =` to choose the one to show."), fixed = TRUE)
-  db1 <- ferx_vpc(fit, n_sim = 5L, cmt = 1, vpcdb = TRUE)
+  db1 <- ferx_vpc(fit, n_sim = 5L, cmt = 2, vpcdb = TRUE)
   expect_s3_class(db1, "vpcdb_continuous")
   g <- sd[.fitrx_sdtab_blocks(fit)$gaussian, ]
   expect_equal(nrow(db1$obs), nrow(g))
@@ -834,10 +834,10 @@ test_that("joint Gaussian + binary + count: cmt picks the endpoint and its vpc f
   expect_true(all(db4$sim$CMT == 4))
   # stratify = "CMT": every vpc::vpc() endpoint, never the binary one.
   dbs <- ferx_vpc(fit, n_sim = 5L, stratify = "CMT", vpcdb = TRUE)
-  expect_setequal(unique(dbs$obs$CMT), c(1, 4))
+  expect_setequal(unique(dbs$obs$CMT), c(2, 4))
   expect_equal(nrow(dbs$obs), nrow(g) + 30L)
-  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 2))
-  expect_match(conditionMessage(e), "`cmt = 2` is not an endpoint ferx_vpc() can draw; its continuous",
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 1))
+  expect_match(conditionMessage(e), "`cmt = 1` is not an endpoint ferx_vpc() can draw; its continuous",
                fixed = TRUE)
 })
 
@@ -922,7 +922,7 @@ test_that("stratify = \"CMT\" refuses a limit that would censor a count stratum 
   # One endpoint at a time, the limit is the user's to set.
   e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 4, lloq = 0.5))
   expect_identical(conditionMessage(e), "simulated")
-  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 1, lloq = 0.5))
+  e <- vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 2, lloq = 0.5))
   expect_identical(conditionMessage(e), "simulated")
   # A limit taken from the fit's CENS = 1 rows is refused too, and the message
   # says where it came from (#868 review round 2); the user passed none.
@@ -1021,10 +1021,10 @@ test_that("stratify on a joint fit reads each continuous record's own columns (#
   # Mutation: the positional attach (refused on the PK endpoint too).
   fit <- vpc_joint_fit()
   d <- vpc_joint_data()
-  db <- ferx_vpc(fit, n_sim = 5L, cmt = 1, stratify = "ARM", vpcdb = TRUE)
+  db <- ferx_vpc(fit, n_sim = 5L, cmt = 2, stratify = "ARM", vpcdb = TRUE)
   expect_setequal(as.character(unique(db$obs$strat)), c("0", "1"))
   expect_identical(as.character(db$sim$ARM), joint_arm(d, db$sim$id))
-  fr <- joint_frames(fit, 1, "REC")
+  fr <- joint_frames(fit, 2, "REC")
   expect_equal(nrow(fr$obs), length(.fitrx_sdtab_blocks(fit)$gaussian))
   expect_joint_rec(fr, d)
 })
@@ -1130,14 +1130,18 @@ test_that("an observation with no data record refuses before simulating, naming 
         "ID, CMT and TIME (first: ID 1, CMT 4, TIME 24).")
   # A PK TIME moved after the fit.
   fit <- vpc_joint_fit(tag = "moved")
-  d$TIME[d$ID == "3" & d$CMT == "1" & d$EVID == "0" & d$TIME == "0.5"] <- "0.75"
+  d$TIME[d$ID == "3" & d$CMT == "2" & d$EVID == "0" & d$TIME == "0.5"] <- "0.75"
   utils::write.csv(d, fit$data_path, row.names = FALSE, quote = FALSE)
   n_pk <- length(.fitrx_sdtab_blocks(fit)$gaussian)
-  check(vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 1, stratify = "ARM")), 1, n_pk,
-        "ID, CMT and TIME (first: ID 3, CMT 1, TIME 0.5).")
-  # One endpoint: the sdtab has no CMT, and neither does the key.
+  check(vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 2, stratify = "ARM")), 1, n_pk,
+        "ID, CMT and TIME (first: ID 3, CMT 2, TIME 0.5).")
+  # One endpoint: the sdtab has no CMT, and neither does the key. The engine
+  # writes a CMT column only when some observation is off CMT 1, and the
+  # bundled warfarin data observe on CMT 2 (ferx-core 0.5.0, #3621), so the
+  # observations go back on CMT 1 here.
   arm <- function(x) {
     x$ARM <- as.character(match(x$ID, unique(x$ID)) %% 2L)
+    x$CMT[x$EVID == "0"] <- "1"
     x
   }
   fit <- vpc_fit("warfarin", edit = arm, tag = "arm-moved")
@@ -1154,7 +1158,7 @@ test_that("stratify = c(\"CMT\", ...) with no cmt: every endpoint's rows read th
   fit <- vpc_joint_fit()
   d <- vpc_joint_data()
   fr <- joint_frames(fit, NULL, c("CMT", "REC"))
-  expect_setequal(unique(fr$obs$CMT), c(1, 4))
+  expect_setequal(unique(fr$obs$CMT), c(2, 4))
   expect_joint_rec(fr, d)
   db <- ferx_vpc(fit, n_sim = 3L, stratify = c("CMT", "ARM"), vpcdb = TRUE)
   expect_identical(as.character(db$obs$ARM), joint_arm(d, db$obs$id))

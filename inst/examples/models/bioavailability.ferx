@@ -19,8 +19,10 @@
 # 100 mg IV bolus into the central compartment (CMT = 2) at TIME 0, then after
 # a 168 h washout the same dose orally (CMT = 1). Oral data alone identify only
 # CL/F and V/F; the IV period fixes CL and V, so F is identifiable. The ORAL
-# column (0 = IV period, 1 = oral period) is read at each dose record, so F
-# applies to the oral dose only. A plain `f = F` would scale the IV bolus too.
+# column (0 = IV period, 1 = oral period) is read at each dose record, so F is
+# 1 on the IV dose. Since ferx 0.5.0 (ferx-core #3620) a bare `f =` applies
+# only to doses into CMT 1, so `f = F_ORAL` alone gives the same fit; the ORAL
+# form is kept as the one that also runs on older ferx.
 #
 # True simulation parameters used to generate data/bioavailability.csv
 # (logit_f/simulate_datasets.R, seed 20261214):
