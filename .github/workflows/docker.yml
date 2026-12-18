@@ -38,7 +38,8 @@ on:
       - '!.github/**'
       - '.github/workflows/docker.yml'
   pull_request:
-    branches: [main]
+    # Release branches too, for the smoke build only: a PR never pushes.
+    branches: [main, 'release-*']
     # A PR build is a full Rust release build per arch (~20-30 min); run it
     # only when something that shapes the image changes.
     paths:

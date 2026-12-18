@@ -70,7 +70,9 @@ if [[ "$status" -ne 0 ]]; then
   if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     cat <<'EOF'
 The committed Cargo.lock is broken, so there is nothing local to check out. Locally,
-restore it from main (`git checkout origin/main -- src/rust/Cargo.lock`) and redo any
+restore it from the branch this PR targets, whose Cargo.toml tracks the same ferx-core
+branch (`git checkout origin/<base> -- src/rust/Cargo.lock`: main, or a release-X.Y.Z
+branch), and redo any
 wanted lock change the way AGENTS.md's "ferx-core dependency" section describes, or, if
 this PR bumps the pin, re-run tools/update-ferx-core-lock.sh. Then commit the lock.
 EOF
@@ -83,7 +85,7 @@ Read `git diff src/rust/Cargo.lock` before restoring:
   run cargo in src/rust (e.g. `cargo metadata --format-version 1 >/dev/null`), and run this
   check again. A plain cargo run there carries no [patch], so it records that change and
   nothing else. Not the bump script: its whole-graph `cargo update` also moves the pin to
-  ferx-core main.
+  the head of the ferx-core branch Cargo.toml tracks.
 EOF
   fi
   exit 1

@@ -4,13 +4,31 @@
 
 - **ferx now builds against ferx-core 0.5.0** (the
   [`release-0.5.0`](https://github.com/FeRx-NLME/ferx-core/tree/release-0.5.0)
-  branch, commit `f199b0b1`). Read the
-  [ferx-core 0.5.0 changelog](https://github.com/FeRx-NLME/ferx-core/blob/release-0.5.0/CHANGELOG.md)
-  before upgrading: engine changes reach every `ferx_fit()`, `ferx_check()`,
-  `ferx_predict()` and `ferx_simulate()` call without an entry of their own
-  below, which describes the changes that reach R through the package's own
-  code. Copulas, joint PK-RTTE models and the `saem_px` method are labelled
-  experimental in this release.
+  branch, commit `f199b0b1`). Read the engine's changes before upgrading: its
+  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/release-0.5.0/CHANGELOG.md)
+  up to its 0.5.0 cut-off, and the entries after it, still pending as
+  [`changelog.d/`](https://github.com/FeRx-NLME/ferx-core/tree/release-0.5.0/changelog.d)
+  fragments until the engine release assembles them. Engine changes reach
+  every `ferx_fit()`, `ferx_model_validate()`, `ferx_predict()` and
+  `ferx_simulate()` call without an entry of their own below, which describes
+  the changes that reach R through the package's own code. Random-effect
+  distributions and copulas, joint PK-RTTE models and parameter-expanded SAEM
+  (the `saem_px` setting of `method = "saem"`) are labelled experimental in
+  this release.
+
+- **Bioavailability and lag time apply only to doses into compartment 1**
+  ([ferx-core #3620](https://github.com/FeRx-NLME/ferx-core/issues/3620)), as
+  in NONMEM, on `pk`, `ode_template` and `[odes]` models alike. A bare `f=` /
+  `lagtime=` (or an ODE model's `F` / `LAGTIME`) used to scale and delay doses
+  into every compartment; a dose into compartment n now takes `F{n}` /
+  `ALAG{n}` when the model declares one, else F = 1 and no lag. **A model with
+  a bare F or lag and doses outside CMT 1 - an oral F with an IV dose into
+  central, say - predicts and fits differently**: refit it, and declare
+  `F2` / `ALAG2` (and so on) where those doses should keep a bioavailability
+  or lag. `pk` models refuse `f=F2` and point to that form; a bare F or lag
+  that reaches no dose warns `W_BARE_DOSE_ATTR_NOT_CMT1`. The
+  `F = ORAL * F_ORAL + (1 - ORAL)` workaround still gives the same fit as
+  `f = F_ORAL`, which is now all it takes.
 
 - `ferx_vpc()` refuses a fit whose population it cannot re-read, where it used to pair the
   replicates with the fit's observations by key: a fit whose data file changed since the fit
@@ -6095,10 +6113,18 @@
   `three_cpt_oral` and `one_cpt_transit_iov` - and so does the dense-grid
   example in `?ferx_simulate`. Estimates, OFV, predictions and simulated
   values are unchanged: a `pk` model predicts the central concentration
-  whatever the observation's CMT. Only dose rows stay on `CMT = 1`. One
-  visible difference: a fit of these examples now has a `CMT` column in
-  `fit$sdtab`, which the engine writes once any observation is off CMT 1, so
-  a `ferx_vpc()` stratified by a data column keys its records by CMT too.
+  whatever the observation's CMT. Only dose rows stay on `CMT = 1`. What
+  does change:
+  - `ferx_simulate()` output for these examples reports its rows on `CMT` 2,
+    and a fit's `fit$sdtab` gains a `CMT` column, which the engine writes once
+    any observation is off CMT 1, so a `ferx_vpc()` stratified by a data
+    column keys its records by CMT too. Code that picks observations with
+    `CMT == 1` needs `CMT == 2`, or `EVID == 0`.
+  - A fit of one of these examples saved with an earlier ferx no longer
+    matches the installed CSV it points to, so a call that re-reads the
+    fit's data (`ferx_vpc()`, for one, with `E_POPULATION_MISMATCH`) reports
+    the data as changed. Keep a copy of the CSV the fit was made from, or
+    refit.
 
 - **`?ferx_fit` and the parameter-transforms article say what the omega,
   kappa and sigma 95% interval in `fit$estimates` is** (#880): the symmetric
