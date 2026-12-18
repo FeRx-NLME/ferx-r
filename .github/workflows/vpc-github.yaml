@@ -14,7 +14,7 @@ on:
     - cron: '17 5 * * 1'
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, 'release-*']
     paths:
       - 'R/ferx_vpc*.R'
       - 'R/ferx_contrast_vpc.R'

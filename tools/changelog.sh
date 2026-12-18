@@ -706,7 +706,7 @@ cmd_require() {
         echo "changelog: this release PR assembled fragments but leaves pending ones:"
         printf '  changelog.d/%s\n' "${FRAGMENTS[@]}"
         echo
-        echo "Merge main into the release branch and run 'tools/changelog.sh assemble'"
+        echo "Merge the PR's base branch into this one and run 'tools/changelog.sh assemble'"
         echo "again, so every entry is in the release section."
       } >&2
       exit 1

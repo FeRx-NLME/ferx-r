@@ -5,9 +5,9 @@
 - **ferx now builds against ferx-core 0.5.0** (the
   [`release-0.5.0`](https://github.com/FeRx-NLME/ferx-core/tree/release-0.5.0)
   branch, commit `f199b0b1`). Read the engine's changes before upgrading: its
-  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/release-0.5.0/CHANGELOG.md)
+  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/f199b0b16bada4de09d758d4699368336df7c686/CHANGELOG.md)
   up to its 0.5.0 cut-off, and the entries after it, still pending as
-  [`changelog.d/`](https://github.com/FeRx-NLME/ferx-core/tree/release-0.5.0/changelog.d)
+  [`changelog.d/`](https://github.com/FeRx-NLME/ferx-core/tree/f199b0b16bada4de09d758d4699368336df7c686/changelog.d)
   fragments until the engine release assembles them. Engine changes reach
   every `ferx_fit()`, `ferx_model_validate()`, `ferx_predict()` and
   `ferx_simulate()` call without an entry of their own below, which describes
@@ -16,7 +16,7 @@
   (the `saem_px` setting of `method = "saem"`) are labelled experimental in
   this release.
 
-- **Bioavailability and lag time apply only to doses into compartment 1**
+- **A bare bioavailability or lag time applies only to doses into compartment 1**
   ([ferx-core #3620](https://github.com/FeRx-NLME/ferx-core/issues/3620)), as
   in NONMEM, on `pk`, `ode_template` and `[odes]` models alike. A bare `f=` /
   `lagtime=` (or an ODE model's `F` / `LAGTIME`) used to scale and delay doses

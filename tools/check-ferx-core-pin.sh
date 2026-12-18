@@ -70,11 +70,12 @@ if [[ "$status" -ne 0 ]]; then
   if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
     cat <<'EOF'
 The committed Cargo.lock is broken, so there is nothing local to check out. Locally,
-restore it from the branch this PR targets, whose Cargo.toml tracks the same ferx-core
-branch (`git checkout origin/<base> -- src/rust/Cargo.lock`: main, or a release-X.Y.Z
-branch), and redo any
-wanted lock change the way AGENTS.md's "ferx-core dependency" section describes, or, if
-this PR bumps the pin, re-run tools/update-ferx-core-lock.sh. Then commit the lock.
+if this PR leaves src/rust/Cargo.toml's ferx-core branch as its base has it, restore the
+base's lock (`git checkout origin/<base> -- src/rust/Cargo.lock`) and redo any wanted
+lock change the way AGENTS.md's "ferx-core dependency" section describes. If this PR
+bumps the pin or changes that branch (so the base's lock names another git source),
+re-run tools/update-ferx-core-lock.sh instead. Then commit the lock, and
+inst/THIRD-PARTY-NOTICES.txt with it.
 EOF
   else
     cat >&2 <<'EOF'

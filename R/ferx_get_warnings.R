@@ -1042,7 +1042,7 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     # ferx-core #3657: the covariance has a direction whose log-scale SE is
     # large, so the THETAs it names (alone, or only as a combination) are not
     # determined by the data. The engine message names them and the remedy.
-    practically_unidentifiable = "The data do not determine the THETAs named above, so their estimates and standard errors are not meaningful. Fix a THETA named on its own at a literature or earlier-study value; for a combination, fix one THETA in it or reparameterise so the model estimates what the data do determine (such as their ratio or product). Data that inform them also resolve it.",
+    practically_unidentifiable = "The data do not determine the THETAs named above, so their estimates and standard errors are not meaningful. Each weak direction the warning counts needs its own constraint, or data that inform it: fix a THETA named on its own at a literature or earlier-study value; for a combination, fix one THETA in it, or reparameterise to the quantity the data do determine (for one combination of two THETAs, often their ratio or product).",
     optimizer_health   = "Optimizer struggled (trust region / Hessian). Inspect the trace and consider better starting values.",
     # ferx-core #1485: ferx_simulate_with_uncertainty() draws whose typical
     # values fall in a twin-less transit / IG closed form's flip-flop regime.
