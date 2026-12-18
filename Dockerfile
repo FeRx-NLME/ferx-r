@@ -62,7 +62,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 # ---------------------------------------------------------------------------
 COPY src/rust/Cargo.lock /tmp/ferx-Cargo.lock
 RUN set -eux; \
-    rev="$(sed -n 's|^source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#\([0-9a-f]\{40\}\)"$|\1|p' \
+    rev="$(sed -n 's|^source = "git+https://github.com/FeRx-NLME/ferx-core?branch=[^#]*#\([0-9a-f]\{40\}\)"$|\1|p' \
              /tmp/ferx-Cargo.lock | sort -u)"; \
     case "$rev" in \
         ''|*[!0-9a-f]*) \

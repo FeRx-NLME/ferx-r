@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Bump the ferx-core / ferx-tools / ferx-search pin in src/rust/Cargo.lock to
-# current main HEAD.
+# the HEAD of the branch src/rust/Cargo.toml tracks (main, or release-X.Y.Z
+# on a release branch).
 #
 # All three crates live in the one ferx-core repository and are patched to the
 # local sibling checkout together, so they are bumped together and must end up
@@ -79,5 +80,6 @@ SHA=$(grep -m1 '^source = "git+https://github.com/FeRx-NLME/ferx-core' "$RUST_DI
 echo
 echo "ferx-core, ferx-tools and ferx-search now pinned to: $SHA"
 echo "Commit suggestion:"
-echo "  chore(deps): update Cargo.lock to ferx-core main (${SHA:0:7})"
+BRANCH=$(sed -n -E 's/^ferx-core = \{.*branch = "([^"]+)".*/\1/p' "$RUST_DIR/Cargo.toml")
+echo "  chore(deps): update Cargo.lock to ferx-core ${BRANCH:-main} (${SHA:0:7})"
 echo "(commit inst/THIRD-PARTY-NOTICES.txt with it)"
