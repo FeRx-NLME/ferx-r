@@ -6086,6 +6086,20 @@
 
 ## Documentation
 
+- **The bundled oral examples record their observations on the central
+  compartment (`CMT = 2`)**, where they recorded them on the depot
+  (`CMT = 1`), which ferx-core 0.5.0 warns about as
+  `W_OBS_CMT_NOT_PREDICTED`
+  ([ferx-core #3621](https://github.com/FeRx-NLME/ferx-core/issues/3621)).
+  Sixteen datasets change - `warfarin` and its variants, `two_cpt_oral_cov`,
+  `three_cpt_oral` and `one_cpt_transit_iov` - and so does the dense-grid
+  example in `?ferx_simulate`. Estimates, OFV, predictions and simulated
+  values are unchanged: a `pk` model predicts the central concentration
+  whatever the observation's CMT. Only dose rows stay on `CMT = 1`. One
+  visible difference: a fit of these examples now has a `CMT` column in
+  `fit$sdtab`, which the engine writes once any observation is off CMT 1, so
+  a `ferx_vpc()` stratified by a data column keys its records by CMT too.
+
 - **`?ferx_fit` and the parameter-transforms article say what the omega,
   kappa and sigma 95% interval in `fit$estimates` is** (#880): the symmetric
   Wald `estimate +/- 1.96 * se`, whose `lower_95` is negative once the RSE

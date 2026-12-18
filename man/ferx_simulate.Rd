@@ -378,7 +378,7 @@ all.equal(at_ebe$IPRED, fit$sdtab$IPRED)
 ids <- unique(fit$sdtab$ID)
 grid <- do.call(rbind, lapply(ids, function(id) rbind(
   data.frame(ID = id, TIME = 0, DV = NA, EVID = 1, AMT = 100, CMT = 1, MDV = 1),
-  data.frame(ID = id, TIME = 1:96, DV = NA, EVID = 0, AMT = 0, CMT = 1, MDV = 0)
+  data.frame(ID = id, TIME = 1:96, DV = NA, EVID = 0, AMT = 0, CMT = 2, MDV = 0)
 )))
 curves <- ferx_simulate(ex$model, grid, fit = fit, etas = fit)
 head(curves[, c("ID", "TIME", "IPRED")])
