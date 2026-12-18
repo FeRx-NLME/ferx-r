@@ -47,9 +47,8 @@
 - **A ferx built before this version cannot load a new `.fitrx` whose binary
   or time-to-event entry carries `ROW`** (#874, ferx-core #3591): its reader
   takes those entries' columns by position and refuses the extra one. Update
-  ferx to load such a bundle. Format-3 bundles written by a 0.5.0 development
-  build before this change load here, without `ROW`; bundles of an earlier
-  format do not load at all (see the `format_version` `"3"` entry).
+  ferx to load such a bundle. Bundles written before this version load here,
+  without `ROW`.
 
 - **`inner_kick` defaults to `"auto"`, and `fit$scoring_settings$inner_kick`
   is a token** (ferx-core #3219, via #856): a model whose prediction has a kink
@@ -610,8 +609,7 @@
   `ferx_no_bundle_error` saying to refit, and old `.fitrx` bundles still fail
   with a version error. There is no fallback or migration.
 
-- **`.fitrx` bundles are read by ferx-core's loader, at format version 2,
-  since raised to 3 (#820, above)**
+- **`.fitrx` bundles are now format version 2, read by ferx-core's loader**
   (#711, [ferx-core #2693](https://github.com/FeRx-NLME/ferx-core/issues/2693)):
   `ferx_load_fit()` builds the list with the converter `ferx_fit()` uses, so a
   loaded fit has the fields a fresh one has. A bundle written by an older ferx
@@ -6152,10 +6150,8 @@
   cannot be told apart from CL and V, so the old fits returned F = 0.013 (RSE
   2858%) and F = 0.79 (RSE 31%), both with a condition-number warning. With an
   IV period F is estimated at 0.77 (truth 0.80) and 0.68 (truth 0.70), RSE under 3%,
-  without warnings. An `ORAL` data column keeps F off the IV dose; with this
-  release's engine a plain `f = F_ORAL` does that too (a bare F reaches CMT 1
-  doses only, ferx-core #3620), and the `ORAL` form is kept because it also runs
-  on older ferx. The generator is
+  without warnings. An `ORAL` data column keeps F off the IV dose, since a
+  plain `f = F` scales every dose; the generator is
   `inst/examples/logit_f/simulate_datasets.R`.
 
 - **The README no longer says that building without `nn` saves memory** (#869).
