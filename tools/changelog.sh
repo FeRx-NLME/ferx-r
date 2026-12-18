@@ -706,8 +706,9 @@ cmd_require() {
         echo "changelog: this release PR assembled fragments but leaves pending ones:"
         printf '  changelog.d/%s\n' "${FRAGMENTS[@]}"
         echo
-        echo "Merge the PR's base branch into this one and run 'tools/changelog.sh assemble'"
-        echo "again, so every entry is in the release section."
+        echo "Merge the PR's base branch into this one, then move each of those fragments"
+        echo "into its section of the existing release heading in NEWS.md, verbatim, and"
+        echo "delete the fragment ('assemble' refuses a release heading that already exists)."
       } >&2
       exit 1
     fi

@@ -74,7 +74,9 @@ if this PR leaves src/rust/Cargo.toml's ferx-core branch as its base has it, res
 base's lock (`git checkout origin/<base> -- src/rust/Cargo.lock`) and redo any wanted
 lock change the way AGENTS.md's "ferx-core dependency" section describes. If this PR
 bumps the pin or changes that branch (so the base's lock names another git source),
-re-run tools/update-ferx-core-lock.sh instead. Then commit the lock, and
+re-run tools/update-ferx-core-lock.sh instead, which moves the pin to that branch's
+head; to keep a specific revision, run `cargo update -p ferx-core --precise <sha>` in
+src/rust and then python3 tools/third-party-notices.py. Then commit the lock, and
 inst/THIRD-PARTY-NOTICES.txt with it.
 EOF
   else
