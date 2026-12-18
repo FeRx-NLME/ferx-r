@@ -13,7 +13,7 @@ licenses/.
 ferx-core, ferx-tools and ferx-search are built from the ferx-core repository
 at the commit src/rust/Cargo.lock pins, which is their complete source:
 
-  https://github.com/FeRx-NLME/ferx-core/tree/f199b0b16bada4de09d758d4699368336df7c686
+  https://github.com/FeRx-NLME/ferx-core/tree/b2c5931f509b90db7481995c514324fa70da3a8d
 
 Crates linked into the compiled package (name, version, declared license):
 
