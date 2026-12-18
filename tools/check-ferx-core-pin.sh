@@ -83,7 +83,10 @@ EOF
     cat >&2 <<'EOF'
 Read `git diff src/rust/Cargo.lock` before restoring:
 - only the damage above: `git checkout -- src/rust/Cargo.lock`.
-- a pin bump you meant: re-run tools/update-ferx-core-lock.sh.
+- a pin bump you meant: re-run tools/update-ferx-core-lock.sh, which moves the pin to the
+  head of the ferx-core branch Cargo.toml tracks; to pin a specific revision instead,
+  `git checkout -- src/rust/Cargo.lock`, run `cargo update -p ferx-core --precise <sha>` in
+  src/rust, then python3 tools/third-party-notices.py.
 - any other change you meant (e.g. a new dependency): `git checkout -- src/rust/Cargo.lock`,
   run cargo in src/rust (e.g. `cargo metadata --format-version 1 >/dev/null`), and run this
   check again. A plain cargo run there carries no [patch], so it records that change and

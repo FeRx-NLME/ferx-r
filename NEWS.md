@@ -6120,11 +6120,13 @@
     any observation is off CMT 1, so a `ferx_vpc()` stratified by a data
     column keys its records by CMT too. Code that picks observations with
     `CMT == 1` needs `CMT == 2`, or `EVID == 0`.
-  - A fit of one of these examples saved with an earlier ferx no longer
-    matches the installed CSV it points to, so a call that re-reads the
-    fit's data (`ferx_vpc()`, for one, with `E_POPULATION_MISMATCH`) reports
-    the data as changed. Keep a copy of the CSV the fit was made from, or
-    refit.
+  - A `.fitrx` bundle saved by an earlier ferx does not load in this one
+    anyway (see the `format_version` entry above): refit. A fit of one of
+    these examples made with a 0.5.0 development build before this change,
+    and kept, no longer matches the installed CSV it points to, so a call
+    that re-reads its data (`ferx_vpc()`, for one, with
+    `E_POPULATION_MISMATCH`) reports the data as changed: refit it, or point
+    it at a copy of the CSV it was made from.
 
 - **`?ferx_fit` and the parameter-transforms article say what the omega,
   kappa and sigma 95% interval in `fit$estimates` is** (#880): the symmetric

@@ -1474,8 +1474,10 @@ absent from a fit loaded from a bundle written before it - unless that
 model named a data column \code{ROW} in \code{[output]}, whose values
 it then holds), TIME, DV, PRED, IPRED, CWRES, IWRES,
 EBE_OFV, N_OBS; OCC if any subject carries an occasion column; CENS
-if any rows are LOQ-censored; CMT if the dataset has more than one
-endpoint (any observation with \code{CMT != 1}).  TAFD (time after
+if any rows are LOQ-censored; CMT if any observation has
+\code{CMT != 1} - a dataset with more than one endpoint, or a single
+endpoint observed on another compartment, such as the bundled oral
+examples' \code{CMT = 2}.  TAFD (time after
 first dose) and TAD (time after last dose, SS-aware) are included
 automatically.  Columns declared in \code{[derived]} (per-row
 expressions, aggregates, integrals) and \code{[output]} (individual

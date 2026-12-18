@@ -53,7 +53,7 @@ tools/check-ferx-core-pin.sh
 If it fails, read `git diff src/rust/Cargo.lock` before restoring; the script names the same three cases:
 
 - **Only the damage:** `git checkout -- src/rust/Cargo.lock`.
-- **A pin bump you meant:** re-run `tools/update-ferx-core-lock.sh`.
+- **A pin bump you meant:** re-run `tools/update-ferx-core-lock.sh` (it moves the pin to the head of the branch `Cargo.toml` tracks). To keep a specific revision instead: `git checkout -- src/rust/Cargo.lock`, `cargo update -p ferx-core --precise <sha>` in `src/rust`, then `python3 tools/third-party-notices.py`.
 - **Any other change you meant**, such as a dependency newly added to `src/rust/Cargo.toml`: `git checkout -- src/rust/Cargo.lock`, then run cargo in `src/rust` (e.g. `cargo metadata --format-version 1 >/dev/null`) and check again. Not the bump script: its whole-graph `cargo update` also moves every registry crate and the pin to ferx-core `main`.
 
 ### Bumping the pinned ferx-core commit (`src/rust/Cargo.lock`)
