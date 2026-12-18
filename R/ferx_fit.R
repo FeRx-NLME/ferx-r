@@ -688,6 +688,14 @@
 #'       consumed when \code{optimizer = "trust_region"} is set under FOCE /
 #'       FOCEI / GN-hybrid. Increase if the subproblem solver exits too early
 #'       on ill-conditioned problems.}
+#'     \item{\code{trust_region_hessian}}{Curvature of the trust-region
+#'       quadratic model: \code{"bhhh"} (default; the BHHH approximation,
+#'       whose rank is at most the number of subjects), \code{"exact"} (the
+#'       exact adjoint Hessian of the objective, made positive definite), or
+#'       \code{"auto"} (the exact Hessian only on iterations where BHHH is
+#'       rank-deficient: fewer subjects than free parameters, or a condition
+#'       number above 1e8). Iterations where the exact Hessian is out of scope
+#'       or not finite keep BHHH. ferx-core #3638.}
 #'   }
 #'
 #'   \strong{SAEM}

@@ -1039,6 +1039,10 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     # gradient norm of 1 or more and no kink escape checked the point.
     ebe_not_stationary = "The inner search stopped short of a stationary point for the subjects named above, so their EBEs, IPRED, IWRES, CWRES and objective contributions may be off. Refit with settings = list(inner_kick = TRUE), or use the analytic gradient if this fit used gradient = \"fd\".",
     condition_number   = "Parameters are correlated/ill-scaled. Consider fixing or removing a parameter, or reparameterising.",
+    # ferx-core #3657: the covariance has a direction whose log-scale SE is
+    # large, so the THETAs it names (alone, or only as a combination) are not
+    # determined by the data. The engine message names them and the remedy.
+    practically_unidentifiable = "The data do not determine the THETAs named above, so their estimates and standard errors are not meaningful. Fix one of them at a literature value, reparameterise so the model estimates what the data do determine (such as a ratio or product), or add data that inform them.",
     optimizer_health   = "Optimizer struggled (trust region / Hessian). Inspect the trace and consider better starting values.",
     # ferx-core #1485: ferx_simulate_with_uncertainty() draws whose typical
     # values fall in a twin-less transit / IG closed form's flip-flop regime.
