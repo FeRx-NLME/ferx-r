@@ -740,8 +740,8 @@ or not finite keep BHHH: mixtures, covariate-NN penalties, a subject
 the adjoint does not cover, and every iteration when
 \code{analytic_cov_hessian = FALSE}, which turns off the analytic
 Hessian that \code{"exact"} and \code{"auto"} use. With
-\code{verbose = TRUE} the fit reports how many Hessian calls used the
-exact matrix. ferx-core #3638.}
+\code{"exact"} or \code{"auto"} and \code{verbose = TRUE} the fit
+reports how many Hessian calls used the exact matrix. ferx-core #3638.}
 }
 
 \strong{SAEM}
