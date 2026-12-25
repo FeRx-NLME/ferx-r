@@ -53,7 +53,7 @@ vpc_joint_data <- function(cens = FALSE) {
   rownames(d) <- NULL
   if (cens) {
     d$CENS <- "0"
-    pk <- which(d$CMT == "1" & d$EVID == "0")[1:10]
+    pk <- which(d$CMT == "2" & d$EVID == "0")[1:10]
     d$CENS[pk] <- "1"
     d$DV[pk] <- "2"
   }
