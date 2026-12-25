@@ -19,7 +19,7 @@ write_design_template <- function(dv = ".") {
       DV   = dv,
       EVID = rep(c(1L, 0L, 0L, 0L), times = 2L),
       AMT  = rep(c(100, NA, NA, NA), times = 2L),
-      CMT  = 1L,
+      CMT  = rep(c(1L, 2L, 2L, 2L), times = 2L),
       MDV  = rep(c(1L, 0L, 0L, 0L), times = 2L)
     ),
     path,
