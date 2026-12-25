@@ -524,7 +524,8 @@ test_that(".ferx_warning_guidance returns negative-autocorrelation guidance", {
     "init_not_representable", "init_outside_bounds", "lower_optimum_probe",
     "mu_referencing",
     "multi_start", "ode_rhs_route", "ode_solver", "omega_structure", "optimizer_config",
-    "optimizer_health", "parameter_at_runaway_guard", "simulation", "sir",
+    "optimizer_health", "parameter_at_runaway_guard", "practically_unidentifiable",
+    "simulation", "sir",
     "stalled_at_init", "threads", "uncertainty_draws_skipped", "vi_bad_basin"
   )
 }

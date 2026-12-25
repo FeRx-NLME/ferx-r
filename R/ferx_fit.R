@@ -688,6 +688,13 @@
 #'       consumed when \code{optimizer = "trust_region"} is set under FOCE /
 #'       FOCEI / GN-hybrid. Increase if the subproblem solver exits too early
 #'       on ill-conditioned problems.}
+#'     \item{\code{trust_region_hessian}}{Curvature of the optimizer's quadratic
+#'       model. \code{"bhhh"} (default) builds it from the subjects' gradients,
+#'       so its rank is at most the number of subjects. \code{"exact"} uses the
+#'       exact Hessian the covariance step builds. \code{"auto"} uses the exact
+#'       one only on iterations where the BHHH matrix is rank-deficient.
+#'       Models outside the exact Hessian's scope, such as mixtures, keep
+#'       BHHH.}
 #'   }
 #'
 #'   \strong{SAEM}
