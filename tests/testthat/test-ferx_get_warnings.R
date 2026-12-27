@@ -1656,6 +1656,65 @@ test_that("the ODE tolerance-settlement warnings get their own guidance", {
   expect_false(grepl("not clean", g2, fixed = TRUE))
 })
 
+test_that("unfinished ODE solves get their own guidance", {
+  # ferx-core #3738, unfinished_solves_warning() in src/api/postfit.rs with its
+  # placeholders filled in. A fit on a budget too small for its starting values
+  # gives the second arm end to end.
+  during <- paste0(
+    "W_ODE_SOLVE_UNFINISHED: 7 ODE solve(s) during the fit and 0 at the final ",
+    "estimates stopped before their last requested time, most often because they ",
+    "used up ode_max_steps (500). The times a solve did not reach are NaN, so the ",
+    "point it was made at is rejected, not scored. Every solve at the final ",
+    "estimates finished, but the fit was kept away from the parameter values where ",
+    "one did not. Raise ode_max_steps, or name a stiff ode_method (rodas5p, ",
+    "rodas4, rosenbrock23)."
+  )
+  g <- ferx:::.ferx_warning_guidance("ode_solver", message = during)
+  expect_match(g, "were rejected", fixed = TRUE)
+  expect_match(g, "predictions at the final estimates are complete", fixed = TRUE)
+  expect_match(g, "raise ode_max_steps", fixed = TRUE)
+  expect_match(g, "falls smoothly to 0", fixed = TRUE)
+  expect_false(grepl("some predictions are NaN", g, fixed = TRUE))
+  expect_false(grepl("was not clean", g, fixed = TRUE))
+
+  skip_on_cran()
+  model <- tempfile(fileext = ".ferx")
+  data <- tempfile(fileext = ".csv")
+  on.exit(unlink(c(model, data)))
+  writeLines(c(
+    "[parameters]",
+    "  theta TVVM(20.0, 0.1, 500.0)",
+    "  theta TVV(50.0, 1.0, 500.0)",
+    "  omega ETA_VM ~ 0.09",
+    "  sigma S ~ 0.04",
+    "[individual_parameters]",
+    "  VM = TVVM * exp(ETA_VM)",
+    "  V  = TVV",
+    "[structural_model]",
+    "  ode(obs_cmt=central, states=[central])",
+    "[odes]",
+    "  d/dt(central) = -VM * central / (5 * V + central)",
+    "[scaling]",
+    "  y = central / V",
+    "[error_model]",
+    "  DV ~ proportional(S)"
+  ), model)
+  utils::write.csv(do.call(rbind, lapply(1:3, function(id) {
+    data.frame(ID = id, TIME = c(0, 1, 24, 47), DV = c(0, 19, 12, 6) * (1 + id / 20),
+               EVID = c(1, 0, 0, 0), AMT = c(1000, 0, 0, 0), CMT = 1,
+               MDV = c(1, 0, 0, 0))
+  })), data, row.names = FALSE)
+  fit <- ferx_fit(model, data, method = "focei", covariance = FALSE, verbose = FALSE,
+                  settings = list(maxiter = 1L, ode_method = "rk45", ode_max_steps = 3L))
+  expect_false(isTRUE(fit$converged))
+  ws <- ferx_get_warnings(fit, as_df = TRUE)
+  i <- which(startsWith(ws$message, "W_ODE_SOLVE_UNFINISHED"))
+  expect_length(i, 1L)
+  g <- ferx:::.ferx_warning_guidance(ws$category[i], message = ws$message[i])
+  expect_match(g, "some predictions are NaN", fixed = TRUE)
+  expect_match(g, "raise ode_max_steps", fixed = TRUE)
+})
+
 test_that("the ODE tolerance-settlement tokens are still in the engine", {
   # The two fixtures above are transcribed; this requires the tokens the
   # guidance keys on to still be the engine's, at the pinned revision.

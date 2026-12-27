@@ -348,6 +348,29 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
       "and compare the OFV before comparing models by it."
     ))
   }
+  if (grepl("W_ODE_SOLVE_UNFINISHED", message, fixed = TRUE)) {
+    # ferx-core #3738: solves that stopped before their last requested time. With
+    # none at the estimates the result stands; the search was only kept away.
+    finding <- if (grepl("Every solve at the final estimates finished", message, fixed = TRUE)) {
+      paste0(
+        "Some ODE solves during the search did not finish, so the parameter ",
+        "values they belong to were rejected. The predictions at the final ",
+        "estimates are complete, but a better fit may lie where a solve failed. "
+      )
+    } else {
+      paste0(
+        "Some ODE solves at the final estimates did not finish, so some ",
+        "predictions are NaN. "
+      )
+    }
+    return(paste0(
+      finding,
+      "Leave ode_method at \"auto\" or name a stiff method (\"rodas5p\"), or ",
+      "raise ode_max_steps. If a compartment empties completely (elimination by ",
+      "a power below 1, or switched off at 0), write the elimination so that it ",
+      "falls smoothly to 0."
+    ))
+  }
   if (grepl("W_ODE_SOLVER_ESCALATION_NOTE", message, fixed = TRUE)) {
     return(paste0(
       "ode_method = \"auto\" escalated to a stiff solver and the stiff ",
