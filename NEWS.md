@@ -4,10 +4,10 @@
 
 - **ferx now builds against ferx-core 0.5.0** (the
   [`release-0.5.0`](https://github.com/FeRx-NLME/ferx-core/tree/release-0.5.0)
-  branch, commit `e217b0e4`). Read the engine's changes before upgrading: its
-  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/e217b0e4ab19f2ed5ccd74ef5532096858f2fa62/CHANGELOG.md)
+  branch, commit `ccc1d30d`). Read the engine's changes before upgrading: its
+  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/ccc1d30d737863f32f6c015b7e36fbff27d25e64/CHANGELOG.md)
   up to its 0.5.0 cut-off, and the entries after it, still pending as
-  [`changelog.d/`](https://github.com/FeRx-NLME/ferx-core/tree/e217b0e4ab19f2ed5ccd74ef5532096858f2fa62/changelog.d)
+  [`changelog.d/`](https://github.com/FeRx-NLME/ferx-core/tree/ccc1d30d737863f32f6c015b7e36fbff27d25e64/changelog.d)
   fragments until the engine release assembles them. Engine changes reach
   every `ferx_fit()`, `ferx_model_validate()`, `ferx_predict()` and
   `ferx_simulate()` call without an entry of their own below, which describes
