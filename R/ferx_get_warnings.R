@@ -561,6 +561,15 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     # generic "standard errors unavailable" fallback instead of here. The text
     # below is unchanged and still speaks of a near-singular omega; wording that
     # distinguishes the two cases is a separate change.
+    if (grepl("objective at the estimates is not usable", message, fixed = TRUE)) {
+      # ferx-core #3738: no step is run where the fit has no objective. The other
+      # warnings on the fit say why.
+      return(paste0(
+        "The fit has no usable objective at its final estimates, so there are no ",
+        "standard errors to compute. The other warnings on this fit say why (for ",
+        "an ODE model, often a solve that did not finish). Resolve that and refit."
+      ))
+    }
     if (grepl("omega matrix is", message, ignore.case = TRUE)) {
       return(paste0(
         "Omega is near-singular at convergence. Consider a diagonal omega ",
