@@ -348,6 +348,29 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
       "and compare the OFV before comparing models by it."
     ))
   }
+  if (grepl("W_ODE_SOLVE_UNFINISHED", message, fixed = TRUE)) {
+    # ferx-core #3738: solves that stopped before their last requested time. With
+    # none at the estimates the result stands; the search was only kept away.
+    finding <- if (grepl("Every solve at the final estimates finished", message, fixed = TRUE)) {
+      paste0(
+        "Some ODE solves during the search did not finish, so the parameter ",
+        "values they belong to were rejected. The predictions at the final ",
+        "estimates are complete, but a better fit may lie where a solve failed. "
+      )
+    } else {
+      paste0(
+        "Some ODE solves at the final estimates did not finish, so some ",
+        "predictions are NaN. "
+      )
+    }
+    return(paste0(
+      finding,
+      "Leave ode_method at \"auto\" or name a stiff method (\"rodas5p\"), or ",
+      "raise ode_max_steps. If a compartment empties completely (elimination by ",
+      "a power below 1, or switched off at 0), write the elimination so that it ",
+      "falls smoothly to 0."
+    ))
+  }
   if (grepl("W_ODE_SOLVER_ESCALATION_NOTE", message, fixed = TRUE)) {
     return(paste0(
       "ode_method = \"auto\" escalated to a stiff solver and the stiff ",
@@ -538,6 +561,15 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     # generic "standard errors unavailable" fallback instead of here. The text
     # below is unchanged and still speaks of a near-singular omega; wording that
     # distinguishes the two cases is a separate change.
+    if (grepl("objective at the estimates is not usable", message, fixed = TRUE)) {
+      # ferx-core #3738: no step is run where the fit has no objective. The other
+      # warnings on the fit say why.
+      return(paste0(
+        "The fit has no usable objective at its final estimates, so there are no ",
+        "standard errors to compute. The other warnings on this fit say why (for ",
+        "an ODE model, often a solve that did not finish). Resolve that and refit."
+      ))
+    }
     if (grepl("omega matrix is", message, ignore.case = TRUE)) {
       return(paste0(
         "Omega is near-singular at convergence. Consider a diagonal omega ",

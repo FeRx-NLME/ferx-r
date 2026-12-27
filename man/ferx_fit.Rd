@@ -627,7 +627,9 @@ carries \code{W_ODE_OFV_SETTLEMENT_UNCHECKED} naming
 (default \code{10000}). Raise if a tight \code{ode_reltol} exhausts the
 step budget on stiff multi-compartment systems -- or switch
 \code{ode_method} to a stiff stepper, which is the actual fix when
-stiffness rather than accuracy is capping the step.}
+stiffness rather than accuracy is capping the step. The times a solve
+does not reach within the budget are \code{NaN}, and the fit rejects
+such parameter values (ferx-core #3738).}
 \item{\code{ode_auto_switch}}{(default \code{TRUE}) Let
 \code{ode_method = "auto"} change stepper inside an integration
 segment, not only at its start: the stiffness probe is re-read every 25
@@ -636,8 +638,8 @@ its start. Ignored under a named \code{ode_method}.}
 \item{\code{ode_stiff_abort_after}}{(default unset, i.e. off) Abort an
 integration segment once this many of its steps have clamped at the
 solver's minimum step size, a sign the segment is stability-limited.
-The part not integrated holds the last state, so this trades accuracy
-for bounded cost, and the fit's ODE-solver warning counts the segments
+The part not integrated is \code{NaN}, so the fit rejects the
+parameter values it happens at (ferx-core #3738), and the fit's ODE-solver warning counts the segments
 cut short. Prefer \code{ode_method = "auto"} or a stiff method first.
 \code{0}, \code{"off"} or \code{"none"} turn it off.}
 }

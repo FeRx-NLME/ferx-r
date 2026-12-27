@@ -508,7 +508,7 @@ dependencies = [
 [[package]]
 name = "ferx-core"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#4422058f77b16bb62fc4dc43fdb77cc6406ece07"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#a5581a0c708980bc6d7a975acb065682746339ce"
 dependencies = [
  "argmin",
  "argmin-math",
@@ -522,7 +522,6 @@ dependencies = [
  "nalgebra",
  "nlopt",
  "rand 0.10.5",
- "rand_distr",
  "rayon",
  "regex",
  "serde",
@@ -537,7 +536,7 @@ dependencies = [
 [[package]]
 name = "ferx-model"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#4422058f77b16bb62fc4dc43fdb77cc6406ece07"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#a5581a0c708980bc6d7a975acb065682746339ce"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -545,6 +544,7 @@ dependencies = [
  "cranelift-module",
  "cranelift-native",
  "csv",
+ "libm",
  "nalgebra",
  "rand 0.10.5",
  "rand_distr",
@@ -560,12 +560,13 @@ dependencies = [
 [[package]]
 name = "ferx-search"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#4422058f77b16bb62fc4dc43fdb77cc6406ece07"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#a5581a0c708980bc6d7a975acb065682746339ce"
 dependencies = [
  "csv",
  "ferx-core",
  "ferx-tools",
  "libc",
+ "libm",
  "nalgebra",
  "rand 0.10.5",
  "serde",
@@ -576,10 +577,11 @@ dependencies = [
 [[package]]
 name = "ferx-tools"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#4422058f77b16bb62fc4dc43fdb77cc6406ece07"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#a5581a0c708980bc6d7a975acb065682746339ce"
 dependencies = [
  "csv",
  "ferx-core",
+ "libm",
  "nalgebra",
  "rand 0.10.5",
  "rayon",
@@ -1303,6 +1305,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1a7200d82ff1c7b4235efd12f11e2537a402c91cf83a5cb97ce80eef787fde7"
 dependencies = [
  "approx",
+ "libm",
  "num-complex",
  "num-traits",
  "wide",
