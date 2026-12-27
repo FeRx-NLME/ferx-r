@@ -178,6 +178,14 @@
 #'
 #'   \strong{When to set \code{"fd"} explicitly.} Mainly for validation
 #'   or for reproducibility against a known finite-difference baseline.
+#'   One exception (ferx-core #3721): when \code{"nlopt_lbfgs"},
+#'   \code{"slsqp"} or \code{"mma"} stops in a FOCE / FOCEI fit without IOV
+#'   or a \code{[mixture]}, the engine verifies the stop with a re-run on the
+#'   exact gradient where the model has one, which can move the estimates;
+#'   the fit warns when it did. For a fit on finite differences only, also
+#'   set \code{settings = list(reconverge_gradient_interval = 1L)} or use
+#'   \code{optimizer = "bobyqa"}. See
+#'   \href{https://ferx-nlme.org/ferx-core/estimation/optimizers.html#fixed-ebe-stop-verified}{A stop on the fixed-EBE gradient is verified}.
 #'
 #'   Set \code{FERX_TIME_GRADIENTS=1} in the environment to print
 #'   per-gradient-call timings at the end of a fit, which is the easiest
@@ -677,6 +685,10 @@
 #'       = every \code{N}-th. Reconverging recovers the full gradient surface
 #'       at roughly 5-6x the per-call cost and can help gradient-based
 #'       optimizers (e.g. \code{slsqp}) past ill-conditioned non-IOV plateaus.
+#'       A FOCE / FOCEI stop on the cheap gradient is verified on an unbiased
+#'       one before it is reported converged (ferx-core #3718); \code{1}
+#'       needs no such check, so it keeps a \code{gradient = "fd"} fit on
+#'       finite differences throughout.
 #'       IOV models always reconverge and ignore this setting. Not accepted by
 #'       pure \code{"gn"}.}
 #'   }
