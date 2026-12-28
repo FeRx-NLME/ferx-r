@@ -4,7 +4,7 @@ This file provides guidance to AI coding agents (Claude Code, Codex, Copilot, an
 
 ## What This Is
 
-ferx is an R package for nonlinear mixed effects (NLME) modeling. It provides a user-facing R API that delegates to a high-performance Rust backend via extendr FFI. The core computation engine lives in the sibling **ferx-core** crate at `../ferx-core` (sibling directory).
+ferx is an R package for nonlinear mixed effects (NLME) modeling. It provides a user-facing R API that delegates to a high-performance Rust backend via extendr FFI. The core computation engine lives in the sibling **ferx-core** crate, checked out as `ferx-core` in the directory that holds this repository (the sibling directory, `<parent>/ferx-core`).
 
 ## Code style: parsimony
 
@@ -26,12 +26,12 @@ When working on a feature branch or any branch other than `main`, always use `En
 
 `src/rust/Cargo.toml` declares **three** git dependencies pinned to `main`, all from the ferx-core repository: `ferx-core` (the engine), `ferx-tools` (model-development tooling: the bootstrap and GAM screening) and `ferx-search` (model search: `search`, `covsearch`, `iivsearch`, `amd`, ...). The list lives once, as `FERX_CRATES` in `tools/ferx-core-lock-lib.sh`; a fourth crate from that repository goes there, in `Cargo.toml` and in `.github/dependabot.yml`'s ignore list.
 
-**Never change any of them to a path dep**, not even locally. Reviewers and CI build the GitHub pin, so a path dep breaks their builds. The local swap is a cargo `[patch]` that `src/Makevars` hands, through `tools/sibling-cargo-build.sh`, to one cargo invocation whenever a sibling `../ferx-core` checkout exists - for all three crates, or the wrapper refuses the build. Without a sibling (CI), Makevars runs cargo directly on the revision `Cargo.lock` pins. Develop against a feature branch in `../ferx-core` freely. How the wrapper works and how it is tested: `tools/README.md`.
+**Never change any of them to a path dep**, not even locally. Reviewers and CI build the GitHub pin, so a path dep breaks their builds. The local swap is a cargo `[patch]` that `src/Makevars` hands, through `tools/sibling-cargo-build.sh`, to one cargo invocation whenever a sibling `<parent>/ferx-core` checkout exists - for all three crates, or the wrapper refuses the build. Without a sibling (CI), Makevars runs cargo directly on the revision `Cargo.lock` pins. Develop against a feature branch in `<parent>/ferx-core` freely. How the wrapper works and how it is tested: `tools/README.md`.
 
 **A patch that does not apply is a warning, not an error**: cargo builds the pinned revision and nothing else looks wrong. Read the wrapper's last line - `ferx: the sibling supplied ALL of ...` or `ferx: WARNING the sibling was NOT used ...`. Two ways to get a "local" build that is not local:
 
 - **The sibling's version differs from the locked one**, by any amount, in either direction (`0.4.0` locked vs `0.4.1` or `0.3.9` in the sibling). Cargo only patches a crate whose version equals the locked one. Bump the lock (below) when the sibling is at ferx-core `main`; otherwise check out a sibling revision at the locked version.
-- **Working inside a `.claude/worktrees/` worktree.** Makevars looks for `../../ferx-core` relative to `src/`, i.e. `<repo>/.claude/worktrees/ferx-core`, usually absent - so the build uses the pin, as CI does, and says `ferx: no sibling checkout at ... (this is a git worktree)`. To build worktrees against the sibling, link it once from the repo root: `ln -s ../../../ferx-core .claude/worktrees/ferx-core`. The link redirects **every** worktree build, PR-review and pin-bump worktrees included: remove it before a review or a bump, or neutralise it for one command with `MAKEFLAGS="LOCAL_FERX_CORE=" R CMD INSTALL .`. Never hand-write a `[patch]` into `src/rust/.cargo/config.toml`: Makevars truncates that file on every build (#353).
+- **Working inside a `.claude/worktrees/` worktree.** Makevars looks for `ferx-core` two directories above `src/`, i.e. `<repo>/.claude/worktrees/ferx-core`, usually absent - so the build uses the pin, as CI does, and says `ferx: no sibling checkout at ... (this is a git worktree)`. To build worktrees against the sibling, link it once from the repo root: `ln -s "$(dirname "$PWD")/ferx-core" .claude/worktrees/ferx-core`. The link redirects **every** worktree build, PR-review and pin-bump worktrees included: remove it before a review or a bump, or neutralise it for one command with `MAKEFLAGS="LOCAL_FERX_CORE=" R CMD INSTALL .`. Never hand-write a `[patch]` into `src/rust/.cargo/config.toml`: Makevars truncates that file on every build (#353).
 
 ### The lock, and what still rewrites it
 
@@ -41,7 +41,7 @@ Any cargo resolve **with a patch in place** rewrites `src/rust/Cargo.lock`, sile
 |---|---|---|
 | `R CMD INSTALL .`, `roxygen2::roxygenize()`, `pkgload::load_all()`, `devtools::test()` | patched build, lock restored byte-for-byte | pinned build, lock untouched |
 | `cargo metadata` / `tree` / `build` in `src/rust`, rust-analyzer | pinned build, lock untouched | pinned build, lock untouched |
-| `cd src && sh ../tools/sibling-cargo-build.sh <args>` | patched run, lock restored byte-for-byte | refused |
+| `cd src && sh "$OLDPWD/tools/sibling-cargo-build.sh" <args>` | patched run, lock restored byte-for-byte | refused |
 | `cargo update` in `src/rust` | moves the pin to today's `main` - use `tools/update-ferx-core-lock.sh` | same |
 
 Run one sibling build at a time per checkout (a second one waits). Damage can still reach the lock - a stale `config.toml` from before #353, a `cargo update`, a `kill -9` - and `git status` shows it as an ordinary modified file. **Check before staging**; this runs no cargo, and it is exactly what CI runs:
@@ -77,8 +77,9 @@ R CMD INSTALL .
 # Build Rust library only, against the revision Cargo.lock pins
 cd src/rust && cargo build --release
 
-# Build Rust library only, against the sibling ../ferx-core checkout
-cd src && sh ../tools/sibling-cargo-build.sh build --release
+# Build Rust library only, against the sibling <parent>/ferx-core checkout
+# (run from the repo root; $OLDPWD is the repo root after the cd)
+cd src && sh "$OLDPWD/tools/sibling-cargo-build.sh" build --release
 
 # Regenerate roxygen documentation
 Rscript -e 'roxygen2::roxygenize()'
@@ -94,7 +95,7 @@ Release engineering; most sessions never touch it. How it works: `tools/README.m
 
 - **Never commit `src/rust/vendor.tar.xz`** (gitignored, ~25 MB per pin bump). `tools/vendor-rust.sh` builds it before `R CMD build` of an offline release tarball (#666); `tools/vendor-rust.sh --clean` removes it afterwards, or every later local build in that checkout tries the vendored set first.
 - **Secrets never enter an image** (#723). `.dockerignore` is an allowlist: never widen it beyond package files. Never pass a credential as a build arg or `ENV`. Add a `known_public()` entry to `tools/scan-image-secrets.sh` only for a public upstream file you have read.
-- **Outside `src/Makevars`, build ferx-core with `cargo +stable`**: its `rust-toolchain.toml` names nightly, which rustup installs unasked. Never clone it to `<package>/../ferx-core` in an image: that is the sibling path, and Makevars patches it in.
+- **Outside `src/Makevars`, build ferx-core with `cargo +stable`**: its `rust-toolchain.toml` names nightly, which rustup installs unasked. Never clone it to `ferx-core` in the package's parent directory in an image: that is the sibling path, and Makevars patches it in.
 - A pin bump needs no Dockerfile edit. A new R version or system library does: see `tools/README.md`.
 
 ## Architecture
