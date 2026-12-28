@@ -614,7 +614,9 @@ or a \code{TIME}-dependent parameter, and an IOV subject with 24 or
 more stacked random effects. Can also be set in the model file's
 \code{[fit_options]} block.}
 \item{\code{ode_abstol}}{Absolute tolerance for ODE models and the
-absorption ODE twin, as for \code{ode_reltol} (default \code{1e-6}).}
+absorption ODE twin, as for \code{ode_reltol} (default \code{1e-6},
+or \code{1e-8} when \code{"laplace"} is one of the methods; both are
+scaled down for data or doses below 1).}
 \item{\code{ode_ofv_check}}{(default \code{TRUE}) Run the post-fit OFV
 settlement check on an integrated ODE model: the objective at the
 estimates is re-scored at tolerances a decade tighter, and
