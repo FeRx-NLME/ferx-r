@@ -71,11 +71,17 @@ strata) reached, and at least 1. Refused, as an R error without a code,
 on a single-event endpoint.}
 
 \item{selection}{Which records of \code{data} are read, when \code{fit} is
-given:
+given. Without \code{fit}, \code{"fit"} is refused and the default reads
+the records the model file's own \code{[data_selection]} keeps, doses
+included, as \code{ferx_fit()} applies it (every record, when the file has
+no such block). A record with an empty \code{DV} never matches an
+\code{ignore} condition on \code{DV}, so a design template keeps its
+sampling rows under \code{ignore = DV < 1}, but it fails an
+\code{accept} condition on \code{DV} and is removed by
+\code{accept = DV >= 1}. With \code{fit}:
 \describe{
 \item{\code{"all"}}{(default) every record in \code{data}, whatever
-data selection the fit was made with - what this function has always
-done.}
+data selection the fit was made with or the model file states.}
 \item{\code{"fit"}}{the data as \code{fit} read them: the fit's own
 data selection (\code{fit$reader_settings}: the model file's
 \code{[data_selection]} and any \code{ferx_fit(ignore =, accept =,

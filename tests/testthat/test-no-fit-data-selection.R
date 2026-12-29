@@ -1,0 +1,229 @@
+# Without a fit, the simulate / predict / VPC entry points read the records the
+# model file's own `[data_selection]` keeps, doses included, as ferx_fit() does
+# (#905). They used to read every record in `data`.
+#
+# The oracle, besides the fit's own rows, is the same call on the model without
+# the block and on data filtered by hand: the two must agree bit for bit, seed
+# included.
+
+nfs_quiet <- function(expr) suppressWarnings(expr)
+
+# `model` with a `[data_selection]` block of `lines` appended.
+nfs_with_block <- function(model, lines, env = parent.frame()) {
+  path <- withr::local_tempfile(fileext = ".ferx", .local_envir = env)
+  writeLines(c(readLines(model), "", "[data_selection]", paste0("  ", lines)), path)
+  path
+}
+
+nfs_write <- function(rows, env = parent.frame()) {
+  path <- withr::local_tempfile(fileext = ".csv", .local_envir = env)
+  utils::write.csv(rows, path, row.names = FALSE, quote = FALSE, na = ".")
+  path
+}
+
+# A result without its data-reader warnings, which quote the records read.
+nfs_bare <- function(x) {
+  attr(x, "simulation_warnings") <- NULL
+  x
+}
+
+# `res`, a run on the rows `keep` of a data file, with `ROW` (the record number
+# in the file read) counted in the whole file.
+nfs_whole_file_row <- function(res, keep) {
+  if (!is.null(res$ROW)) res$ROW <- which(keep)[res$ROW]
+  res
+}
+
+# A one-compartment ODE model with a controller, and three subjects with a base
+# dose each, observed out to 48 h.
+.nfs_adaptive_model <- function(env = parent.frame()) {
+  path <- withr::local_tempfile(fileext = ".ferx", .local_envir = env)
+  writeLines(c(
+    "[parameters]",
+    "  theta TVCL(3.0, 0.5, 20.0)",
+    "  theta TVV(15.0, 5.0, 200.0)",
+    "  omega ETA_CL ~ 0.09",
+    "  sigma PROP ~ 0.10 (sd)",
+    "[individual_parameters]",
+    "  CL = TVCL * exp(ETA_CL)",
+    "  V  = TVV",
+    "[structural_model]",
+    "  ode(states=[central])",
+    "[odes]",
+    "  d/dt(central) = -(CL / V) * central",
+    "[scaling]",
+    "  y = central / V",
+    "[error_model]",
+    "  DV ~ proportional(PROP)",
+    "[fit_options]",
+    "  maxiter = 2",
+    "  covariance = false",
+    "[adaptive_dosing]",
+    "  observe     = central / V",
+    "  at          = every 12 from 12 to 36",
+    "  start_dose  = 100",
+    "  route       = bolus(cmt=1)",
+    "  dose_bounds = [0, 400]",
+    "  confirm     = 1",
+    "  when signal < 2 : increase 25%"
+  ), path)
+  path
+}
+
+.nfs_adaptive_rows <- function() {
+  times <- c(0, 1, 4, 12, 24, 36, 48)
+  dv <- c(NA, 5.9, 3.5, 1.2, NA, NA, NA)
+  do.call(rbind, lapply(1:3, function(id) data.frame(
+    ID = id, TIME = times, DV = dv * (1 + id / 20),
+    EVID = as.integer(times == 0), AMT = ifelse(times == 0, 100, NA),
+    CMT = 1L, MDV = as.integer(times == 0)
+  )))
+}
+
+test_that("ferx_predict() and ferx_simulate() without a fit read the fit's rows (#905)", {
+  ex <- ferx_example("warfarin_data_selection")
+  sdtab <- warfarin_sel_fit()$sdtab
+  expect_identical(nrow(sdtab), 108L)
+  for (res in list(
+    nfs_quiet(ferx_predict(ex$model, ex$data)),
+    nfs_quiet(ferx_simulate(ex$model, ex$data, n_sim = 1L))
+  )) {
+    expect_identical(res$ID, as.character(sdtab$ID))
+    expect_identical(res$TIME, as.numeric(sdtab$TIME))
+  }
+})
+
+test_that("the block removes doses too, as filtering the data by hand does (#905)", {
+  ex <- ferx_example("warfarin_iov")
+  rows <- utils::read.csv(ex$data, na.strings = ".")
+  keep <- !(rows$EVID == 1 & rows$TIME == 120)
+  expect_gt(sum(!keep), 0L)
+  model <- nfs_with_block(ex$model, "ignore = EVID == 1 && TIME == 120")
+  by_hand <- nfs_write(rows[keep, ])
+
+  pred <- nfs_quiet(ferx_predict(model, ex$data))
+  expect_identical(nfs_bare(pred), nfs_bare(nfs_quiet(ferx_predict(ex$model, by_hand))))
+  # The dose matters: every record gives other predictions.
+  expect_false(isTRUE(all.equal(
+    pred$PRED, nfs_quiet(ferx_predict(ex$model, ex$data))$PRED
+  )))
+
+  sim <- function(m, d) nfs_quiet(ferx_simulate(m, d, n_sim = 2L, seed = 11L))
+  res <- nfs_bare(sim(model, ex$data))
+  expect_false(is.null(res$ROW))
+  expect_identical(res, nfs_whole_file_row(nfs_bare(sim(ex$model, by_hand)), keep))
+})
+
+test_that("`accept` and `ignore_subjects` apply without a fit (#905)", {
+  ex <- ferx_example("warfarin")
+  model <- nfs_with_block(ex$model, c("accept = TIME < 100", "ignore_subjects = [2]"))
+  pred <- nfs_quiet(ferx_predict(model, ex$data))
+  expect_false("2" %in% pred$ID)
+  expect_true("1" %in% pred$ID)
+  expect_lt(max(pred$TIME), 100)
+})
+
+test_that("ferx_simulate_adaptive() applies the block without a fit only (#905)", {
+  model <- .nfs_adaptive_model()
+  selecting <- nfs_with_block(model, c("ignore = TIME == 48",
+                                       "ignore = EVID == 1 && ID == 2"))
+  rows <- .nfs_adaptive_rows()
+  data <- nfs_write(rows)
+  keep <- rows$TIME != 48 & !(rows$EVID == 1 & rows$ID == 2)
+  by_hand <- nfs_write(rows[keep, ])
+  run <- function(m, d, fit = NULL) {
+    nfs_bare(nfs_quiet(ferx_simulate_adaptive(m, d, n_sim = 2L, seed = 7L, fit = fit)))
+  }
+  res <- run(selecting, data)
+  expect_identical(max(res$trajectories$TIME), 36)
+  hand <- run(model, by_hand)
+  hand$trajectories <- nfs_whole_file_row(hand$trajectories, keep)
+  expect_identical(res, hand)
+
+  # With a fit it reads every record in `data`, as before.
+  fit <- nfs_quiet(ferx_fit(selecting, data, verbose = FALSE))
+  expect_identical(fit$exclusions$n_dose_excluded, 1L)
+  expect_identical(run(selecting, data, fit), run(model, data, fit))
+  expect_identical(max(run(selecting, data, fit)$trajectories$TIME), 48)
+})
+
+# The TTE case of the issue: a flagged row the reader cannot place (a DV = 2 row
+# with no DV = 0 row before it), which the block removes.
+nfs_flagged_tte <- function(env = parent.frame()) {
+  ex <- ferx_example("tte_weibull")
+  rows <- utils::read.csv(ex$data)
+  rows$FLAG <- 0L
+  bad <- rows[1L, ]
+  bad$TIME <- 0
+  bad$DV <- 2
+  bad$FLAG <- 1L
+  list(
+    model = nfs_with_block(ex$model, "ignore = FLAG == 1", env),
+    data = nfs_write(rbind(bad, rows), env),
+    plain_model = ex$model,
+    plain_data = ex$data
+  )
+}
+
+test_that("ferx_predict_survival() without a fit skips the rows the block removes (#905)", {
+  tte <- nfs_flagged_tte()
+  surv <- function(...) nfs_quiet(ferx_predict_survival(..., times = c(1, 10)))
+  res <- surv(tte$model, tte$data)
+  expect_identical(nfs_bare(res), nfs_bare(surv(tte$plain_model, tte$plain_data)))
+
+  fit <- nfs_quiet(ferx_fit(tte$model, tte$data, verbose = FALSE, covariance = FALSE,
+                            settings = list(maxiter = 2L)))
+  # The same subjects as the fit's.
+  expect_identical(unique(res$ID),
+                   unique(surv(tte$model, tte$data, fit = fit, selection = "fit")$ID))
+  # `selection = "all"` still reads every record, the flagged row included.
+  expect_error(surv(tte$model, tte$data, fit = fit), "not preceded by a DV=0 row",
+               fixed = TRUE)
+})
+
+test_that("a TTE VPC without a fit is drawn on the rows the block keeps (#905)", {
+  tte <- nfs_flagged_tte()
+  vpc <- function(m, d) nfs_quiet(ferx_vpc_tte(m, d, n_sim = 20L, seed = 3L))
+  a <- vpc(tte$model, tte$data)
+  b <- vpc(tte$plain_model, tte$plain_data)
+  expect_identical(a$observed, b$observed)
+  expect_identical(a$band, b$band)
+})
+
+test_that("with a fit, selection = \"all\" reads every record (#905)", {
+  ex <- ferx_example("warfarin_data_selection")
+  fit <- warfarin_sel_fit()
+  expect_identical(nrow(nfs_quiet(ferx_predict(ex$model, ex$data, fit = fit))), 110L)
+  expect_identical(
+    nrow(nfs_quiet(ferx_simulate(ex$model, ex$data, n_sim = 1L, fit = fit))), 110L
+  )
+})
+
+test_that("a design template keeps its DV = . rows under `ignore = DV < 1` (#905)", {
+  # A missing DV matches no comparison, so `ignore` cannot fire on it; the doses,
+  # whose DV is missing too, stay as well.
+  ex <- ferx_example("warfarin_data_selection")
+  plain <- ferx_example("warfarin")
+  template <- data.frame(
+    ID = rep(1:2, each = 4L), TIME = rep(c(0, 0.5, 4, 24), 2L), DV = NA,
+    EVID = rep(c(1L, 0L, 0L, 0L), 2L), AMT = rep(c(100, NA, NA, NA), 2L),
+    CMT = rep(c(1L, 2L, 2L, 2L), 2L), MDV = rep(c(1L, 0L, 0L, 0L), 2L)
+  )
+  data <- nfs_write(template)
+  pred <- nfs_quiet(ferx_predict(ex$model, data))
+  expect_identical(pred$TIME, rep(c(0.5, 4, 24), 2L))
+  expect_true(all(pred$PRED > 0))
+  expect_identical(pred, nfs_quiet(ferx_predict(plain$model, data)))
+  sim <- function(m) nfs_quiet(ferx_simulate(m, data, n_sim = 1L, seed = 1L))
+  expect_identical(nrow(sim(ex$model)), 6L)
+  expect_identical(sim(ex$model), sim(plain$model))
+
+  model <- .nfs_adaptive_model()
+  rows <- .nfs_adaptive_rows()
+  rows$DV <- NA
+  adaptive <- nfs_write(rows)
+  run <- function(m) {
+    nfs_quiet(ferx_simulate_adaptive(m, adaptive, n_sim = 1L, seed = 1L))
+  }
+  expect_identical(run(nfs_with_block(model, "ignore = DV < 1.0")), run(model))
+})

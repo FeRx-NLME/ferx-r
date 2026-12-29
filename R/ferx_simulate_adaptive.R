@@ -60,6 +60,10 @@
 #'   subjects, and so on - travels the same channel, as do the model/data and
 #'   ODE-solver findings \code{ferx_simulate()} reports. A dataset with no dose
 #'   rows raises no \code{W_NO_DOSES} here: the controller supplies the regimen.
+#'   Without \code{fit}, only the records the model file's
+#'   \code{[data_selection]} keeps are read, doses included, as
+#'   \code{ferx_fit()} applies it; with \code{fit}, every record in
+#'   \code{data}.
 #' @param n_sim Number of simulation replicates
 #' @param seed Random seed for reproducibility
 #' @param verify Run the frozen-schedule replay verifier after every
