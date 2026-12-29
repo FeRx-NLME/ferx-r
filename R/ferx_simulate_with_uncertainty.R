@@ -98,6 +98,10 @@
 #' onto the internal guard and listed in \code{fit$held_at_bound}, is held there.
 #' \code{MIXNUM} reports the class drawn.
 #'
+#' @param selection Which records of \code{data} are read: \code{"all"}
+#'   (default), every record, or \code{"fit"}, the data as \code{fit} read
+#'   them. See \code{selection} in \code{\link{ferx_simulate}}, which
+#'   describes both with a \code{fit}.
 #' @inheritParams ferx_simulate
 #' @inheritSection ferx_simulate Errors raised by the engine
 #' @inheritSection ferx_simulate Theta level blocks

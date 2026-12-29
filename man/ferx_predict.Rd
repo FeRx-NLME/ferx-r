@@ -14,19 +14,29 @@ ferx_predict(model, data = NULL, fit = NULL, selection = c("all", "fit"))
 be found), otherwise the model file's \code{[data]} block
 (\code{path = ...}).
 The \code{DV} column may be left empty (\code{.} / \code{NA}) on the
-sampling rows - \code{PRED} is what this function produces and the DV is
-never read, so an empty cell means "predict here". Rows marked
+sampling rows - \code{PRED} is what this function produces and does not
+depend on the DV, so an empty cell means "predict here" (only a
+\code{[data_selection]} condition can read the DV). Rows marked
 \code{MDV = 1} are excluded, as always.}
 
 \item{fit}{Optional \code{ferx_fit} result. When provided, predictions use
 \code{fit$theta} instead of the model file's initial estimate for theta.}
 
 \item{selection}{Which records of \code{data} are read, when \code{fit} is
-given:
+given. Without \code{fit}, \code{"fit"} is refused and \code{"all"},
+written out or not, reads only the records the model file's own
+\code{[data_selection]} keeps, doses included, as \code{ferx_fit()}
+applies it (every record, when the file has no such block). A record with an empty \code{DV} never matches an
+\code{ignore} condition on \code{DV}, so a design template keeps its
+sampling rows under \code{ignore = DV < 1}, but it fails an
+\code{accept} condition on \code{DV} and is removed by
+\code{accept = DV >= 1}. A selection that leaves nothing to simulate or
+predict is refused, and a subject it removes whole is named in the
+result's warnings (the \code{simulation_warnings} attribute, or a VPC's
+\code{$warnings}), unless \code{ignore_subjects} lists it. With \code{fit}:
 \describe{
 \item{\code{"all"}}{(default) every record in \code{data}, whatever
-data selection the fit was made with - what this function has always
-done.}
+data selection the fit was made with or the model file states.}
 \item{\code{"fit"}}{the data as \code{fit} read them: the fit's own
 data selection (\code{fit$reader_settings}: the model file's
 \code{[data_selection]} and any \code{ferx_fit(ignore =, accept =,
