@@ -66,7 +66,7 @@ test_that("MDV = 1 still excludes a sampling row from the simulation", {
       DV   = ".",
       EVID = c(1L, 0L, 0L, 0L),
       AMT  = c(100, NA, NA, NA),
-      CMT  = 1L,
+      CMT  = c(1L, 2L, 2L, 2L),
       MDV  = c(1L, 1L, 0L, 0L)
     ),
     path,

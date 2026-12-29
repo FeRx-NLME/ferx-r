@@ -27,11 +27,12 @@
 # occasion-to-occasion CL variability, matching how the bundled dataset was
 # built (three doses per subject, 48 h apart, near-complete washout between).
 #
-# Unit convention: the dataset (built for the ferx-core anchor) puts both the
-# oral dose and the observation on CMT=1. The dose enters the transit chain
-# (the closed form's depot, CMT=1); the observation is the central
-# concentration C = amount / V. (Contrast `one_cpt_transit.ferx`, whose data
-# observes on CMT=2.)
+# Unit convention: the oral dose is on CMT=1 and enters the transit chain (the
+# closed form's depot); the observation is on CMT=2, the central
+# concentration C = amount / V. (The ferx-core anchor this dataset comes from
+# records observations on CMT=1 too; the closed form predicts the central
+# concentration whatever the CMT, and since ferx-core 0.5.0 warns
+# W_OBS_CMT_NOT_PREDICTED about it, so the bundled copy observes on CMT=2.)
 #
 # Paired with one_cpt_transit_iov.csv -- an 8-subject subset of the ferx-core
 # transit+IOV NONMEM anchor dataset (nonmem_anchor/transit_iov.csv), simulated

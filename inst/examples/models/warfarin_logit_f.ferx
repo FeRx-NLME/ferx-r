@@ -12,7 +12,9 @@
 # a four-week washout the same dose orally (CMT = 1). Oral data alone identify
 # only CL/F and V/F; the IV period fixes CL and V, so F is identifiable. The
 # ORAL column (0 = IV period, 1 = oral period) is read at each dose record, so
-# F applies to the oral dose only. A plain `f = F` would scale the IV bolus too.
+# F is 1 on the IV dose. Since ferx 0.5.0 (ferx-core #3620) a bare `f =`
+# applies only to doses into CMT 1, so `f = F_ORAL` alone gives the same fit;
+# the ORAL form is kept as the one that also runs on older ferx.
 # Simulated by logit_f/simulate_datasets.R (seed 20261215) from:
 #   TVCL=0.134, TVV=8.1, TVKA=1.0, F=0.80, omega_CL=0.07, omega_V=0.02,
 #   omega_F=0.10, sigma_prop=0.10 (10% CV)

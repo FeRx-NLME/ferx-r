@@ -215,9 +215,8 @@ expressions without any declaration.
   TAU_T = TAFD mod 24             # time within dosing interval
 ```
 
-`TAD` is steady-state-aware: for dose rows with `SS=1` and `II > 0`,
-the engine back-computes a virtual "last effective dose time" so that
-`TAD` reflects the correct within-interval time at steady state.
+After a dose row with `SS=1`, `TAD` counts from that dose until the next
+dose in the data, also past `II`: a trough at exactly `II` reads `II`, not 0.
 
 For ADDL-expanded datasets (datasets with an `ADDL` column), each
 expanded dose shifts the TAD anchor, so `TAD` resets near zero at each

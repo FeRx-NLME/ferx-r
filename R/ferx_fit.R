@@ -178,6 +178,14 @@
 #'
 #'   \strong{When to set \code{"fd"} explicitly.} Mainly for validation
 #'   or for reproducibility against a known finite-difference baseline.
+#'   One exception (ferx-core #3721): when \code{"nlopt_lbfgs"},
+#'   \code{"slsqp"} or \code{"mma"} stops in a FOCE / FOCEI fit without IOV
+#'   or a \code{[mixture]}, the engine verifies the stop with a re-run on the
+#'   exact gradient where the model has one, which can move the estimates;
+#'   the fit warns when it did. For a fit on finite differences only, also
+#'   set \code{settings = list(reconverge_gradient_interval = 1L)} or use
+#'   \code{optimizer = "bobyqa"}. See
+#'   \href{https://ferx-nlme.org/ferx-core/estimation/optimizers.html#fixed-ebe-stop-verified}{A stop on the fixed-EBE gradient is verified}.
 #'
 #'   Set \code{FERX_TIME_GRADIENTS=1} in the environment to print
 #'   per-gradient-call timings at the end of a fit, which is the easiest
@@ -681,6 +689,10 @@
 #'       = every \code{N}-th. Reconverging recovers the full gradient surface
 #'       at roughly 5-6x the per-call cost and can help gradient-based
 #'       optimizers (e.g. \code{slsqp}) past ill-conditioned non-IOV plateaus.
+#'       A FOCE / FOCEI stop on the cheap gradient is verified on an unbiased
+#'       one before it is reported converged (ferx-core #3718); \code{1}
+#'       needs no such check, so it keeps a \code{gradient = "fd"} fit on
+#'       finite differences throughout.
 #'       IOV models always reconverge and ignore this setting. Not accepted by
 #'       pure \code{"gn"}.}
 #'   }
@@ -692,13 +704,19 @@
 #'       consumed when \code{optimizer = "trust_region"} is set under FOCE /
 #'       FOCEI / GN-hybrid. Increase if the subproblem solver exits too early
 #'       on ill-conditioned problems.}
-#'     \item{\code{trust_region_hessian}}{Curvature of the optimizer's quadratic
-#'       model. \code{"bhhh"} (default) builds it from the subjects' gradients,
-#'       so its rank is at most the number of subjects. \code{"exact"} uses the
-#'       exact Hessian the covariance step builds. \code{"auto"} uses the exact
-#'       one only on iterations where the BHHH matrix is rank-deficient.
-#'       Models outside the exact Hessian's scope, such as mixtures, keep
-#'       BHHH.}
+#'     \item{\code{trust_region_hessian}}{Curvature of the trust-region
+#'       quadratic model: \code{"bhhh"} (default; the BHHH approximation,
+#'       whose rank is at most the number of subjects), \code{"exact"} (the
+#'       exact adjoint Hessian of the objective, made positive definite), or
+#'       \code{"auto"} (the exact Hessian only on iterations where BHHH is
+#'       rank-deficient: fewer subjects than free parameters, or a condition
+#'       number above 1e8). Iterations where the exact Hessian is out of scope
+#'       or not finite keep BHHH: mixtures, covariate-NN penalties, a subject
+#'       the adjoint does not cover, and every iteration when
+#'       \code{analytic_cov_hessian = FALSE}, which turns off the analytic
+#'       Hessian that \code{"exact"} and \code{"auto"} use. With
+#'       \code{"exact"} or \code{"auto"} and \code{verbose = TRUE} the fit
+#'       reports how many Hessian calls used the exact matrix. ferx-core #3638.}
 #'   }
 #'
 #'   \strong{SAEM}
@@ -1424,8 +1442,10 @@
 #'     model named a data column \code{ROW} in \code{[output]}, whose values
 #'     it then holds), TIME, DV, PRED, IPRED, CWRES, IWRES,
 #'     EBE_OFV, N_OBS; OCC if any subject carries an occasion column; CENS
-#'     if any rows are LOQ-censored; CMT if the dataset has more than one
-#'     endpoint (any observation with \code{CMT != 1}).  TAFD (time after
+#'     if any rows are LOQ-censored; CMT if any observation has
+#'     \code{CMT != 1} - a dataset with more than one endpoint, or a single
+#'     endpoint observed on another compartment, such as the bundled oral
+#'     examples' \code{CMT = 2}.  TAFD (time after
 #'     first dose) and TAD (time after last dose, SS-aware) are included
 #'     automatically.  Columns declared in \code{[derived]} (per-row
 #'     expressions, aggregates, integrals) and \code{[output]} (individual
