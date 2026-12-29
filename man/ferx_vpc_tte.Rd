@@ -78,7 +78,8 @@ no such block). A record with an empty \code{DV} never matches an
 \code{ignore} condition on \code{DV}, so a design template keeps its
 sampling rows under \code{ignore = DV < 1}, but it fails an
 \code{accept} condition on \code{DV} and is removed by
-\code{accept = DV >= 1}. With \code{fit}:
+\code{accept = DV >= 1}. A block that removes every observation is
+refused. With \code{fit}:
 \describe{
 \item{\code{"all"}}{(default) every record in \code{data}, whatever
 data selection the fit was made with or the model file states.}

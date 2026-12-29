@@ -227,3 +227,32 @@ test_that("a design template keeps its DV = . rows under `ignore = DV < 1` (#905
   }
   expect_identical(run(nfs_with_block(model, "ignore = DV < 1.0")), run(model))
 })
+
+test_that("a block that removes every observation is refused, not an empty table (#905)", {
+  expect_refused <- function(expr) {
+    probe <- engine_error_probe(expr)
+    expect_coded_refusal(probe, "`[data_selection]` leaves no observation",
+                         "E_NO_SCORED_OBSERVATIONS")
+  }
+  warfarin <- ferx_example("warfarin")
+  no_dv <- utils::read.csv(warfarin$data, na.strings = ".")
+  no_dv$DV <- NA
+  # The doses stay; every sampling row goes.
+  no_obs <- nfs_with_block(warfarin$model, "ignore = EVID == 0")
+  # A missing DV fails an `accept` condition, on doses too.
+  accept <- nfs_with_block(warfarin$model, "accept = DV >= 1")
+  template <- nfs_write(no_dv)
+  expect_refused(ferx_predict(no_obs, warfarin$data))
+  expect_refused(ferx_simulate(no_obs, warfarin$data, n_sim = 1L))
+  expect_refused(ferx_predict(accept, template))
+  expect_refused(ferx_simulate(accept, template, n_sim = 1L))
+
+  adaptive <- nfs_with_block(.nfs_adaptive_model(), "ignore = EVID == 0")
+  expect_refused(ferx_simulate_adaptive(adaptive, nfs_write(.nfs_adaptive_rows()),
+                                        n_sim = 1L))
+
+  tte <- ferx_example("tte_weibull")
+  no_tte <- nfs_with_block(tte$model, "ignore = EVID == 0")
+  expect_refused(ferx_predict_survival(no_tte, tte$data, times = 1))
+  expect_refused(ferx_vpc_tte(no_tte, tte$data, n_sim = 20L))
+})

@@ -1496,6 +1496,7 @@ fn simulate_adaptive(
         Ok(r) => r,
         Err(e) => return Err(format!("ferx_simulate_adaptive: error reading data: {e}")),
     };
+    refuse_empty_selection(&population).map_err(|e| format!("ferx_simulate_adaptive: {e}"))?;
 
     let mut fit_result: Option<FitResult> = None;
     let (params, occasion_notes) = match &fit {
@@ -3517,6 +3518,24 @@ fn model_file_selection(
     Ok((!filter.is_empty()).then_some(filter))
 }
 
+/// Refuse a population whose `[data_selection]` removed every observation, as
+/// `ferx_fit()` does (`E_NO_SCORED_OBSERVATIONS`): simulating or predicting on
+/// it returns an empty table that looks like a result (ferx-r #905). A read
+/// without a selection records no exclusions, so it always passes.
+fn refuse_empty_selection(population: &Population) -> std::result::Result<(), String> {
+    match &population.exclusions {
+        Some(x) if x.n_obs_excluded > 0 && population.n_scored_records() == 0 => Err(format!(
+            "Error reading data: the model file's `[data_selection]` leaves no observation: it \
+             removed {} row(s) classed as observations and {} subject(s) entirely. Check its \
+             `ignore` / `accept` clauses. An empty `DV` fails an `accept` condition on `DV`, and \
+             a placeholder `DV = 0` meets `ignore = DV < 1`.",
+            x.n_obs_excluded,
+            x.excluded_subject_ids.len()
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// The observed population a survival prediction or a Kaplan-Meier VPC runs
 /// on. Unlike simulation's reader, this one reads `DV`: the event / censoring
 /// codes are the observed curve. `selection`: see `read_design_population`.
@@ -3535,8 +3554,8 @@ fn read_vpc_tte_population(
         selection,
         &parsed.column_map,
     )
-    .map(|(population, _)| population)
     .map_err(|e| format!("Error reading data: {e}"))
+    .and_then(|(population, _)| refuse_empty_selection(&population).map(|()| population))
 }
 
 /// A design a simulate / predict step runs on, read with simulation's
@@ -3559,8 +3578,8 @@ fn read_design_population(
         selection,
         &parsed.column_map,
     )
-    .map(|(population, _)| population)
     .map_err(|e| format!("Error reading data: {e}"))
+    .and_then(|(population, _)| refuse_empty_selection(&population).map(|()| population))
 }
 
 /// How a from-fit step reads its data, the `fit_reading` list
