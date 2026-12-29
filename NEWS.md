@@ -2,13 +2,6 @@
 
 ## Known issues
 
-- **Without a fit, predictions and simulations ignore the model file's `[data_selection]`**
-  ([#905](https://github.com/FeRx-NLME/ferx-r/issues/905)). `ferx_predict()`,
-  `ferx_simulate()` and `ferx_predict_survival()` then read every record of the data, also the
-  ones the block removes, without a warning. `ferx_fit()` does apply the block. Apply it first
-  with `ferx_apply_selection(data, model = model)` and pass the result as `data`, or pass the fit
-  with `selection = "fit"`.
-
 - The [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/057ac5afdfec17806b0a0de924ef3d6e6a2a66df/CHANGELOG.md)
   of ferx-core lists the known issues of the engine, at the top of its 0.5.0 section.
 
@@ -2293,6 +2286,20 @@
   rejects such parameter values. `W_ODE_SOLVE_UNFINISHED` counts them, with guidance in
   `ferx_get_warnings()`. A fit without a usable objective no longer has standard errors. Leave
   `ode_method` at `"auto"`, name a stiff method, or raise `ode_max_steps`.
+
+- **Without a `fit`, the simulate and predict functions now apply the model
+  file's own `[data_selection]`** (#905): `ferx_predict()`, `ferx_simulate()`,
+  `ferx_simulate_adaptive()`, `ferx_predict_survival()`, `ferx_vpc_tte()`,
+  `ferx_vpc_kmmc()` and `ferx_vpc_cif()` leave out the records the block
+  removes, doses included, as `ferx_fit()` does; they used to read every record
+  in `data`. For a model whose block removes records, this can give fewer rows,
+  a removed dose changes the predictions, and simulated numbers change even at
+  the same `seed`, since removing records moves the random stream. A model
+  without the block gives the same numbers as before, and with a `fit`,
+  `selection = "all"` (the default) still reads every record. In a design
+  template, leave `DV` empty (`.` / `NA`): such a row, dose or sample, stays
+  under `ignore = DV < 1`, where a placeholder `DV = 0` is now removed. A
+  block that leaves nothing to simulate or predict is an error.
 
 ## New features
 
@@ -6202,6 +6209,16 @@
   closing bracket, and a malformed `[data_selection]` line is an error instead of being skipped
   ([#3640](https://github.com/FeRx-NLME/ferx-core/issues/3640)); `estimate_natural` is filled for every theta on the log or logit
   scale, however the model writes it ([#3624](https://github.com/FeRx-NLME/ferx-core/issues/3624)).
+
+- **The simulate and predict functions now say when a data selection takes out
+  whole subjects, or when there is nothing to return** (#906): a subject whose
+  records are all removed by an `ignore` or `accept` condition is named in the
+  result's warnings (`W_SELECTION_SUBJECTS_REMOVED`). With a `fit`,
+  `selection = "fit"` on data the fit's selection empties is an error instead
+  of an empty table. `ferx_predict()` warns when the data hold no continuous
+  observation (`W_NOTHING_TO_PREDICT`), and `ferx_simulate()` and
+  `ferx_simulate_with_uncertainty()` when they hold no observation at all
+  (`W_NOTHING_TO_SIMULATE`); they returned no rows and no reason.
 
 ## Documentation
 
