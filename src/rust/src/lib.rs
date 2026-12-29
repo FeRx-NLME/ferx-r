@@ -1043,6 +1043,7 @@ fn ferx_rust_simulate_from_fit(
             &reading,
             &fitted,
             read_design_population,
+            true,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
         // `derive_fit_occasions_with_rule`.
@@ -1484,7 +1485,7 @@ fn simulate_adaptive(
         None => model_file_selection(&parsed).map_err(|e| format!("ferx_simulate_adaptive: {e}"))?,
         Some(_) => None,
     };
-    let (mut population, _) = match ferx_core::api::read_population_for_simulation(
+    let (population, _) = match ferx_core::api::read_population_for_simulation(
         &parsed.model,
         &parsed.covariate_decls,
         data_path,
@@ -1496,7 +1497,8 @@ fn simulate_adaptive(
         Ok(r) => r,
         Err(e) => return Err(format!("ferx_simulate_adaptive: error reading data: {e}")),
     };
-    refuse_empty_selection(&population).map_err(|e| format!("ferx_simulate_adaptive: {e}"))?;
+    let mut population = selected_population(population, selection.as_ref(), false)
+        .map_err(|e| prefix_refusal("ferx_simulate_adaptive: ", e))?;
 
     let mut fit_result: Option<FitResult> = None;
     let (params, occasion_notes) = match &fit {
@@ -2419,6 +2421,7 @@ fn ferx_rust_simulate_with_uncertainty(
             &reading,
             &fitted,
             read_design_population,
+            true,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
         // `derive_fit_occasions`.
@@ -2514,6 +2517,7 @@ fn ferx_rust_predict(
         // The occasions a model-file `iov_occasion` rule derives (ferx-r #523):
         // the reader fills them from `iov_column` only.
         let occasion_notes = derive_file_occasions(&parsed, &mut population);
+        note_nothing_to_predict(&mut population);
 
         let output = ferx_core::predict_diag(&parsed.model, &population, &parsed.model.default_params)
             .map_err(|e| engine_refusal("Error predicting: ", e))?;
@@ -2605,12 +2609,14 @@ fn ferx_rust_predict_from_fit(
             &reading,
             &fitted,
             read_design_population,
+            true,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
         // `derive_fit_occasions`.
         let occasion_notes =
             derive_fit_occasions("ferx_predict", &parsed, &mut population, iov_occasion)?
                 .after_fingerprint(fingerprint_notes);
+        note_nothing_to_predict(&mut population);
 
         let params = match params_from_fit(
             &parsed.model,
@@ -2808,6 +2814,7 @@ fn ferx_rust_predict_survival_from_fit(
             &reading,
             &fitted,
             read_vpc_tte_population,
+            false,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
         // `derive_fit_occasions`.
@@ -3381,6 +3388,7 @@ impl VpcRun {
             &reading,
             &fitted,
             read_vpc_tte_population,
+            false,
         )?;
         let notes = derive_fit_occasions(entry_point, &parsed, &mut population, iov_occasion)?
             .after_fingerprint(fingerprint_notes);
@@ -3518,22 +3526,89 @@ fn model_file_selection(
     Ok((!filter.is_empty()).then_some(filter))
 }
 
-/// Refuse a population whose `[data_selection]` removed every observation, as
-/// `ferx_fit()` does (`E_NO_SCORED_OBSERVATIONS`): simulating or predicting on
-/// it returns an empty table that looks like a result (ferx-r #905). A read
+/// Refuse a population a data selection left nothing in, with `ferx_fit()`'s
+/// code: the step would return an empty table that looks like a result (ferx-r
+/// #905). Nothing is left when the selection removed every subject, or, for a
+/// step whose rows are the observations (`needs_observations`), every
+/// observation; survival curves and an adaptive run need only subjects. A read
 /// without a selection records no exclusions, so it always passes.
-fn refuse_empty_selection(population: &Population) -> std::result::Result<(), String> {
-    match &population.exclusions {
-        Some(x) if x.n_obs_excluded > 0 && population.n_scored_records() == 0 => Err(format!(
-            "Error reading data: the model file's `[data_selection]` leaves no observation: it \
-             removed {} row(s) classed as observations and {} subject(s) entirely. Check its \
-             `ignore` / `accept` clauses. An empty `DV` fails an `accept` condition on `DV`, and \
-             a placeholder `DV = 0` meets `ignore = DV < 1`.",
-            x.n_obs_excluded,
-            x.excluded_subject_ids.len()
-        )),
-        _ => Ok(()),
+fn refuse_empty_selection(
+    population: &Population,
+    needs_observations: bool,
+) -> std::result::Result<(), String> {
+    let Some(x) = &population.exclusions else { return Ok(()) };
+    let no_subject = population.subjects.is_empty() && !x.excluded_subject_ids.is_empty();
+    let no_observation =
+        needs_observations && x.n_obs_excluded > 0 && population.n_scored_records() == 0;
+    if !(no_subject || no_observation) {
+        return Ok(());
     }
+    Err(coded_refusal(
+        RecordKind::Engine,
+        "E_NO_SCORED_OBSERVATIONS",
+        format!(
+            "Error reading data: the data selection (the model file's `[data_selection]`, or \
+             the fit's) leaves nothing to simulate or predict: it removed {} observation \
+             row(s), {} dose(s) and {} subject(s) entirely. Check its `ignore` / `accept` \
+             clauses. An empty `DV` fails an `accept` condition on `DV`, and a placeholder \
+             `DV = 0` meets `ignore = DV < 1`.",
+            x.n_obs_excluded,
+            x.n_dose_excluded,
+            x.excluded_subject_ids.len()
+        ),
+    ))
+}
+
+/// Say which subjects a data selection removed whole. The engine warns about a
+/// subject that keeps some of its records and only records one that keeps none
+/// (#906 review, F5). `named` holds the subjects `ignore_subjects` lists, which
+/// need no message. The note joins the reader's own findings, so it reaches
+/// `simulation_warnings` through core's one filter.
+fn note_removed_subjects(population: &mut Population, named: &[String]) {
+    let Some(x) = &population.exclusions else { return };
+    let removed: Vec<&str> = x
+        .excluded_subject_ids
+        .iter()
+        .filter(|id| !named.contains(*id))
+        .map(String::as_str)
+        .collect();
+    if removed.is_empty() {
+        return;
+    }
+    let shown = removed.iter().take(5).copied().collect::<Vec<_>>().join(", ");
+    let more = if removed.len() > 5 { ", ..." } else { "" };
+    let note = format!(
+        "W_SELECTION_SUBJECTS_REMOVED: the data selection removed every record of {} \
+         subject(s) ({shown}{more}), so the result does not hold them.",
+        removed.len()
+    );
+    population.warnings.push(note);
+}
+
+/// Say why `ferx_predict()` returns no rows: it gives one per continuous
+/// observation, and `population` holds none (#906 review, F6).
+fn note_nothing_to_predict(population: &mut Population) {
+    if population.n_obs() == 0 {
+        population.warnings.push(
+            "W_NOTHING_TO_PREDICT: the data hold no continuous observation, so ferx_predict() \
+             returns no rows. It gives one row per continuous observation."
+                .to_string(),
+        );
+    }
+}
+
+/// A population read without a fit under `selection`, checked and annotated:
+/// see `refuse_empty_selection` and `note_removed_subjects`.
+fn selected_population(
+    mut population: Population,
+    selection: Option<&SelectionFilter>,
+    needs_observations: bool,
+) -> std::result::Result<Population, String> {
+    refuse_empty_selection(&population, needs_observations)?;
+    if let Some(filter) = selection {
+        note_removed_subjects(&mut population, &filter.ignore_subject_ids);
+    }
+    Ok(population)
 }
 
 /// The observed population a survival prediction or a Kaplan-Meier VPC runs
@@ -3555,7 +3630,7 @@ fn read_vpc_tte_population(
         &parsed.column_map,
     )
     .map_err(|e| format!("Error reading data: {e}"))
-    .and_then(|(population, _)| refuse_empty_selection(&population).map(|()| population))
+    .and_then(|(population, _)| selected_population(population, selection, false))
 }
 
 /// A design a simulate / predict step runs on, read with simulation's
@@ -3579,7 +3654,7 @@ fn read_design_population(
         &parsed.column_map,
     )
     .map_err(|e| format!("Error reading data: {e}"))
-    .and_then(|(population, _)| refuse_empty_selection(&population).map(|()| population))
+    .and_then(|(population, _)| selected_population(population, selection, true))
 }
 
 /// How a from-fit step reads its data, the `fit_reading` list
@@ -3696,13 +3771,20 @@ fn read_fit_population(
         &parsed.model,
         &population,
     )?;
+    // On the fit's own data, which the fingerprint marks, the subjects are the
+    // fit's and `fit$exclusions` already names the ones it left out.
+    if reading.population_fingerprint.is_empty() {
+        note_removed_subjects(&mut population, &settings.ignore_subjects);
+    }
     Ok((population, notes))
 }
 
 /// The population a from-fit step runs on, on the fit's bindings: as the fit
 /// read it under `selection = "fit"` (`read_fit_population`, with
 /// `"{entry_point}: "` leading a fingerprint refusal), else every record in
-/// `data` as `read_all` reads it, the step's own reader (ferx-r #793).
+/// `data` as `read_all` reads it, the step's own reader (ferx-r #793). A fit
+/// selection that leaves nothing is refused; `needs_observations`: see
+/// `refuse_empty_selection`.
 #[allow(clippy::too_many_arguments)]
 fn read_population_from_fit(
     entry_point: &str,
@@ -3716,12 +3798,15 @@ fn read_population_from_fit(
         &str,
         Option<&SelectionFilter>,
     ) -> std::result::Result<Population, String>,
+    needs_observations: bool,
 ) -> std::result::Result<(Population, FingerprintNotes), String> {
     if reading.fit_rows {
         let prefix = format!("{entry_point}: ");
-        return read_fit_population(
+        let (population, notes) = read_fit_population(
             entry_point, &prefix, parsed, model_path, data_path, reading, fitted,
-        );
+        )?;
+        refuse_empty_selection(&population, needs_observations)?;
+        return Ok((population, notes));
     }
     let mut population = read_all(parsed, data_path, None)?;
     bind_design_from_fit(parsed, model_path, &mut population, fitted)

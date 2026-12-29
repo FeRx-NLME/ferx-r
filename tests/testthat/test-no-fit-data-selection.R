@@ -228,12 +228,15 @@ test_that("a design template keeps its DV = . rows under `ignore = DV < 1` (#905
   expect_identical(run(nfs_with_block(model, "ignore = DV < 1.0")), run(model))
 })
 
-test_that("a block that removes every observation is refused, not an empty table (#905)", {
-  expect_refused <- function(expr) {
-    probe <- engine_error_probe(expr)
-    expect_coded_refusal(probe, "`[data_selection]` leaves no observation",
-                         "E_NO_SCORED_OBSERVATIONS")
-  }
+nfs_expect_empty_refused <- function(expr) {
+  probe <- engine_error_probe(expr)
+  expect_coded_refusal(probe, "leaves nothing to simulate or predict",
+                       "E_NO_SCORED_OBSERVATIONS")
+  expect_match(conditionMessage(probe$cond),
+               "An empty `DV` fails an `accept` condition on `DV`", fixed = TRUE)
+}
+
+test_that("a block that leaves nothing is refused, not an empty table (#905)", {
   warfarin <- ferx_example("warfarin")
   no_dv <- utils::read.csv(warfarin$data, na.strings = ".")
   no_dv$DV <- NA
@@ -242,17 +245,131 @@ test_that("a block that removes every observation is refused, not an empty table
   # A missing DV fails an `accept` condition, on doses too.
   accept <- nfs_with_block(warfarin$model, "accept = DV >= 1")
   template <- nfs_write(no_dv)
-  expect_refused(ferx_predict(no_obs, warfarin$data))
-  expect_refused(ferx_simulate(no_obs, warfarin$data, n_sim = 1L))
-  expect_refused(ferx_predict(accept, template))
-  expect_refused(ferx_simulate(accept, template, n_sim = 1L))
-
-  adaptive <- nfs_with_block(.nfs_adaptive_model(), "ignore = EVID == 0")
-  expect_refused(ferx_simulate_adaptive(adaptive, nfs_write(.nfs_adaptive_rows()),
-                                        n_sim = 1L))
+  nfs_expect_empty_refused(ferx_predict(no_obs, warfarin$data))
+  nfs_expect_empty_refused(ferx_simulate(no_obs, warfarin$data, n_sim = 1L))
+  nfs_expect_empty_refused(ferx_predict(accept, template))
+  nfs_expect_empty_refused(ferx_simulate(accept, template, n_sim = 1L))
 
   tte <- ferx_example("tte_weibull")
   no_tte <- nfs_with_block(tte$model, "ignore = EVID == 0")
-  expect_refused(ferx_predict_survival(no_tte, tte$data, times = 1))
-  expect_refused(ferx_vpc_tte(no_tte, tte$data, n_sim = 20L))
+  nfs_expect_empty_refused(ferx_predict_survival(no_tte, tte$data, times = 1))
+  nfs_expect_empty_refused(ferx_vpc_tte(no_tte, tte$data, n_sim = 20L))
+})
+
+# A template of doses alone, for the steps that need no observation: survival
+# curves and an adaptive run.
+nfs_doses_only <- function(rows, env = parent.frame()) {
+  doses <- rows[rows$EVID == 1, ]
+  doses$DV <- NA
+  nfs_write(doses, env)
+}
+
+test_that("a block that removes every dose of a doses-only template is refused (#905)", {
+  # No row is an observation here, so only the lost subjects show it (#906
+  # review, F1). The joint model has two validation errors on these data, so
+  # the code cannot come from the single-error fallback (F3).
+  joint <- ferx_example("pktte_joint")
+  doses <- nfs_doses_only(utils::read.csv(joint$data, na.strings = "."))
+  nfs_expect_empty_refused(ferx_predict_survival(
+    nfs_with_block(joint$model, "accept = DV >= 1"), doses, times = 1
+  ))
+  nfs_expect_empty_refused(ferx_simulate(
+    nfs_with_block(joint$model, "ignore = EVID == 0"), joint$data, n_sim = 1L,
+    horizon = 10
+  ))
+  nfs_expect_empty_refused(ferx_simulate_adaptive(
+    nfs_with_block(.nfs_adaptive_model(), "accept = DV >= 1"),
+    nfs_doses_only(.nfs_adaptive_rows()), n_sim = 1L
+  ))
+})
+
+test_that("survival and adaptive runs need no observation under a block (#905)", {
+  # #906 review, F2: the block removes every observation and the doses stay, or
+  # it removes nothing from a doses-only template.
+  joint <- ferx_example("pktte_joint")
+  doses <- nfs_doses_only(utils::read.csv(joint$data, na.strings = "."))
+  surv <- function(m, d) nfs_bare(nfs_quiet(ferx_predict_survival(m, d, times = c(1, 5))))
+  by_hand <- surv(joint$model, doses)
+  expect_gt(nrow(by_hand), 0L)
+  expect_identical(surv(nfs_with_block(joint$model, "ignore = EVID == 0"), joint$data),
+                   by_hand)
+  expect_identical(surv(nfs_with_block(joint$model, "ignore = DV < 0"), doses), by_hand)
+
+  model <- .nfs_adaptive_model()
+  rows <- .nfs_adaptive_rows()
+  run <- function(m, d) {
+    nfs_bare(nfs_quiet(ferx_simulate_adaptive(m, d, n_sim = 1L, seed = 2L)))
+  }
+  by_hand <- run(model, nfs_doses_only(rows))
+  expect_gt(nrow(by_hand$doses), 0L)
+  expect_identical(run(nfs_with_block(model, "ignore = EVID == 0"), nfs_write(rows)),
+                   by_hand)
+
+  # A doses-only template is an empty prediction, block or not: the block that
+  # removes nothing is not to blame.
+  warfarin <- ferx_example("warfarin")
+  wdoses <- nfs_doses_only(utils::read.csv(warfarin$data, na.strings = "."))
+  expect_identical(
+    nrow(nfs_quiet(ferx_predict(nfs_with_block(warfarin$model, "ignore = DV < 0"), wdoses))),
+    0L
+  )
+})
+
+nfs_sim_warnings <- function(x) attr(x, "simulation_warnings", exact = TRUE)
+
+test_that("a subject the selection removes whole is named (#906 review, F5)", {
+  ex <- ferx_example("warfarin_data_selection")
+  rows <- utils::read.csv(ex$data, na.strings = ".")
+  low <- rows[rows$ID == 1, ]
+  low$ID <- 99
+  low$DV <- 0
+  data <- nfs_write(rbind(rows, low))
+  fit <- warfarin_sel_fit()
+  note <- paste0("W_SELECTION_SUBJECTS_REMOVED: the data selection removed every ",
+                 "record of 1 subject(s) (99)")
+  for (res in list(
+    nfs_quiet(ferx_predict(ex$model, data)),
+    nfs_quiet(ferx_simulate(ex$model, data, n_sim = 1L)),
+    nfs_quiet(ferx_predict(ex$model, data, fit = fit, selection = "fit"))
+  )) {
+    expect_false("99" %in% res$ID)
+    expect_identical(sum(startsWith(nfs_sim_warnings(res), note)), 1L)
+  }
+  # Nothing to say on the bundled data, for a subject `ignore_subjects` names,
+  # or when every record is read.
+  plain <- ferx_example("warfarin")
+  quiet <- list(
+    nfs_quiet(ferx_predict(ex$model, ex$data)),
+    nfs_quiet(ferx_predict(nfs_with_block(plain$model, "ignore_subjects = [2]"),
+                           plain$data)),
+    nfs_quiet(ferx_predict(ex$model, data, fit = fit))
+  )
+  for (res in quiet) {
+    expect_false(any(grepl("W_SELECTION_SUBJECTS_REMOVED", nfs_sim_warnings(res))))
+  }
+})
+
+test_that("ferx_predict() says why it returns no rows (#906 review, F6)", {
+  joint <- ferx_example("pktte_joint")
+  # The continuous endpoint is CMT 2; the event records stay.
+  res <- nfs_quiet(ferx_predict(nfs_with_block(joint$model, "ignore = CMT == 2"),
+                                joint$data))
+  expect_identical(nrow(res), 0L)
+  expect_true(any(startsWith(nfs_sim_warnings(res), "W_NOTHING_TO_PREDICT")))
+  full <- nfs_quiet(ferx_predict(joint$model, joint$data))
+  expect_gt(nrow(full), 0L)
+  expect_false(any(startsWith(nfs_sim_warnings(full), "W_NOTHING_TO_PREDICT")))
+})
+
+test_that("selection = \"fit\" on data it empties is refused too (#906 review, F9)", {
+  ex <- ferx_example("warfarin_data_selection")
+  rows <- utils::read.csv(ex$data, na.strings = ".")
+  rows$DV[rows$EVID == 0] <- 0
+  data <- nfs_write(rows)
+  fit <- warfarin_sel_fit()
+  nfs_expect_empty_refused(ferx_predict(ex$model, data, fit = fit, selection = "fit"))
+  nfs_expect_empty_refused(ferx_simulate(ex$model, data, n_sim = 1L, fit = fit,
+                                         selection = "fit"))
+  # Every record is still there under "all".
+  expect_identical(nrow(nfs_quiet(ferx_predict(ex$model, data, fit = fit))), 110L)
 })

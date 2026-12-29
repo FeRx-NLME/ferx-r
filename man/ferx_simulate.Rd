@@ -75,15 +75,16 @@ until the cumulative hazard reaches \code{-log U}, censoring at
 ignore it. \code{NULL} (default) leaves it unset.}
 
 \item{selection}{Which records of \code{data} are read, when \code{fit} is
-given. Without \code{fit}, \code{"fit"} is refused and the default reads
-the records the model file's own \code{[data_selection]} keeps, doses
-included, as \code{ferx_fit()} applies it (every record, when the file has
-no such block). A record with an empty \code{DV} never matches an
+given. Without \code{fit}, \code{"fit"} is refused and \code{"all"},
+written out or not, reads only the records the model file's own
+\code{[data_selection]} keeps, doses included, as \code{ferx_fit()}
+applies it (every record, when the file has no such block). A record with an empty \code{DV} never matches an
 \code{ignore} condition on \code{DV}, so a design template keeps its
 sampling rows under \code{ignore = DV < 1}, but it fails an
 \code{accept} condition on \code{DV} and is removed by
-\code{accept = DV >= 1}. A block that removes every observation is
-refused. With \code{fit}:
+\code{accept = DV >= 1}. A selection that leaves nothing to simulate or
+predict is refused, and a subject it removes whole is named in the
+\code{simulation_warnings} attribute. With \code{fit}:
 \describe{
 \item{\code{"all"}}{(default) every record in \code{data}, whatever
 data selection the fit was made with or the model file states.}
