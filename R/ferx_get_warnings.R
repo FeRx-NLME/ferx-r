@@ -348,6 +348,29 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
       "and compare the OFV before comparing models by it."
     ))
   }
+  if (grepl("W_ODE_SOLVE_UNFINISHED", message, fixed = TRUE)) {
+    # ferx-core #3738: solves that stopped before their last requested time. With
+    # none at the estimates the result stands; the search was only kept away.
+    finding <- if (grepl("Every solve at the final estimates finished", message, fixed = TRUE)) {
+      paste0(
+        "Some ODE solves during the search did not finish, so the parameter ",
+        "values they belong to were rejected. The predictions at the final ",
+        "estimates are complete, but a better fit may lie where a solve failed. "
+      )
+    } else {
+      paste0(
+        "Some ODE solves at the final estimates did not finish, so some ",
+        "predictions are NaN. "
+      )
+    }
+    return(paste0(
+      finding,
+      "Leave ode_method at \"auto\" or name a stiff method (\"rodas5p\"), or ",
+      "raise ode_max_steps. If a compartment empties completely (elimination by ",
+      "a power below 1, or switched off at 0), write the elimination so that it ",
+      "falls smoothly to 0."
+    ))
+  }
   if (grepl("W_ODE_SOLVER_ESCALATION_NOTE", message, fixed = TRUE)) {
     return(paste0(
       "ode_method = \"auto\" escalated to a stiff solver and the stiff ",
@@ -538,6 +561,15 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     # generic "standard errors unavailable" fallback instead of here. The text
     # below is unchanged and still speaks of a near-singular omega; wording that
     # distinguishes the two cases is a separate change.
+    if (grepl("objective at the estimates is not usable", message, fixed = TRUE)) {
+      # ferx-core #3738: no step is run where the fit has no objective. The other
+      # warnings on the fit say why.
+      return(paste0(
+        "The fit has no usable objective at its final estimates, so there are no ",
+        "standard errors to compute. The other warnings on this fit say why (for ",
+        "an ODE model, often a solve that did not finish). Resolve that and refit."
+      ))
+    }
     if (grepl("omega matrix is", message, ignore.case = TRUE)) {
       return(paste0(
         "Omega is near-singular at convergence. Consider a diagonal omega ",
@@ -1081,6 +1113,9 @@ ferx_get_warnings <- function(fit, as_df = FALSE) {
     # the optimizer sees and the specific remedy.
     init_not_representable = "A declared start value cannot be represented on the optimizer's packed scale, so it was moved before the first objective evaluation and the fit began from the value quoted above, not the declared one. The absence of an init_outside_bounds warning does not mean the declared values were used. Raise a theta, omega or sigma start above the 1e-10 log-packing floor (or FIX it), or move a free residual correlation away from +/-1, as the message says.",
     inflated_rse       = "The listed THETAs are imprecisely estimated: the data barely inform them. Check that the design covers them (e.g. absorption-phase samples for KA), consider fixing or removing them, and cross-check their intervals with ferx_sir().",
+    # ferx-core #3657: a combination of log-scaled THETAs with a standard error
+    # above 1. inflated_rse grades each THETA alone and can miss it.
+    practically_unidentifiable = "The data do not determine the combination of THETAs named above to within a factor of e, so their separate values cannot be trusted. Fix one of them from prior knowledge, reparameterise, replace a process that runs toward a limit by that limit, or change the design.",
     high_correlation   = "Highly correlated estimates are not separated by the data. Inspect fit$cor_matrix, then fix or remove one parameter of each pair, or reparameterise.",
     eta_shrinkage      = "EBE-based diagnostics (ETA-versus-covariate plots, IPRED, IWRES) are unreliable for the listed ETAs - do not screen covariates on them. Consider removing that IIV term, or a design that informs it.",
     eps_shrinkage      = "Negative EPS shrinkage means the residuals at the EBEs are larger than the residual error model allows. Inspect IWRES in fit$sdtab; if a SAEM fit, polish with method = c(\"saem\", \"focei\"), otherwise revisit the error model or the subjects it fits poorly.",

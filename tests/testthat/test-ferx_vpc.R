@@ -1429,15 +1429,14 @@ test_that("a data selection that drops one of two twin records leaves the kept o
 })
 
 test_that("the simulation reads the data as the fit did: no row or warning for a compartment the selection dropped (#892)", {
-  # Warfarin with its observations moved to CMT 2 and two scores per subject
-  # added on CMT 3, which `[data_selection] accept = CMT <= 2` drops. Under
+  # Warfarin, observed on CMT 2, with two scores per subject added on CMT 3,
+  # which `[data_selection] accept = CMT <= 2` drops. Under
   # selection = "all" the simulation held the CMT 3 rows and the engine
   # (ferx-core #3627) warned W_OBS_CMT_UNREAD, advising a `[data_selection]`
   # the model already has. Mutation: `selection = "fit"` removed from
   # .ferx_vpc_simulate().
   ex <- ferx_example("warfarin")
   d <- utils::read.csv(ex$data, colClasses = "character", check.names = FALSE)
-  d$CMT[d$EVID == "0"] <- "2"
   ids <- unique(d$ID)
   score <- d[rep(1L, 2L * length(ids)), , drop = FALSE]
   score$ID <- rep(ids, each = 2L)

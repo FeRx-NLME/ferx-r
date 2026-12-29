@@ -4,11 +4,10 @@
 
 - **ferx now builds against ferx-core 0.5.0** (the
   [`release-0.5.0`](https://github.com/FeRx-NLME/ferx-core/tree/release-0.5.0)
-  branch, commit `ccc1d30d`). Read the engine's changes before upgrading: its
-  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/ccc1d30d737863f32f6c015b7e36fbff27d25e64/CHANGELOG.md)
-  up to its 0.5.0 cut-off, and the entries after it, still pending as
-  [`changelog.d/`](https://github.com/FeRx-NLME/ferx-core/tree/ccc1d30d737863f32f6c015b7e36fbff27d25e64/changelog.d)
-  fragments until the engine release assembles them. Engine changes reach
+  branch, commit `057ac5af`). Read the engine's changes before upgrading: its
+  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/057ac5afdfec17806b0a0de924ef3d6e6a2a66df/CHANGELOG.md)
+  lists the known issues and the results that can change at the top of its
+  0.5.0 section. Engine changes reach
   every `ferx_fit()`, `ferx_model_validate()`, `ferx_predict()` and
   `ferx_simulate()` call without an entry of their own below, which describes
   the changes that reach R through the package's own code. Random-effect
@@ -2257,6 +2256,32 @@
   Code that indexes these by the comma names must switch to the new ones;
   bundles reloaded with `ferx_load_fit()` take the new names as well.
 
+- **A minus sign in front of a power applies to the whole power**
+  ([ferx-core #3778](https://github.com/FeRx-NLME/ferx-core/issues/3778)): `-X^2` in a model file is now `-(X^2)`, as in R and NONMEM. It
+  was read as `(-X)^2`. Refit a model that has one.
+
+- **An `SS = 1` dose record cancels the `ADDL` doses still due**, as in NONMEM
+  ([ferx-core #3762](https://github.com/FeRx-NLME/ferx-core/issues/3762)). They were still given after it, without a warning. Refit a model
+  whose data has such a record.
+
+- **`TAD` after an `SS = 1` dose keeps counting past `II` until the next dose in the data**
+  ([ferx-core #3786](https://github.com/FeRx-NLME/ferx-core/issues/3786)). It used to restart at every multiple of `II`. Predictions of a
+  model that reads `TAD` in `[odes]` could then depend on the other sample times. The `TAD`
+  column of `fit$sdtab` and `ferx_vpc(idv = "TAD")` follow the new rule: a trough at exactly
+  `II` reads `II`, not 0.
+
+- **A model search started with another ferx version cannot be resumed**
+  ([ferx-core #3768](https://github.com/FeRx-NLME/ferx-core/issues/3768)): `resume = TRUE` on its directory stops with an error. Run the
+  search again.
+
+- **An ODE solve that does not finish now counts as failed**
+  ([ferx-core #3738](https://github.com/FeRx-NLME/ferx-core/pull/3738), pinned in #900). When the solver ran out of
+  `ode_max_steps`, the times it had not reached repeated the last value it had, and were scored:
+  an OFV could be wrong by orders of magnitude. Those predictions are now `NaN`, and the fit
+  rejects such parameter values. `W_ODE_SOLVE_UNFINISHED` counts them, with guidance in
+  `ferx_get_warnings()`. A fit without a usable objective no longer has standard errors. Leave
+  `ode_method` at `"auto"`, name a stiff method, or raise `ode_max_steps`.
+
 ## New features
 
 - **New bundled example `mbma_canakinumab`**: the canakinumab rheumatoid-arthritis
@@ -2275,8 +2300,8 @@
 - **Recurrent time-to-event with an ODE-accumulated hazard** (#876,
   ferx-core #3152): `type = rtte, clock = forward` with an `[event_model]`
   `hazard = ...` (joint PK-RTTE) now fits; each gap scores off the one
-  integrated cumulative hazard. `clock = reset` with an ODE hazard is still
-  refused, and `ferx_simulate()` refuses the model (`E_TTE_NOT_SIMULATABLE`).
+  integrated cumulative hazard. `clock = reset` fits too
+  (ferx-core #3507), and `ferx_simulate()` simulates both.
 
 - **`ferx_vpc_cif()` warns about a stratum with no band** (#876,
   ferx-core #3115): its `warnings` carry `W_VPC_EMPTY_STRATUM`, as the other
@@ -3871,6 +3896,20 @@
   - **Faster Laplace and AGQ fits**: predicted EBE warm starts and cheaper
     quadrature gradient sweeps
     ([ferx-core #2549](https://github.com/FeRx-NLME/ferx-core/issues/2549)).
+
+- **Faster Laplace fits and standard errors from the ferx-core pin** (#901), most of all with
+  inter-occasion variability or many random effects ([#3739](https://github.com/FeRx-NLME/ferx-core/pull/3739)).
+
+- **Faster fits from the ferx-core pin** (#900): closed-form models, most of all with inter-occasion
+  variability, linear and stiff ODE models, SDE models, and fits on many threads
+  ([#3724](https://github.com/FeRx-NLME/ferx-core/pull/3724), [#3735](https://github.com/FeRx-NLME/ferx-core/pull/3735),
+  [#3737](https://github.com/FeRx-NLME/ferx-core/pull/3737)). Results can differ from earlier versions in the last digits.
+
+- **More engine features** (#898): ordered comparisons on `ID` in `[data_selection]`
+  ([ferx-core #3641](https://github.com/FeRx-NLME/ferx-core/issues/3641)); the exact Hessian for the trust-region optimizer
+  (`settings = list(trust_region_hessian = "exact")`, [ferx-core #3638](https://github.com/FeRx-NLME/ferx-core/issues/3638)); and the
+  warning `practically_unidentifiable`, with guidance in `ferx_get_warnings()`
+  ([ferx-core #3657](https://github.com/FeRx-NLME/ferx-core/issues/3657)).
 
 ## Bug fixes
 
@@ -6101,6 +6140,56 @@
     like every other expression
     ([ferx-core #1331](https://github.com/FeRx-NLME/ferx-core/issues/1331)).
     Fits are unaffected: a missing column is refused before any fit.
+
+- **`FIX` thetas keep their value in multi-start fits and model searches**
+  ([ferx-core #3768](https://github.com/FeRx-NLME/ferx-core/issues/3768)). With `n_starts > 1`, and in searches by default, every start but
+  the first moved them, and the result reported the moved value as fixed.
+
+- **Closed-form models: wrong predictions or objectives around infusion ends and resets**
+  (ferx-core [#3760](https://github.com/FeRx-NLME/ferx-core/issues/3760), [#3764](https://github.com/FeRx-NLME/ferx-core/issues/3764), [#3770](https://github.com/FeRx-NLME/ferx-core/issues/3770)). They needed an infusion end or a
+  dose arrival that coincides, or nearly coincides, with another event, such as a reset, and gave no
+  warning.
+
+- **Fits with a steady-state infusion and an estimated duration or rate no longer run without
+  end** (ferx-core [#3761](https://github.com/FeRx-NLME/ferx-core/issues/3761), [#3766](https://github.com/FeRx-NLME/ferx-core/issues/3766), [#3774](https://github.com/FeRx-NLME/ferx-core/issues/3774)). Such a fit can still end as
+  not converged; `settings = list(optimizer = "bobyqa", n_starts = 5)` helps
+  ([ferx-core #3780](https://github.com/FeRx-NLME/ferx-core/issues/3780)).
+
+- **`method = "foce"` no longer scores a subject whose ODE solve at `eta = 0` did not finish**
+  ([ferx-core #3767](https://github.com/FeRx-NLME/ferx-core/issues/3767)), which gave a wrong OFV and wrong estimates.
+
+- **`method = "laplace"` on ODE models reaches the optimum more reliably, with right standard
+  errors** ([ferx-core #3757](https://github.com/FeRx-NLME/ferx-core/pull/3757), pinned in #904). The default `ode_abstol` is
+  `1e-8` for such fits, for `1e-6` did not control the second derivatives they use: fits stopped
+  short as not converged, and standard errors could be far off. A value you set is kept. Some
+  models take up to a third more time.
+
+- **A dose into a compartment that had emptied is no longer partly lost**
+  ([ferx-core #3746](https://github.com/FeRx-NLME/ferx-core/pull/3746), pinned in #902). It affected ODE models with an
+  elimination by a power below 1, such as `central^0.7`, under the default solver, without a warning.
+
+- **ODE models with `igd()`, `transit()` or another built-in absorption input give the same fit on
+  every number of threads** ([ferx-core #3745](https://github.com/FeRx-NLME/ferx-core/pull/3745), pinned in #902). Their OFV can
+  differ slightly from earlier versions.
+
+- **Steady-state doses in closed-form models with time-varying covariates, inter-occasion
+  variability or resets use the exact steady state**
+  ([ferx-core #3735](https://github.com/FeRx-NLME/ferx-core/pull/3735), pinned in #900), instead of a limited number of
+  doses. Where none exists (`CL` of 0, for example) a warning says so.
+
+- **Fits with `method = "saem"`, `"imp"` or `"impmap"` no longer converge to a wrong typical
+  value beside a fixed one under `block_omega`**
+  ([ferx-core #3717](https://github.com/FeRx-NLME/ferx-core/pull/3717), pinned in #898). With the typical value of one of two
+  correlated random effects `FIX`, on a bound or without a mu-reference, the other settled away
+  from the maximum of the likelihood, whatever the number of iterations. Refit such models.
+
+- **Engine fixes from the new ferx-core pin** (#898): a FOCEI fit whose error magnitude reads
+  `sqrt(IPRED)` no longer fails on a prediction of exactly 0
+  ([#3710](https://github.com/FeRx-NLME/ferx-core/pull/3710)); an infusion under a bioavailability of zero delivers nothing instead
+  of the whole dose ([#3700](https://github.com/FeRx-NLME/ferx-core/pull/3700)); a wrapped `ignore_subjects` list is read to its
+  closing bracket, and a malformed `[data_selection]` line is an error instead of being skipped
+  ([#3640](https://github.com/FeRx-NLME/ferx-core/issues/3640)); `estimate_natural` is filled for every theta on the log or logit
+  scale, however the model writes it ([#3624](https://github.com/FeRx-NLME/ferx-core/issues/3624)).
 
 ## Documentation
 
