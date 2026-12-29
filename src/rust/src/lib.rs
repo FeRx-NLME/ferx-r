@@ -12,6 +12,7 @@ use extendr_api::prelude::*;
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use ferx_core::cancel::CancelFlag;
+use ferx_core::io::datareader::SelectionFilter;
 use ferx_core::parser::model_parser::{
     DataBindings, LevelBinding, LevelBindings, LevelContrast, ParseBindings,
 };
@@ -903,25 +904,14 @@ fn ferx_rust_simulate(
             Ok(p) => p,
             Err(e) => return Err(format!("Error parsing model: {e}")),
         };
-        let iov_col = parsed.fit_options.iov_column.clone();
 
         // Simulation reads a missing `DV` as a design point, not as a forgotten
         // `MDV=1` (ferx-core #957): here the DV is the column being produced, so
         // `DV = .` at a sampling time means "simulate here". `MDV=1` still excludes
-        // the record, and fitting keeps the skip.
-        let (mut population, _) =
-            match ferx_core::api::read_population_for_simulation(
-                &parsed.model,
-                &parsed.covariate_decls,
-                data_path,
-                None,
-                iov_col.as_deref(),
-                None,
-                &parsed.column_map,
-            ) {
-                Ok(r) => r,
-                Err(e) => return Err(format!("Error reading data: {e}")),
-            };
+        // the record, and fitting keeps the skip. Without a fit, the records are
+        // the ones the model file's `[data_selection]` keeps (ferx-r #905).
+        let selection = model_file_selection(&parsed)?;
+        let mut population = read_design_population(&parsed, data_path, selection.as_ref())?;
 
         // A level block's theta layout comes from this design: the model's own
         // initial values drive it, so the design's levels are the right ones
@@ -946,7 +936,7 @@ fn ferx_rust_simulate(
         // (ferx-r #836). The occasions are the ones derived above.
         let supplied = supplied_sim_etas("ferx_simulate", &parsed.model, &etas)?;
         let params = &parsed.model.default_params;
-        let output = match &supplied {
+        let mut output = match &supplied {
             None => ferx_core::simulate_with_options_diag(
                 &parsed.model, &population, params, n_sim as usize, &opts,
             ),
@@ -955,6 +945,7 @@ fn ferx_rust_simulate(
             ),
         }
         .map_err(|e| engine_refusal("Error simulating: ", e))?;
+        note_nothing_simulated(&mut output, &population);
 
         // `output.warnings` already carries the data reader's findings: ferx-core
         // #1410 folds `population.warnings` into it (minus the ones the model
@@ -1053,6 +1044,7 @@ fn ferx_rust_simulate_from_fit(
             &reading,
             &fitted,
             read_design_population,
+            true,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
         // `derive_fit_occasions_with_rule`.
@@ -1090,7 +1082,7 @@ fn ferx_rust_simulate_from_fit(
             iov_occasion: if supplied.is_some() { rule } else { None },
             ..Default::default()
         };
-        let output = match &supplied {
+        let mut output = match &supplied {
             None => ferx_core::simulate_with_options_diag(
                 &parsed.model, &population, &params, n_sim as usize, &opts,
             ),
@@ -1099,6 +1091,7 @@ fn ferx_rust_simulate_from_fit(
             ),
         }
         .map_err(|e| engine_refusal("Error simulating: ", e))?;
+        note_nothing_simulated(&mut output, &population);
         // Reader findings are already in `output.warnings`; see `ferx_rust_simulate`.
         Ok(attach_sim_warnings(
             attach_sim_parameters(sim_results_to_df(&output.results), &output, &parsed.model),
@@ -1487,19 +1480,27 @@ fn simulate_adaptive(
     // Simulation reads a missing `DV` as a design point, not as a forgotten
     // `MDV=1` (ferx-core #957): here the DV is the column being produced, so
     // `DV = .` at a sampling time means "simulate here". `MDV=1` still excludes
-    // the record, and fitting keeps the skip.
-    let (mut population, _) = match ferx_core::api::read_population_for_simulation(
+    // the record, and fitting keeps the skip. Without a fit, the records are the
+    // ones the model file's `[data_selection]` keeps (ferx-r #905); with one,
+    // every record in `data`, as the other from-fit steps read by default.
+    let selection = match &fit {
+        None => model_file_selection(&parsed).map_err(|e| format!("ferx_simulate_adaptive: {e}"))?,
+        Some(_) => None,
+    };
+    let (population, _) = match ferx_core::api::read_population_for_simulation(
         &parsed.model,
         &parsed.covariate_decls,
         data_path,
         None,
         iov_col.as_deref(),
-        None,
+        selection.as_ref(),
         &parsed.column_map,
     ) {
         Ok(r) => r,
         Err(e) => return Err(format!("ferx_simulate_adaptive: error reading data: {e}")),
     };
+    let mut population = selected_population(population, selection.as_ref(), false)
+        .map_err(|e| prefix_refusal("ferx_simulate_adaptive: ", e))?;
 
     let mut fit_result: Option<FitResult> = None;
     let (params, occasion_notes) = match &fit {
@@ -2422,6 +2423,7 @@ fn ferx_rust_simulate_with_uncertainty(
             &reading,
             &fitted,
             read_design_population,
+            true,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
         // `derive_fit_occasions`.
@@ -2473,11 +2475,14 @@ fn ferx_rust_simulate_with_uncertainty(
         // `output.warnings` carries the skipped-draw notes and core's non-fit bundle,
         // reader findings included through its one filter (ferx-r #426).
         Ok(match ferx_core::simulate_with_uncertainty_diag(&parsed.model, &population, &fit_result, &opts) {
-            Ok(output) => attach_sim_warnings(
-                attach_sim_parameters(sim_results_to_df(&output.results), &output, &parsed.model),
-                occasion_notes,
-                &output,
-            ),
+            Ok(mut output) => {
+                note_nothing_simulated(&mut output, &population);
+                attach_sim_warnings(
+                    attach_sim_parameters(sim_results_to_df(&output.results), &output, &parsed.model),
+                    occasion_notes,
+                    &output,
+                )
+            }
             Err(e) => return Err(engine_refusal("simulate_with_uncertainty error: ", e)),
         })
     })
@@ -2499,25 +2504,15 @@ fn ferx_rust_predict(
             Ok(p) => p,
             Err(e) => return Err(format!("Error parsing model: {e}")),
         };
-        let iov_col = parsed.fit_options.iov_column.clone();
 
-        // `predict()` never reads the DV -- PRED is the column it produces -- so a
-        // design template (`DV = .` at every sampling time) is as valid here as it is
+        // PRED does not depend on the DV -- it is the column `predict()` produces -- so
+        // a design template (`DV = .` at every sampling time) is as valid here as it is
         // for `simulate()`, and reading it with the fitting policy would return an
         // empty frame (ferx-core #957, ferx-r #286). `MDV=1` still excludes the record.
-        let (mut population, _) =
-            match ferx_core::api::read_population_for_simulation(
-                &parsed.model,
-                &parsed.covariate_decls,
-                data_path,
-                None,
-                iov_col.as_deref(),
-                None,
-                &parsed.column_map,
-            ) {
-                Ok(r) => r,
-                Err(e) => return Err(format!("Error reading data: {e}")),
-            };
+        // Without a fit, the records are the ones the model file's
+        // `[data_selection]` keeps (ferx-r #905), and only its conditions read the DV.
+        let selection = model_file_selection(&parsed)?;
+        let mut population = read_design_population(&parsed, data_path, selection.as_ref())?;
 
         // A level block's theta layout comes from this design: the model's own
         // initial values drive it, so the design's levels are the right ones
@@ -2527,6 +2522,7 @@ fn ferx_rust_predict(
         // The occasions a model-file `iov_occasion` rule derives (ferx-r #523):
         // the reader fills them from `iov_column` only.
         let occasion_notes = derive_file_occasions(&parsed, &mut population);
+        note_nothing_to_predict(&mut population);
 
         let output = ferx_core::predict_diag(&parsed.model, &population, &parsed.model.default_params)
             .map_err(|e| engine_refusal("Error predicting: ", e))?;
@@ -2618,12 +2614,14 @@ fn ferx_rust_predict_from_fit(
             &reading,
             &fitted,
             read_design_population,
+            true,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
         // `derive_fit_occasions`.
         let occasion_notes =
             derive_fit_occasions("ferx_predict", &parsed, &mut population, iov_occasion)?
                 .after_fingerprint(fingerprint_notes);
+        note_nothing_to_predict(&mut population);
 
         let params = match params_from_fit(
             &parsed.model,
@@ -2711,20 +2709,11 @@ fn ferx_rust_predict_survival(model_path: &str, data_path: &str, times: Vec<f64>
             Ok(p) => p,
             Err(e) => return Err(format!("Error parsing model: {e}")),
         };
-        let iov_col = parsed.fit_options.iov_column.clone();
 
-        let (mut population, _) = match ferx_core::api::read_population_for(
-            &parsed.model,
-            &parsed.covariate_decls,
-            data_path,
-            None,
-            iov_col.as_deref(),
-            None,
-            &parsed.column_map,
-        ) {
-            Ok(r) => r,
-            Err(e) => return Err(format!("Error reading data: {e}")),
-        };
+        // Without a fit, the records are the ones the model file's
+        // `[data_selection]` keeps (ferx-r #905).
+        let selection = model_file_selection(&parsed)?;
+        let mut population = read_vpc_tte_population(&parsed, data_path, selection.as_ref())?;
 
         // A level block's theta layout comes from this design: the model's own
         // initial values drive it, so the design's levels are the right ones
@@ -2830,6 +2819,7 @@ fn ferx_rust_predict_survival_from_fit(
             &reading,
             &fitted,
             read_vpc_tte_population,
+            false,
         )?;
         // The occasions the fit derived, under its own rule (ferx-r #523); see
         // `derive_fit_occasions`.
@@ -3360,13 +3350,15 @@ struct VpcRun {
 }
 
 impl VpcRun {
-    /// At the model file's initial values. A level block's theta layout comes
+    /// At the model file's initial values, on the records its `[data_selection]`
+    /// keeps (ferx-r #905). A level block's theta layout comes
     /// from this design (ferx-r #370), and a model-file `iov_occasion` rule
     /// derives the occasions (ferx-r #523); see `ferx_rust_predict_survival`.
     fn at_model_file(model_path: &str, data_path: &str) -> std::result::Result<Self, String> {
         let mut parsed = ferx_core::parse_full_model_file(Path::new(model_path))
             .map_err(|e| format!("Error parsing model: {e}"))?;
-        let mut population = read_vpc_tte_population(&parsed, data_path)?;
+        let selection = model_file_selection(&parsed)?;
+        let mut population = read_vpc_tte_population(&parsed, data_path, selection.as_ref())?;
         bind_design(&mut parsed, model_path, &mut population).map_err(|e| e.refusal(""))?;
         let notes = derive_file_occasions(&parsed, &mut population);
         let params = parsed.model.default_params.clone();
@@ -3401,6 +3393,7 @@ impl VpcRun {
             &reading,
             &fitted,
             read_vpc_tte_population,
+            false,
         )?;
         let notes = derive_fit_occasions(entry_point, &parsed, &mut population, iov_occasion)?
             .after_fingerprint(fingerprint_notes);
@@ -3522,12 +3515,130 @@ fn tte_endpoint_is_repeated(model: &CompiledModel, cmt: Option<usize>) -> Option
     }
 }
 
-/// The observed population a Kaplan-Meier VPC is drawn against. Unlike
-/// simulation's reader, this one reads `DV`: the event / censoring codes are
-/// the observed curve.
+/// The model file's own `[data_selection]`, `None` when it states none: the
+/// records a step without a fit reads (ferx-r #905), as `ferx_fit()` does. A
+/// from-fit step does not use it: `selection = "all"` reads every record, and
+/// `"fit"` replays the fit's recorded selection (`read_fit_population`).
+fn model_file_selection(
+    parsed: &ParsedModel,
+) -> std::result::Result<Option<SelectionFilter>, String> {
+    let filter = SelectionFilter::from_opts(
+        &parsed.fit_options.ignore_exprs,
+        &parsed.fit_options.accept_exprs,
+        &parsed.fit_options.ignore_subjects,
+    )
+    .map_err(|e| format!("Error in [data_selection]: {e}"))?;
+    Ok((!filter.is_empty()).then_some(filter))
+}
+
+/// Refuse a population a data selection left nothing in, with `ferx_fit()`'s
+/// code: the step would return an empty table that looks like a result (ferx-r
+/// #905). Nothing is left when the selection removed every subject, or, for a
+/// step whose rows are the observations (`needs_observations`), every
+/// observation; survival curves and an adaptive run need only subjects. A read
+/// without a selection records no exclusions, so it always passes.
+fn refuse_empty_selection(
+    population: &Population,
+    needs_observations: bool,
+) -> std::result::Result<(), String> {
+    let Some(x) = &population.exclusions else { return Ok(()) };
+    let no_subject = population.subjects.is_empty() && !x.excluded_subject_ids.is_empty();
+    let no_observation =
+        needs_observations && x.n_obs_excluded > 0 && population.n_scored_records() == 0;
+    if !(no_subject || no_observation) {
+        return Ok(());
+    }
+    Err(coded_refusal(
+        RecordKind::Engine,
+        "E_NO_SCORED_OBSERVATIONS",
+        format!(
+            "Error reading data: the data selection (the model file's `[data_selection]`, or \
+             the fit's) leaves nothing to simulate or predict: it removed {} observation \
+             row(s), {} dose(s) and {} subject(s) entirely. Check its `ignore` / `accept` \
+             clauses. An empty `DV` fails an `accept` condition on `DV`, and a placeholder \
+             `DV = 0` meets `ignore = DV < 1`.",
+            x.n_obs_excluded,
+            x.n_dose_excluded,
+            x.excluded_subject_ids.len()
+        ),
+    ))
+}
+
+/// Say which subjects a data selection removed whole. The engine warns about a
+/// subject that keeps some of its records and only records one that keeps none
+/// (#906 review, F5). `named` holds the subjects `ignore_subjects` lists, which
+/// need no message. The note joins the reader's own findings, so it reaches
+/// `simulation_warnings` through core's one filter.
+fn note_removed_subjects(population: &mut Population, named: &[String]) {
+    let Some(x) = &population.exclusions else { return };
+    let removed: Vec<&str> = x
+        .excluded_subject_ids
+        .iter()
+        .filter(|id| !named.contains(*id))
+        .map(String::as_str)
+        .collect();
+    if removed.is_empty() {
+        return;
+    }
+    let shown = removed.iter().take(5).copied().collect::<Vec<_>>().join(", ");
+    let more = if removed.len() > 5 { ", ..." } else { "" };
+    let note = format!(
+        "W_SELECTION_SUBJECTS_REMOVED: the data selection removed every record of {} \
+         subject(s) ({shown}{more}), so the result does not hold them.",
+        removed.len()
+    );
+    population.warnings.push(note);
+}
+
+/// Say why `ferx_predict()` returns no rows: it gives one per continuous
+/// observation, and `population` holds none (#906 review, F6).
+fn note_nothing_to_predict(population: &mut Population) {
+    if population.n_obs() == 0 {
+        population.warnings.push(
+            "W_NOTHING_TO_PREDICT: the data hold no continuous observation, so ferx_predict() \
+             returns no rows. It gives one row per continuous observation."
+                .to_string(),
+        );
+    }
+}
+
+/// Say why a simulation returns no rows when `population` holds no record to
+/// simulate at, e.g. a doses-only template (#906 review, N2). Read off the
+/// output too, so an endpoint the engine simulates without a record is no
+/// false alarm; a run left empty for another reason keeps the engine's own
+/// message only. It gives no advice: which records to add depends on the
+/// endpoint (one per subject for a time to event) and on `selection`.
+fn note_nothing_simulated(output: &mut ferx_core::SimulationOutput, population: &Population) {
+    if output.results.is_empty() && population.n_scored_records() == 0 {
+        output.warnings.push(
+            "W_NOTHING_TO_SIMULATE: no observation record was read from the data, so the \
+             simulation returns no rows."
+                .to_string(),
+        );
+    }
+}
+
+/// A population read without a fit under `selection`, checked and annotated:
+/// see `refuse_empty_selection` and `note_removed_subjects`.
+fn selected_population(
+    mut population: Population,
+    selection: Option<&SelectionFilter>,
+    needs_observations: bool,
+) -> std::result::Result<Population, String> {
+    refuse_empty_selection(&population, needs_observations)?;
+    if let Some(filter) = selection {
+        note_removed_subjects(&mut population, &filter.ignore_subject_ids);
+    }
+    Ok(population)
+}
+
+/// The observed population a survival prediction or a Kaplan-Meier VPC runs
+/// on. Unlike simulation's reader, this one reads `DV`: the event / censoring
+/// codes are the observed curve. `selection`: see `read_design_population`.
 fn read_vpc_tte_population(
     parsed: &ParsedModel,
     data_path: &str,
+    selection: Option<&SelectionFilter>,
 ) -> std::result::Result<Population, String> {
     let iov_col = parsed.fit_options.iov_column.clone();
     ferx_core::api::read_population_for(
@@ -3536,20 +3647,22 @@ fn read_vpc_tte_population(
         data_path,
         None,
         iov_col.as_deref(),
-        None,
+        selection,
         &parsed.column_map,
     )
-    .map(|(population, _)| population)
     .map_err(|e| format!("Error reading data: {e}"))
+    .and_then(|(population, _)| selected_population(population, selection, false))
 }
 
 /// A design a simulate / predict step runs on, read with simulation's
 /// missing-DV policy (ferx-core #957): a `DV = .` sampling row is a design
 /// point, since the DV is the column being produced. `MDV=1` still excludes
-/// the record. No `[data_selection]`: every record in `data` is read.
+/// the record. `selection` is `model_file_selection` without a fit; `None`
+/// reads every record in `data`.
 fn read_design_population(
     parsed: &ParsedModel,
     data_path: &str,
+    selection: Option<&SelectionFilter>,
 ) -> std::result::Result<Population, String> {
     let iov_col = parsed.fit_options.iov_column.clone();
     ferx_core::api::read_population_for_simulation(
@@ -3558,11 +3671,11 @@ fn read_design_population(
         data_path,
         None,
         iov_col.as_deref(),
-        None,
+        selection,
         &parsed.column_map,
     )
-    .map(|(population, _)| population)
     .map_err(|e| format!("Error reading data: {e}"))
+    .and_then(|(population, _)| selected_population(population, selection, true))
 }
 
 /// How a from-fit step reads its data, the `fit_reading` list
@@ -3679,13 +3792,20 @@ fn read_fit_population(
         &parsed.model,
         &population,
     )?;
+    // On the fit's own data, which the fingerprint marks, the subjects are the
+    // fit's and `fit$exclusions` already names the ones it left out.
+    if reading.population_fingerprint.is_empty() {
+        note_removed_subjects(&mut population, &settings.ignore_subjects);
+    }
     Ok((population, notes))
 }
 
 /// The population a from-fit step runs on, on the fit's bindings: as the fit
 /// read it under `selection = "fit"` (`read_fit_population`, with
 /// `"{entry_point}: "` leading a fingerprint refusal), else every record in
-/// `data` as `read_all` reads it, the step's own reader (ferx-r #793).
+/// `data` as `read_all` reads it, the step's own reader (ferx-r #793). A fit
+/// selection that leaves nothing is refused; `needs_observations`: see
+/// `refuse_empty_selection`.
 #[allow(clippy::too_many_arguments)]
 fn read_population_from_fit(
     entry_point: &str,
@@ -3694,15 +3814,22 @@ fn read_population_from_fit(
     data_path: &str,
     reading: &FitReading,
     fitted: &DataBindings,
-    read_all: impl FnOnce(&ParsedModel, &str) -> std::result::Result<Population, String>,
+    read_all: impl FnOnce(
+        &ParsedModel,
+        &str,
+        Option<&SelectionFilter>,
+    ) -> std::result::Result<Population, String>,
+    needs_observations: bool,
 ) -> std::result::Result<(Population, FingerprintNotes), String> {
     if reading.fit_rows {
         let prefix = format!("{entry_point}: ");
-        return read_fit_population(
+        let (population, notes) = read_fit_population(
             entry_point, &prefix, parsed, model_path, data_path, reading, fitted,
-        );
+        )?;
+        refuse_empty_selection(&population, needs_observations)?;
+        return Ok((population, notes));
     }
-    let mut population = read_all(parsed, data_path)?;
+    let mut population = read_all(parsed, data_path, None)?;
     bind_design_from_fit(parsed, model_path, &mut population, fitted)
         .map_err(|e| e.refusal(""))?;
     sync_fit_ode_solver(parsed, reading.scoring.as_ref());
@@ -8288,7 +8415,8 @@ fn restore_trailing_comments(source: &str, rendered: &str) -> String {
 /// withholds (`W_NO_DOSES` / `W_CMT_DEFAULTED` on a compartment-free model,
 /// `W_NO_DOSES` on the adaptive path; ferx-r #426, ferx-core #1645). Taking the
 /// result rather than a `Vec<String>` makes relaying the raw list a compile
-/// error (ferx-r #432). `glue_notes` holds the notes the glue itself writes,
+/// error (ferx-r #432). The one glue note in that bundle is
+/// `note_nothing_simulated`'s, which is about the output. `glue_notes` holds the notes the glue itself writes,
 /// which come first; its type, `OccasionNotes`, is built only by
 /// `derive_file_occasions` and `derive_fit_occasions`, so it is closed too.
 fn attach_sim_warnings(mut df: Robj, glue_notes: OccasionNotes, diag: &impl CoreDiag) -> Robj {
@@ -12091,15 +12219,7 @@ fn ferx_rust_inits_from_nca(model_path: &str, data_path: &str, method: &str) -> 
         // TIME column" while ferx_predict()/ferx_fit() read it fine (ferx-r #391).
         // The model file's `[data_selection]` is applied too, so the NCA runs on
         // the rows a fit with `inits_from_nca` would see.
-        let filter = match ferx_core::io::datareader::SelectionFilter::from_opts(
-            &parsed.fit_options.ignore_exprs,
-            &parsed.fit_options.accept_exprs,
-            &parsed.fit_options.ignore_subjects,
-        ) {
-            Ok(f) => f,
-            Err(e) => return Err(format!("Error in [data_selection]: {e}")),
-        };
-        let filter_opt = if filter.is_empty() { None } else { Some(&filter) };
+        let selection = model_file_selection(&parsed)?;
 
         let (population, _) = match ferx_core::api::read_population_for(
             &parsed.model,
@@ -12107,7 +12227,7 @@ fn ferx_rust_inits_from_nca(model_path: &str, data_path: &str, method: &str) -> 
             data_path,
             None,
             iov_col.as_deref(),
-            filter_opt,
+            selection.as_ref(),
             &parsed.column_map,
         ) {
             Ok(r) => r,
