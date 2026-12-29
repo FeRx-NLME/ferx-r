@@ -142,7 +142,7 @@ Pick the tag that fits:
 |---|---|---|
 | `latest` | the newest `main` build (development) | with every merge that changes the image |
 | `release` | the newest release | when a newer version is released |
-| `0.5.0` / `v0.5.0` | exactly that release (from the first release after 0.4.0 on) | never |
+| `0.5.0` / `v0.5.0` | exactly that release | never |
 | `<sha>` | one `main` build, by ferx-r commit (full or 7-character short) | never |
 
 Release tags are published once and never replaced: the workflow refuses to
