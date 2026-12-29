@@ -375,7 +375,11 @@ test_that("selection = \"fit\" on data it empties is refused too (#906 review, F
 })
 
 test_that("a simulation without observations says why it is empty (#906 review, N2)", {
-  warned <- function(x) any(startsWith(nfs_sim_warnings(x), "W_NOTHING_TO_SIMULATE"))
+  # The whole text: advice to add records at each time would be wrong for a
+  # time to event, and under `selection = "fit"` (round 3, R1 and R2).
+  note <- paste0("W_NOTHING_TO_SIMULATE: no observation record was read from the ",
+                 "data, so the simulation returns no rows.")
+  warned <- function(x) note %in% nfs_sim_warnings(x)
   joint <- ferx_example("pktte_joint")
   jrows <- utils::read.csv(joint$data, na.strings = ".")
   ex <- ferx_example("warfarin_data_selection")
@@ -401,6 +405,6 @@ test_that("a simulation without observations says why it is empty (#906 review, 
     nfs_quiet(ferx_simulate(joint$model, events, n_sim = 1L, horizon = 10))
   )) {
     expect_gt(nrow(res), 0L)
-    expect_false(warned(res))
+    expect_false(any(grepl("W_NOTHING_TO_SIMULATE", nfs_sim_warnings(res))))
   }
 })

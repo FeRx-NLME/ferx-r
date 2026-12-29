@@ -3606,12 +3606,13 @@ fn note_nothing_to_predict(population: &mut Population) {
 /// simulate at, e.g. a doses-only template (#906 review, N2). Read off the
 /// output too, so an endpoint the engine simulates without a record is no
 /// false alarm; a run left empty for another reason keeps the engine's own
-/// message only.
+/// message only. It gives no advice: which records to add depends on the
+/// endpoint (one per subject for a time to event) and on `selection`.
 fn note_nothing_simulated(output: &mut ferx_core::SimulationOutput, population: &Population) {
     if output.results.is_empty() && population.n_scored_records() == 0 {
         output.warnings.push(
-            "W_NOTHING_TO_SIMULATE: the data hold no observation record, so the simulation \
-             returns no rows. Add a record with an empty `DV` (`.`) at each time to simulate."
+            "W_NOTHING_TO_SIMULATE: no observation record was read from the data, so the \
+             simulation returns no rows."
                 .to_string(),
         );
     }
@@ -8414,7 +8415,8 @@ fn restore_trailing_comments(source: &str, rendered: &str) -> String {
 /// withholds (`W_NO_DOSES` / `W_CMT_DEFAULTED` on a compartment-free model,
 /// `W_NO_DOSES` on the adaptive path; ferx-r #426, ferx-core #1645). Taking the
 /// result rather than a `Vec<String>` makes relaying the raw list a compile
-/// error (ferx-r #432). `glue_notes` holds the notes the glue itself writes,
+/// error (ferx-r #432). The one glue note in that bundle is
+/// `note_nothing_simulated`'s, which is about the output. `glue_notes` holds the notes the glue itself writes,
 /// which come first; its type, `OccasionNotes`, is built only by
 /// `derive_file_occasions` and `derive_fit_occasions`, so it is closed too.
 fn attach_sim_warnings(mut df: Robj, glue_notes: OccasionNotes, diag: &impl CoreDiag) -> Robj {
