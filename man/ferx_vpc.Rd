@@ -132,6 +132,8 @@ place on the axis: it is left out of the observed and the simulated rows,
 with a warning of class \code{ferx_vpc_idv_dropped}. At a dose time the
 sdtab's \code{TAD} follows record order: a sample listed before its
 co-timed dose reads the time since the previous dose (ferx-core #3422).
+After an \code{SS = 1} dose it keeps counting until the next dose in the
+data, also past \code{II} (ferx-core #3786).
 
 \strong{Endpoint kinds.} The model file says what each endpoint is. A
 continuous (Gaussian) endpoint and a count endpoint (\code{[count_model]})

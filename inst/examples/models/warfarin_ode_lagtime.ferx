@@ -2,8 +2,9 @@
 #
 # Demonstrates the LAGTIME keyword in [individual_parameters] for ODE models.
 # Assigning to the reserved name LAGTIME tells the event handler to delay
-# every dose event for that subject by the individual lag time; no change to
-# the ODE equations is needed.
+# every dose into compartment 1 (here, every dose) for that subject by the
+# individual lag time; no change to the ODE equations is needed. A dose into
+# another compartment takes ALAG<n> if declared, else no lag (ferx-core #3620).
 #
 # This is the ODE-model equivalent of passing lagtime= to an analytical solver:
 #

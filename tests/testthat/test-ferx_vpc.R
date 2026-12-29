@@ -1135,10 +1135,13 @@ test_that("an observation with no data record refuses before simulating, naming 
   n_pk <- length(.fitrx_sdtab_blocks(fit)$gaussian)
   check(vpc_err(ferx_vpc(fit, n_sim = 5L, cmt = 2, stratify = "ARM")), 1, n_pk,
         "ID, CMT and TIME (first: ID 3, CMT 2, TIME 0.5).")
-  # Every observation on CMT 1: the sdtab has no CMT, and neither does the key.
+  # One endpoint: the sdtab has no CMT, and neither does the key. The engine
+  # writes a CMT column only when some observation is off CMT 1, and the
+  # bundled warfarin data observe on CMT 2 (ferx-core 0.5.0, #3621), so the
+  # observations go back on CMT 1 here.
   arm <- function(x) {
-    x$CMT <- "1"
     x$ARM <- as.character(match(x$ID, unique(x$ID)) %% 2L)
+    x$CMT[x$EVID == "0"] <- "1"
     x
   }
   fit <- vpc_fit("warfarin", edit = arm, tag = "arm-moved")

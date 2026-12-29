@@ -1,7 +1,7 @@
 # The joint Gaussian + binary + count fit of the VPC tests (#865), shared by
 # test-ferx_vpc.R and test-ferx_contrast_vpc.R (#872).
 
-# The model: warfarin's PK on CMT 1, a binary endpoint on CMT 3 (logit TH0)
+# The model: warfarin's PK on CMT 2, a binary endpoint on CMT 3 (logit TH0)
 # and a Poisson count on CMT 4 (log mean LBASE).
 vpc_joint_model <- local({
   path <- NULL

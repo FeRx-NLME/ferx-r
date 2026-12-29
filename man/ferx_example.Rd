@@ -354,8 +354,9 @@ such as \code{transit(...)}. (Requires ferx-core with
 FeRx-NLME/ferx-core#363.)}
 \item{warfarin_ode_lagtime}{One-compartment oral (warfarin) as an ODE model
 demonstrating the \code{LAGTIME} keyword in \code{[individual_parameters]}.
-Assigning to the reserved name \code{LAGTIME} delays every dose event for
-that subject by the individual lag time; no change to the ODE equations is
+Assigning to the reserved name \code{LAGTIME} delays every dose into
+compartment 1 (all of this example's doses) for that subject by the
+individual lag time; no change to the ODE equations is
 needed. IIV on \code{LAGTIME} is log-normal; individual lag times are
 recovered in \code{fit$individual_estimates}. Contrast with the
 \code{lagtime=} argument used in analytical PK solvers
