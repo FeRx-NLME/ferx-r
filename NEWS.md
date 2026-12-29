@@ -2,15 +2,15 @@
 
 ## Known issues
 
-- The [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/057ac5afdfec17806b0a0de924ef3d6e6a2a66df/CHANGELOG.md)
+- The [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/51e9e3027342793a1e146798cddee372f7e2fcaa/CHANGELOG.md)
   of ferx-core lists the known issues of the engine, at the top of its 0.5.0 section.
 
 ## Breaking changes
 
 - **ferx now builds against ferx-core 0.5.0** (the
   [`release-0.5.0`](https://github.com/FeRx-NLME/ferx-core/tree/release-0.5.0)
-  branch, commit `057ac5af`). Read the engine's changes before upgrading: its
-  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/057ac5afdfec17806b0a0de924ef3d6e6a2a66df/CHANGELOG.md)
+  branch, commit `51e9e302`). Read the engine's changes before upgrading: its
+  [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/51e9e3027342793a1e146798cddee372f7e2fcaa/CHANGELOG.md)
   lists the known issues and the results that can change at the top of its
   0.5.0 section. Engine changes reach
   every `ferx_fit()`, `ferx_model_validate()`, `ferx_predict()` and
