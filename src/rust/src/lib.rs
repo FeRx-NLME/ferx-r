@@ -936,7 +936,7 @@ fn ferx_rust_simulate(
         // (ferx-r #836). The occasions are the ones derived above.
         let supplied = supplied_sim_etas("ferx_simulate", &parsed.model, &etas)?;
         let params = &parsed.model.default_params;
-        let output = match &supplied {
+        let mut output = match &supplied {
             None => ferx_core::simulate_with_options_diag(
                 &parsed.model, &population, params, n_sim as usize, &opts,
             ),
@@ -945,6 +945,7 @@ fn ferx_rust_simulate(
             ),
         }
         .map_err(|e| engine_refusal("Error simulating: ", e))?;
+        note_nothing_simulated(&mut output, &population);
 
         // `output.warnings` already carries the data reader's findings: ferx-core
         // #1410 folds `population.warnings` into it (minus the ones the model
@@ -1081,7 +1082,7 @@ fn ferx_rust_simulate_from_fit(
             iov_occasion: if supplied.is_some() { rule } else { None },
             ..Default::default()
         };
-        let output = match &supplied {
+        let mut output = match &supplied {
             None => ferx_core::simulate_with_options_diag(
                 &parsed.model, &population, &params, n_sim as usize, &opts,
             ),
@@ -1090,6 +1091,7 @@ fn ferx_rust_simulate_from_fit(
             ),
         }
         .map_err(|e| engine_refusal("Error simulating: ", e))?;
+        note_nothing_simulated(&mut output, &population);
         // Reader findings are already in `output.warnings`; see `ferx_rust_simulate`.
         Ok(attach_sim_warnings(
             attach_sim_parameters(sim_results_to_df(&output.results), &output, &parsed.model),
@@ -2473,11 +2475,14 @@ fn ferx_rust_simulate_with_uncertainty(
         // `output.warnings` carries the skipped-draw notes and core's non-fit bundle,
         // reader findings included through its one filter (ferx-r #426).
         Ok(match ferx_core::simulate_with_uncertainty_diag(&parsed.model, &population, &fit_result, &opts) {
-            Ok(output) => attach_sim_warnings(
-                attach_sim_parameters(sim_results_to_df(&output.results), &output, &parsed.model),
-                occasion_notes,
-                &output,
-            ),
+            Ok(mut output) => {
+                note_nothing_simulated(&mut output, &population);
+                attach_sim_warnings(
+                    attach_sim_parameters(sim_results_to_df(&output.results), &output, &parsed.model),
+                    occasion_notes,
+                    &output,
+                )
+            }
             Err(e) => return Err(engine_refusal("simulate_with_uncertainty error: ", e)),
         })
     })
@@ -3592,6 +3597,21 @@ fn note_nothing_to_predict(population: &mut Population) {
         population.warnings.push(
             "W_NOTHING_TO_PREDICT: the data hold no continuous observation, so ferx_predict() \
              returns no rows. It gives one row per continuous observation."
+                .to_string(),
+        );
+    }
+}
+
+/// Say why a simulation returns no rows when `population` holds no record to
+/// simulate at, e.g. a doses-only template (#906 review, N2). Read off the
+/// output too, so an endpoint the engine simulates without a record is no
+/// false alarm; a run left empty for another reason keeps the engine's own
+/// message only.
+fn note_nothing_simulated(output: &mut ferx_core::SimulationOutput, population: &Population) {
+    if output.results.is_empty() && population.n_scored_records() == 0 {
+        output.warnings.push(
+            "W_NOTHING_TO_SIMULATE: the data hold no observation record, so the simulation \
+             returns no rows. Add a record with an empty `DV` (`.`) at each time to simulate."
                 .to_string(),
         );
     }

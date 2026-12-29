@@ -69,7 +69,8 @@ sampling rows under \code{ignore = DV < 1}, but it fails an
 \code{accept} condition on \code{DV} and is removed by
 \code{accept = DV >= 1}. A selection that leaves nothing to simulate or
 predict is refused, and a subject it removes whole is named in the
-\code{simulation_warnings} attribute. With \code{fit}:
+result's warnings (the \code{simulation_warnings} attribute, or a VPC's
+\code{$warnings}), unless \code{ignore_subjects} lists it. With \code{fit}:
 \describe{
 \item{\code{"all"}}{(default) every record in \code{data}, whatever
 data selection the fit was made with or the model file states.}

@@ -373,3 +373,34 @@ test_that("selection = \"fit\" on data it empties is refused too (#906 review, F
   # Every record is still there under "all".
   expect_identical(nrow(nfs_quiet(ferx_predict(ex$model, data, fit = fit))), 110L)
 })
+
+test_that("a simulation without observations says why it is empty (#906 review, N2)", {
+  warned <- function(x) any(startsWith(nfs_sim_warnings(x), "W_NOTHING_TO_SIMULATE"))
+  joint <- ferx_example("pktte_joint")
+  jrows <- utils::read.csv(joint$data, na.strings = ".")
+  ex <- ferx_example("warfarin_data_selection")
+  doses <- nfs_doses_only(utils::read.csv(ex$data, na.strings = "."))
+  fit <- warfarin_sel_fit()
+  for (res in list(
+    # `horizon` samples event times, but only at event records.
+    nfs_quiet(ferx_simulate(joint$model, nfs_doses_only(jrows), n_sim = 1L,
+                            horizon = 10)),
+    nfs_quiet(ferx_simulate(ex$model, doses, n_sim = 1L, fit = fit)),
+    nfs_quiet(ferx_simulate_with_uncertainty(ex$model, doses, fit = fit,
+                                             n_uncertainty_draws = 2L,
+                                             n_sim_per_draw = 1L))
+  )) {
+    expect_identical(nrow(res), 0L)
+    expect_true(warned(res))
+  }
+
+  # Rows came back, so there is nothing to say, event-only data included.
+  events <- nfs_write(jrows[jrows$EVID != 0 | jrows$CMT == 3, ])
+  for (res in list(
+    nfs_quiet(ferx_simulate(ex$model, ex$data, n_sim = 1L)),
+    nfs_quiet(ferx_simulate(joint$model, events, n_sim = 1L, horizon = 10))
+  )) {
+    expect_gt(nrow(res), 0L)
+    expect_false(warned(res))
+  }
+})
