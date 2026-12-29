@@ -1,5 +1,17 @@
 # ferx 0.5.0
 
+## Known issues
+
+- **Without a fit, predictions and simulations ignore the model file's `[data_selection]`**
+  ([#905](https://github.com/FeRx-NLME/ferx-r/issues/905)). `ferx_predict()`,
+  `ferx_simulate()` and `ferx_predict_survival()` then read every record of the data, also the
+  ones the block removes, without a warning. `ferx_fit()` does apply the block. Apply it first
+  with `ferx_apply_selection(data, model = model)` and pass the result as `data`, or pass the fit
+  with `selection = "fit"`.
+
+- The [CHANGELOG](https://github.com/FeRx-NLME/ferx-core/blob/057ac5afdfec17806b0a0de924ef3d6e6a2a66df/CHANGELOG.md)
+  of ferx-core lists the known issues of the engine, at the top of its 0.5.0 section.
+
 ## Breaking changes
 
 - **ferx now builds against ferx-core 0.5.0** (the
