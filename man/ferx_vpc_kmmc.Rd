@@ -77,11 +77,20 @@ stratum's observed times and 101 evenly spaced points up to \code{H}),
 ribbons, on a large grid), or a numeric vector of times.}
 
 \item{selection}{Which records of \code{data} are read, when \code{fit} is
-given:
+given. Without \code{fit}, \code{"fit"} is refused and \code{"all"},
+written out or not, reads only the records the model file's own
+\code{[data_selection]} keeps, doses included, as \code{ferx_fit()}
+applies it (every record, when the file has no such block). A record with an empty \code{DV} never matches an
+\code{ignore} condition on \code{DV}, so a design template keeps its
+sampling rows under \code{ignore = DV < 1}, but it fails an
+\code{accept} condition on \code{DV} and is removed by
+\code{accept = DV >= 1}. A selection that leaves nothing to simulate or
+predict is refused, and a subject it removes whole is named in the
+result's warnings (the \code{simulation_warnings} attribute, or a VPC's
+\code{$warnings}), unless \code{ignore_subjects} lists it. With \code{fit}:
 \describe{
 \item{\code{"all"}}{(default) every record in \code{data}, whatever
-data selection the fit was made with - what this function has always
-done.}
+data selection the fit was made with or the model file states.}
 \item{\code{"fit"}}{the data as \code{fit} read them: the fit's own
 data selection (\code{fit$reader_settings}: the model file's
 \code{[data_selection]} and any \code{ferx_fit(ignore =, accept =,
