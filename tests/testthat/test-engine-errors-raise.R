@@ -189,15 +189,15 @@ test_that("a missing horizon is not labelled with the data's diagnostic", {
 
 test_that("a missing [adaptive_dosing] block is not labelled with the data's diagnostic", {
   # #390's own version of the shape above. `ferx_simulate_adaptive()`'s glue
-  # prefixes every message with the function's name, and the fallback allows
-  # that prefix in front of the two stages it re-runs - but this refusal names
-  # neither stage, so it must stay uncoded even though the data carries exactly
-  # one validation error the fallback could have reached for.
+  # prefixes every message with the function's name, and the data carries exactly
+  # one validation error the fallback could have reached for. The refusal has its
+  # own code (ferx-core #948), never the data's.
   ex    <- ferx_example("warfarin")
   probe <- engine_error_probe(
     ferx_simulate_adaptive(ex$model, infusion_into_cmt0_data(), n_sim = 1L, seed = 1L)
   )
-  expect_uncoded_refusal(probe, "model has no [adaptive_dosing] block")
+  expect_coded_refusal(probe, "an adaptive run needs an `[adaptive_dosing]` block",
+                       "E_RUN_SPEC")
 })
 
 # -- The engine's own code, and the fallback when it has none (#498) ----------

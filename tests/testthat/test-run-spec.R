@@ -1,0 +1,174 @@
+# The `.ferxsim` run spec (ferx-core #948): `spec =`, the verification table and
+# ferx_spec_resolved().
+
+.spec_files <- function() {
+  dir <- tempfile("spec")
+  dir.create(dir)
+  ex <- ferx_example("adaptive_tdm")
+  lines <- readLines(ex$model)
+  at <- grep("^\\[adaptive_dosing\\]", lines)
+  end <- c(grep("^\\[", lines), length(lines) + 1L)
+  end <- min(end[end > at]) - 1L
+  run <- c("", "[simulation]", "  seed = 11", "  n_sim = 3", "  n_reps = 2", "")
+  data <- file.path(dir, "d.csv")
+  file.copy(ex$data, data)
+  one <- file.path(dir, "one.ferx")
+  writeLines(c(lines, run), one)
+  dir.create(file.path(dir, "runs"))
+  model <- file.path(dir, "model.ferx")
+  writeLines(lines[-(at:end)], model)
+  spec <- file.path(dir, "runs", "run.ferxsim")
+  writeLines(c("[model]", "  path = ../model.ferx", "", "[data]", "  path = ../d.csv", "",
+               lines[at:end], run), spec)
+  list(dir = dir, one = one, model = model, spec = spec, data = data)
+}
+
+# The numbers of a result, without what names the files it came from.
+.bare <- function(x) {
+  attr(x, "verification") <- attr(x, "resolved_spec") <- NULL
+  x
+}
+
+.checks <- function(x) attr(x, "verification")$CHECK
+
+test_that("an adaptive run spec gives the all-in-one file's run, bit for bit", {
+  f <- .spec_files()
+  one <- ferx_simulate_adaptive(f$one, f$data)
+  split <- ferx_simulate_adaptive(spec = f$spec)
+  expect_identical(.bare(split), .bare(one))
+  expect_identical(max(split$metrics$SIM), 3L)
+  expect_identical(max(split$metrics$REP), 2L)
+  expect_identical(.checks(split), c("spec_hash", "model_hash"))
+  v <- attr(split, "verification")
+  expect_identical(basename(v$SOURCE_FILE), c("run.ferxsim", "model.ferx"))
+  expect_match(v$FOUND, "^[0-9a-f]{64}$")
+  skip_if_not(exists("sha256sum", asNamespace("tools")))
+  expect_identical(v$FOUND, unname(tools::sha256sum(c(f$spec, f$model))))
+})
+
+test_that("an argument wins over the spec, is a row, and is in the resolved spec", {
+  f <- .spec_files()
+  res <- ferx_simulate_adaptive(spec = f$spec, seed = 5L, n_reps = 1L, verify = FALSE,
+                                max_decisions = 500L)
+  v <- attr(res, "verification")
+  expect_identical(v$CHECK, c("spec_hash", "model_hash", "override:seed", "override:n_reps",
+                              "override:verify", "override:max_decisions"))
+  expect_identical(v$EXPECTED[3:6], c("11", "2", NA, NA))
+  expect_identical(v$FOUND[3:6], c("5", "1", "false", "500"))
+  # The same numbers as the options written in the file.
+  expect_identical(.bare(res), .bare(ferx_simulate_adaptive(
+    f$one, f$data, seed = 5L, n_reps = 1L, verify = FALSE, max_decisions = 500L
+  )))
+  again <- file.path(f$dir, "again.ferxsim")
+  expect_identical(ferx_spec_resolved(res, again), again)
+  rerun <- ferx_simulate_adaptive(spec = again)
+  expect_identical(.bare(rerun), .bare(res))
+  expect_identical(.checks(rerun), c("spec_hash", "model_hash"))
+  expect_error(ferx_spec_resolved(res, file.path(f$dir, "again.ferx")), "must end in .ferxsim")
+})
+
+test_that("a model file's own [simulation] block steers an adaptive run", {
+  f <- .spec_files()
+  res <- ferx_simulate_adaptive(f$one, f$data)
+  expect_identical(.bare(res), .bare(ferx_simulate_adaptive(
+    f$one, f$data, seed = 11L, n_sim = 3L, n_reps = 2L
+  )))
+  expect_false(identical(.bare(res), .bare(ferx_simulate_adaptive(f$one, f$data, seed = 42L))))
+  # Its text is a complete model file, which only a .ferx name fits.
+  path <- file.path(f$dir, "full.ferx")
+  expect_error(ferx_spec_resolved(res, sub("ferx$", "ferxsim", path)), "must end in .ferx:")
+  ferx_spec_resolved(res, path)
+  expect_identical(.bare(ferx_simulate_adaptive(path)), .bare(res))
+})
+
+test_that("the reference arm of a spec is the `reference` argument's", {
+  f <- .spec_files()
+  arg <- ferx_simulate_adaptive(spec = f$spec, reference = "fixed",
+                                arm_labels = c(reference = "flat", adaptive = "titrated"))
+  expect_identical(arg$arm_labels, c(adaptive = "titrated", reference = "flat"))
+  expect_true(all(c("override:reference", "override:arm_labels") %in% .checks(arg)))
+  path <- file.path(f$dir, "arms.ferxsim")
+  ferx_spec_resolved(arg, path)
+  expect_identical(.bare(ferx_simulate_adaptive(spec = path)), .bare(arg))
+  # Policy has one source.
+  err <- tryCatch(ferx_simulate_adaptive(spec = path, reference = "fixed"),
+                  error = identity)
+  expect_match(conditionMessage(err), "has a reference arm")
+  expect_identical(err$code, "E_ADAPTIVE_OPTIONS")
+})
+
+test_that("ferx_simulate() runs a static spec as it runs the arguments", {
+  f <- .spec_files()
+  spec <- file.path(f$dir, "static.ferxsim")
+  writeLines(c("[model]", "  path = model.ferx", "[data]", "  path = d.csv",
+               "[simulation]", "  seed = 9", "  n_sim = 2"), spec)
+  dosed <- utils::read.csv(f$data)
+  dosed <- rbind(transform(dosed[!duplicated(dosed$ID), ], TIME = 0, EVID = 1, AMT = 500), dosed)
+  utils::write.csv(dosed[order(dosed$ID, dosed$TIME, -dosed$EVID), ], f$data, row.names = FALSE,
+                   quote = FALSE, na = ".")
+  by_args <- ferx_simulate(f$model, f$data, n_sim = 2L, seed = 9L)
+  by_spec <- ferx_simulate(spec = spec)
+  expect_identical(.bare(by_spec), .bare(by_args))
+  expect_null(attr(by_args, "verification"))
+  over <- ferx_simulate(spec = spec, seed = 10L)
+  expect_identical(.checks(over), c("spec_hash", "model_hash", "override:seed"))
+  expect_identical(.bare(over), .bare(ferx_simulate(f$model, f$data, n_sim = 2L, seed = 10L)))
+  path <- file.path(f$dir, "again.ferxsim")
+  ferx_spec_resolved(over, path)
+  expect_identical(.bare(ferx_simulate(spec = path)), .bare(over))
+  # A policy is never left out in silence.
+  expect_error(ferx_simulate(spec = f$spec), "run it as an adaptive simulation")
+})
+
+test_that("the solver settings of a spec reach the engine", {
+  f <- .spec_files()
+  # `rk45`: the linear model's default solver is exact at any tolerance.
+  rk45 <- c("  seed = 11", "  ode_method = rk45")
+  ferx_model_set_section(f$spec, "simulation", c(rk45, "  ode_reltol = 1e-2"))
+  coarse <- ferx_simulate_adaptive(spec = f$spec)
+  ferx_model_set_section(f$spec, "simulation", c(rk45, "  ode_reltol = 1e-10"))
+  fine <- ferx_simulate_adaptive(spec = f$spec)
+  expect_false(identical(coarse$trajectories$IPRED, fine$trajectories$IPRED))
+  expect_equal(coarse$trajectories$IPRED, fine$trajectories$IPRED, tolerance = 0.05)
+})
+
+test_that("a scenario built with ferx_model_set_section() on a spec runs", {
+  f <- .spec_files()
+  base <- ferx_simulate_adaptive(spec = f$spec)
+  policy <- ferx_model_get_section(f$spec, "adaptive_dosing")
+  ferx_model_set_section(f$spec, "adaptive_dosing",
+                         sub("(start_dose *= *)[^ ]+", "\\1300", policy))
+  low <- ferx_simulate_adaptive(spec = f$spec)
+  first <- function(x) x$doses$AMT[x$doses$DECISION == min(x$doses$DECISION)]
+  expect_true(all(first(low) < first(base)))
+})
+
+test_that("a run no file can state has a table and no resolved spec", {
+  f <- .spec_files()
+  res <- ferx_simulate_adaptive(spec = f$spec, data = utils::read.csv(f$data))
+  expect_true("override:data" %in% .checks(res))
+  expect_error(ferx_spec_resolved(res, file.path(f$dir, "x.ferxsim")), "no resolved spec")
+  expect_error(ferx_spec_resolved(data.frame(), "x.ferxsim"), "no resolved spec")
+})
+
+test_that("a refusal says which argument or line is wrong", {
+  f <- .spec_files()
+  expect_error(ferx_simulate_adaptive(f$model, spec = f$spec), "`model` or `spec`, not both")
+  expect_error(ferx_simulate(f$model, spec = f$spec), "`model` or `spec`, not both")
+  expect_error(ferx_simulate_adaptive(), "pass `model` or `spec`")
+  expect_error(ferx_simulate_adaptive(f$spec), "pass it as `spec`")
+  expect_error(ferx_simulate(spec = f$model), "must be a .ferxsim file")
+  expect_error(ferx_simulate_adaptive(spec = f$spec, fit = list(1)),
+               "`fit` does not go with `spec`")
+  expect_error(ferx_simulate_adaptive(spec = f$spec, etas = data.frame(ID = 1)),
+               "`etas` does not go with `spec`")
+  expect_error(ferx_simulate_adaptive(spec = f$spec, uncertainty = list(n_draws = 2)),
+               "`uncertainty` does not go with `spec`")
+  no_data <- file.path(f$dir, "nodata.ferxsim")
+  writeLines(c("[model]", "  path = model.ferx"), no_data)
+  expect_error(ferx_simulate(spec = no_data), "No data supplied")
+  writeLines(c("[model]", "  path = model.ferx", "[fit_options]", "  maxiter = 1"), no_data)
+  err <- tryCatch(ferx_simulate(spec = no_data, data = f$data), error = identity)
+  expect_match(conditionMessage(err), "nodata.ferxsim:3: a run spec cannot hold `\\[fit_options\\]`")
+  expect_identical(err$code, "E_RUN_SPEC")
+})

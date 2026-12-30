@@ -135,8 +135,11 @@
 #'   as the fit skipped them. Every other data-reader diagnostic the engine raises for
 #'   \code{data} - a dose that never landed, a covariate with no value for some
 #'   subjects, and so on - travels the same channel.
-#' @param n_sim Number of simulation replicates
-#' @param seed Random seed for reproducibility
+#' @param n_sim Number of simulation replicates. When omitted, the
+#'   \code{[simulation]} key of \code{spec}, else \code{1}.
+#' @param seed Random seed for reproducibility. When omitted, the
+#'   \code{[simulation]} key of \code{spec}, else \code{42}. With
+#'   \code{model}, that file's \code{[simulation]} block is not read.
 #' @param fit Optional \code{ferx_fit} result. When provided, simulation uses
 #'   \code{fit$theta}, \code{fit$omega}, and \code{fit$sigma} instead of the
 #'   model file's initial values. On a \code{[mixture]} model each class runs
@@ -218,6 +221,13 @@
 #'   model's order, such as \code{fit$ebe_kappas}. \code{OCC} is the
 #'   occasion label, as \code{fit$ebe_kappas$OCC} gives it. Replaces every
 #'   kappa \code{etas} carries; an occasion without a row draws its kappa.
+#' @param spec Path to a run-spec file (\code{.ferxsim}, ferx-core #948), in
+#'   place of \code{model}: it names its model in \code{[model] path = ...} and
+#'   holds the \code{[data]}, \code{[data_selection]}, \code{[simulation]} blocks
+#'   that describe the run. An argument given here wins over the file, and is a
+#'   row of the verification table (see \code{\link{ferx_spec_resolved}}).
+#'   Refused together with \code{model}, \code{fit}, \code{etas} and
+#'   \code{kappas}.
 #' @return A data.frame, one row per simulated record, with these columns:
 #'   \describe{
 #'     \item{\code{DRAW}}{Parameter draw. Always 1 here; it is the grouping
@@ -355,9 +365,12 @@
 #'
 #' @family simulation
 #' @export
-ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL,
+ferx_simulate <- function(model, data = NULL, n_sim = NULL, seed = NULL, fit = NULL,
                           match = FALSE, horizon = NULL,
-                          selection = c("all", "fit"), etas = NULL, kappas = NULL) {
+                          selection = c("all", "fit"), etas = NULL, kappas = NULL,
+                          spec = NULL) {
+  model <- .ferx_run_file(model, spec, "ferx_simulate", missing(model),
+                          fit = fit, etas = etas, kappas = kappas)
   # `etas = <fit>` simulates that fit's subjects, so it is the fit too: the
   # model's initial theta would not pair with the fit's eta-hat (#836).
   if (is.null(fit) && inherits(etas, "ferx_fit")) fit <- etas
@@ -374,17 +387,10 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
   supplied <- .ferx_sim_etas(etas, kappas)
   selection <- .ferx_selection_arg(selection, fit, "ferx_simulate")
   # `data` as the caller passed it (NULL: the fit's own), for the fit's reading.
+  in_memory <- is.data.frame(data)
   data <- .ferx_data_arg(data)
   data_override <- data
-  if (is.null(data)) data <- .ferx_default_data(model, fit)
-  if (is.null(data)) {
-    stop(
-      "No data supplied. Pass `data`, or add a `[data]` block ",
-      "(`path = ...`) to the model file."
-    )
-  }
-  data <- .ferx_data_arg(data)
-  stopifnot(file.exists(model), file.exists(data))
+  data <- .ferx_run_data(data, model, fit, spec)
   match_method <- normalize_match_method(match)
   # A finite, positive `horizon` is required to sample drug-driven (joint PK-TTE)
   # event times (ferx-core #564); it is ignored by purely-Gaussian models.
@@ -398,17 +404,24 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
   }
   horizon_arg <- if (is.null(horizon)) -1 else as.numeric(horizon)
 
+  # A run spec's own options stand where an argument is left out; without one the
+  # `[simulation]` block is not read, as before.
+  run_args <- if (!is.null(spec)) .ferx_run_args("ferx_simulate", data, n_sim, seed)
+  if (is.null(n_sim)) n_sim <- 1L
+  if (is.null(seed)) seed <- 42L
+
   # A refusal is an R error, classed like a refused `ferx_fit()` (#385).
   res <- .ferx_sim_etas_spelling(if (is.null(fit)) {
     .ferx_engine_call(
       ferx_rust_simulate(
         model_path = normalizePath(model),
-        data_path = normalizePath(data),
+        data_path = if (is.null(data)) "" else normalizePath(data),
         n_sim = as.integer(n_sim),
         seed = as.integer(seed),
         match_method = match_method,
         horizon = horizon_arg,
-        etas = supplied
+        etas = supplied,
+        run_args = run_args
       ),
       model, data
     )
@@ -444,6 +457,12 @@ ferx_simulate <- function(model, data = NULL, n_sim = 1L, seed = 42L, fit = NULL
       model, data
     )
   })
+
+  if (!is.null(spec)) {
+    # `horizon` and `match` have no key in a run spec, so no text repeats the run.
+    res <- .ferx_run_record(res, attributes(res)[c("verification", "resolved_spec")],
+                            in_memory || !is.null(horizon) || match_method != "none")
+  }
 
   # Surface per-subject simulation diagnostics from ferx-core (#762/#763): a
   # degenerate or pathological hazard that would otherwise censor a subject with

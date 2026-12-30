@@ -6,7 +6,6 @@
 \usage{
 ferx_rust_simulate_adaptive_from_fit(
   model_path,
-  data_path,
   theta,
   omega_flat,
   omega_dim,
@@ -19,10 +18,7 @@ ferx_rust_simulate_adaptive_from_fit(
   packed_estimate,
   fit_bindings,
   scoring_settings,
-  n_sim,
-  seed,
-  verify,
-  max_decisions,
+  run_args,
   supply_etas,
   eta_ids,
   eta_names,

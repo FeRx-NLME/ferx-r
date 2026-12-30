@@ -7,20 +7,21 @@
 ferx_simulate_adaptive(
   model,
   data = NULL,
-  n_sim = 1L,
-  seed = 42L,
-  verify = TRUE,
-  max_decisions = 0L,
+  n_sim = NULL,
+  seed = NULL,
+  verify = NULL,
+  max_decisions = NULL,
   fit = NULL,
   etas = NULL,
   unmatched = c("refuse", "draw"),
   uncertainty = NULL,
-  n_reps = 1L,
+  n_reps = NULL,
   summary_probs = c(0.05, 0.5, 0.95),
   summary_thresholds = NULL,
   decompose = FALSE,
   reference = NULL,
-  arm_labels = NULL
+  arm_labels = NULL,
+  spec = NULL
 )
 }
 \arguments{
@@ -49,17 +50,22 @@ Without \code{fit}, only the records the model file's
 \code{ferx_fit()} applies it; with \code{fit}, every record in
 \code{data}.}
 
-\item{n_sim}{Number of simulation replicates}
+\item{n_sim}{Number of simulation replicates. Like \code{seed},
+\code{verify}, \code{max_decisions} and \code{n_reps}, it defaults to
+the key of that name in the file's \code{[simulation]} block; without
+one, to \code{1}.}
 
-\item{seed}{Random seed for reproducibility}
+\item{seed}{Random seed for reproducibility; without a \code{[simulation]}
+key, \code{42}.}
 
 \item{verify}{Run the frozen-schedule replay verifier after every
-(subject, replicate) (default \code{TRUE}). A divergence is a hard error,
+(subject, replicate) (without a \code{[simulation]} key, \code{TRUE}). A divergence is a hard error,
 not a warning: it means the realized dose ledger does not reproduce the
 trajectory, so the result is not trustworthy.}
 
 \item{max_decisions}{Per-run cap on the number of decision points (the
-runaway / closed-loop guard). \code{0} (default) keeps the engine default.}
+runaway / closed-loop guard). \code{NULL} (default) or \code{0} keeps the
+file's cap, or the engine default.}
 
 \item{fit}{Optional \code{ferx_fit} result. When provided, the simulation
 runs at the fitted estimates (\code{fit$theta}, \code{fit$omega},
@@ -136,7 +142,7 @@ parameters. Warnings and refusals name the replicate as
 \code{"(draw d, sim s)"} only in a run with uncertainty.}
 
 \item{n_reps}{Assay replicates per subject run (ferx-core #946), a whole
-number >= 1 (default \code{1L}). Each subject's eta (and \code{[mixture]}
+number >= 1 (without a \code{[simulation]} key, \code{1}). Each subject's eta (and \code{[mixture]}
 class) is drawn once per \code{(DRAW, SIM)} and held fixed across
 replicates \code{1..n_reps}, while the IOV kappas and the controller's
 assay noise are drawn afresh for each, so the controller re-runs on the
@@ -196,6 +202,15 @@ in \code{arm_labels}.}
 \code{c(adaptive = "[adaptive_dosing] rules",
 reference = "start dose every due point")}. An empty label is refused,
 coded \code{E_ADAPTIVE_OPTIONS}: the reference is never implicit.}
+
+\item{spec}{Path to a run-spec file (\code{.ferxsim}, ferx-core #948), in
+place of \code{model}: it names its model in \code{[model] path = ...} and
+holds the \code{[data]}, \code{[data_selection]}, \code{[simulation]} and
+\code{[adaptive_dosing]} blocks
+that describe the run. An argument given here wins over the file, and is a
+row of the verification table (see \code{\link{ferx_spec_resolved}}).
+Refused together with \code{model}, \code{fit}, \code{etas} and
+\code{uncertainty}.}
 }
 \value{
 A list of data frames (five run tables, three summary tables and
@@ -449,6 +464,7 @@ Other simulation:
 \code{\link[=ferx_sim_parameters]{ferx_sim_parameters()}},
 \code{\link[=ferx_simulate]{ferx_simulate()}},
 \code{\link[=ferx_simulate_with_uncertainty]{ferx_simulate_with_uncertainty()}},
+\code{\link[=ferx_spec_resolved]{ferx_spec_resolved()}},
 \code{\link[=ferx_vpc]{ferx_vpc()}},
 \code{\link[=ferx_vpc_cif]{ferx_vpc_cif()}},
 \code{\link[=ferx_vpc_kmmc]{ferx_vpc_kmmc()}},
