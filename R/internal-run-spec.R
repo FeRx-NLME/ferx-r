@@ -156,7 +156,7 @@ print.ferx_adaptive_simulation <- function(x, ...) {
 #' A run no file can state has no resolved spec: one with a data frame as
 #' \code{data}, with \code{fit}, \code{etas} or \code{uncertainty}, with
 #' \code{horizon} or \code{match}, or with a value a block cannot hold, such
-#' as a path with a \code{#}. So has a \code{\link{ferx_simulate}} run whose
+#' as a path with a \code{#}. Nor has a \code{\link{ferx_simulate}} run whose
 #' model file holds a \code{[simulation]} block: its text would be a complete
 #' model file, whose block \code{ferx_simulate(model = )} does not read.
 #'

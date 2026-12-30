@@ -300,6 +300,8 @@ test_that("printing an adaptive result leaves the run record out", {
   ex <- ferx_example("adaptive_tdm")
   res <- ferx_simulate_adaptive(ex$model, ex$data)
   expect_type(res, "list")
+  expect_true(inherits(res, "list"))
+  expect_identical(jsonlite::toJSON(res), jsonlite::toJSON(unclass(res)))
   expect_false(is.null(attr(res, "resolved_spec")))
   shown <- paste(capture.output(back <- withVisible(print(res))), collapse = "\n")
   expect_match(shown, "$trajectories", fixed = TRUE)

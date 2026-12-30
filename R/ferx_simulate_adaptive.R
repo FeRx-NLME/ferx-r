@@ -534,7 +534,8 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = NULL, seed = NULL
     )
   }
   res <- .ferx_run_record(res, record, in_memory)
-  class(res) <- "ferx_adaptive_simulation"
+  # Still a list to code that dispatches on it, such as jsonlite::toJSON().
+  class(res) <- c("ferx_adaptive_simulation", "list")
 
   # Under "draw" an `etas` keyed differently from the data (`01` against `1`)
   # matches nobody and every subject is drawn - the mistake "refuse" exists to
