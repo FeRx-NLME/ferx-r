@@ -232,6 +232,8 @@ test_that("a spec's names ignore case and its paths the working directory", {
   other <- file.path(f$dir, "other.csv")
   file.copy(f$data, other)
   res <- withr::with_dir(f$dir, suppressWarnings(ferx_simulate(spec = spec, data = "other.csv")))
+  v <- attr(res, "verification")
+  expect_identical(v$FOUND[v$CHECK == "override:data"], normalizePath(other))
   path <- file.path(f$dir, "again.ferxsim")
   ferx_spec_resolved(res, path)
   expect_identical(.bare(suppressWarnings(ferx_simulate(spec = path))), .bare(res))
