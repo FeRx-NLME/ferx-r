@@ -912,7 +912,7 @@ fn ferx_rust_simulate(
             (parsed, None, None)
         } else {
             let args = run_arguments_from_r(&run_args)?;
-            let spec = ferx_core::RunSpec::load(model_path).map_err(|e| engine_refusal("", e))?;
+            let mut spec = ferx_core::RunSpec::load(model_path).map_err(|e| engine_refusal("", e))?;
             let run = spec.resolve_static(&args).map_err(|e| engine_refusal("", e))?;
             (spec.parsed, Some(spec.text), Some(run))
         };

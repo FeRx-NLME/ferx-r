@@ -172,3 +172,28 @@ test_that("a refusal says which argument or line is wrong", {
   expect_match(conditionMessage(err), "nodata.ferxsim:3: a run spec cannot hold `\\[fit_options\\]`")
   expect_identical(err$code, "E_RUN_SPEC")
 })
+
+test_that("the model's data rules do not follow it to another dataset", {
+  f <- .spec_files()
+  block <- c("[data]", "  path = d.csv", "[data_selection]", "  ignore_subjects = [1]")
+  cat("", block, "", file = f$model, sep = "\n", append = TRUE)
+  other <- file.path(f$dir, "other.csv")
+  file.copy(f$data, other)
+  spec <- file.path(f$dir, "rules.ferxsim")
+  run <- "[simulation]\n  seed = 9"
+  writeLines(c("[model]", "  path = model.ferx", run), spec)
+  ids <- function(...) unique(as.character(suppressWarnings(ferx_simulate(spec = spec, ...))$ID))
+  # On the model's own data its rule holds; on another dataset subject 1 is another person.
+  expect_false("1" %in% ids())
+  expect_true("1" %in% ids(data = other))
+  expect_warning(ferx_simulate(spec = spec, data = other), "ignore_subjects = \\[1\\]")
+
+  policy <- ferx_model_get_section(f$spec, "adaptive_dosing")
+  cat("[adaptive_dosing]", policy, file = spec, sep = "\n", append = TRUE)
+  adaptive <- function(...) {
+    res <- suppressWarnings(ferx_simulate_adaptive(spec = spec, ...))
+    unique(as.character(res$doses$ID))
+  }
+  expect_false("1" %in% adaptive())
+  expect_true("1" %in% adaptive(data = other))
+})
