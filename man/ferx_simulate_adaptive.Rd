@@ -210,7 +210,8 @@ holds the \code{[data]}, \code{[data_selection]}, \code{[simulation]} and
 that describe the run. An argument given here wins over the file, and is a
 row of the verification table (see \code{\link{ferx_spec_resolved}}).
 The model file's own \code{[data]} and \code{[data_selection]} apply only
-to a run on the model's own dataset; a rule left out is named in a warning.
+to a run on the model's own dataset, and not at all when the spec has its own
+\code{[data]} block; a rule left out is named in a warning.
 Refused together with \code{model}, \code{fit}, \code{etas} and
 \code{uncertainty}.}
 }

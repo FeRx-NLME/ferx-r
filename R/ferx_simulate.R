@@ -136,9 +136,9 @@
 #'   \code{data} - a dose that never landed, a covariate with no value for some
 #'   subjects, and so on - travels the same channel.
 #' @param n_sim Number of simulation replicates. When omitted, the
-#'   \code{[simulation]} key of \code{spec}, else \code{1}.
+#'   \code{[simulation]} key of \code{spec} or of its model file, else \code{1}.
 #' @param seed Random seed for reproducibility. When omitted, the
-#'   \code{[simulation]} key of \code{spec}, else \code{42}. With
+#'   \code{[simulation]} key of \code{spec} or of its model file, else \code{42}. With
 #'   \code{model}, that file's \code{[simulation]} block is not read.
 #' @param fit Optional \code{ferx_fit} result. When provided, simulation uses
 #'   \code{fit$theta}, \code{fit$omega}, and \code{fit$sigma} instead of the
@@ -227,7 +227,8 @@
 #'   that describe the run. An argument given here wins over the file, and is a
 #'   row of the verification table (see \code{\link{ferx_spec_resolved}}).
 #'   The model file's own \code{[data]} and \code{[data_selection]} apply only
-#'   to a run on the model's own dataset; a rule left out is named in a warning.
+#'   to a run on the model's own dataset, and not at all when the spec has its own
+#'   \code{[data]} block; a rule left out is named in a warning.
 #'   Refused together with \code{model}, \code{fit}, \code{etas} and
 #'   \code{kappas}.
 #' @return A data.frame, one row per simulated record, with these columns:
@@ -461,9 +462,13 @@ ferx_simulate <- function(model, data = NULL, n_sim = NULL, seed = NULL, fit = N
   })
 
   if (!is.null(spec)) {
-    # `horizon` and `match` have no key in a run spec, so no text repeats the run.
-    res <- .ferx_run_record(res, attributes(res)[c("verification", "resolved_spec")],
-                            in_memory || !is.null(horizon) || match_method != "none")
+    # `horizon` and `match` have no key in a run spec, and `model =` does not read a
+    # model file's `[simulation]`, so no text repeats such a run.
+    record <- attributes(res)[c("verification", "resolved_spec")]
+    text <- record$resolved_spec
+    res <- .ferx_run_record(res, record,
+                            in_memory || !is.null(horizon) || match_method != "none" ||
+                              (!is.null(text) && !.ferx_is_spec_text(text)))
   }
 
   # Surface per-subject simulation diagnostics from ferx-core (#762/#763): a

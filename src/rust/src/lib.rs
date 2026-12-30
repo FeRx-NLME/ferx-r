@@ -1693,10 +1693,10 @@ fn simulate_adaptive(
 
 /// The R side's options for an adaptive run beyond the run itself (ferx-core
 /// #946 PR2-4), read from the `run_options` list `ferx_simulate_adaptive()`
-/// builds: `n_reps` (integer), `probs` (three doubles), the summary thresholds
+/// builds: `probs` (three doubles), the summary thresholds
 /// as four parallel vectors `threshold_metric` / `threshold_value` /
 /// `threshold_analyte` / `threshold_decision` (the last two `NA` for a scalar
-/// metric), `decompose` (logical) and `arm_labels` (character).
+/// metric) and `decompose` (logical).
 struct AdaptiveRunExtras {
     summary: ferx_core::AdaptiveSummaryOptions,
     decompose: bool,

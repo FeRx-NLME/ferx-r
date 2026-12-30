@@ -5,6 +5,7 @@
   is_spec <- function(x) {
     is.character(x) && length(x) == 1L && tolower(tools::file_ext(x)) == "ferxsim"
   }
+  no_model <- no_model || is.null(model)
   if (is.null(spec)) {
     if (no_model) stop(who, ": pass `model` or `spec`.", call. = FALSE)
     if (is_spec(model)) {
@@ -39,12 +40,35 @@
     }
   }
   data <- .ferx_data_arg(data)
-  stopifnot(file.exists(file), is.null(data) || file.exists(data))
+  arg <- if (is.null(spec)) "model" else "spec"
+  .ferx_run_exists(file, arg)
+  if (!is.null(data)) .ferx_run_exists(data, "data")
   data
 }
 
+.ferx_run_exists <- function(path, arg) {
+  if (!is.character(path) || length(path) != 1L || is.na(path)) {
+    stop("`", arg, "` must be the path of one file.", call. = FALSE)
+  }
+  if (!file.exists(path)) {
+    stop("`", arg, "`: there is no file ", path, ".", call. = FALSE)
+  }
+}
+
+# An integer argument for the glue, which takes a zero-length one as left out: so a
+# value that is no single integer is refused here, not dropped there.
+.ferx_run_int <- function(x, arg) {
+  if (is.null(x)) return(integer(0))
+  x <- suppressWarnings(as.integer(x))
+  if (length(x) != 1L || is.na(x)) {
+    stop("`", arg, "` must be a single integer between -", .Machine$integer.max, " and ",
+         .Machine$integer.max, ".", call. = FALSE)
+  }
+  x
+}
+
 # The arguments that win over the file's own, for the glue: a zero-length entry is
-# one the caller left out. Counts are checked here because the glue casts them.
+# one the caller left out. Values are checked here because the glue casts them.
 .ferx_run_args <- function(who, data, n_sim = NULL, seed = NULL, verify = NULL,
                            max_decisions = NULL, n_reps = NULL, reference = FALSE,
                            arm_labels = character(0)) {
@@ -65,10 +89,10 @@
          ">= 1 (assay replicates per subject run; 1 is a run without ",
          "replicates).", call. = FALSE)
   }
-  max_decisions <- as.integer(max_decisions)
+  max_decisions <- .ferx_run_int(max_decisions, "max_decisions")
   list(
     n_sim = as.integer(n_sim),
-    seed = as.integer(seed),
+    seed = .ferx_run_int(seed, "seed"),
     verify = as.logical(verify),
     max_decisions = max_decisions[max_decisions > 0L],
     n_reps = as.integer(n_reps),
@@ -86,6 +110,13 @@
   res
 }
 
+# Whether the text of a run is a run spec, not a complete model file. Block names
+# ignore case, as in the engine.
+.ferx_is_spec_text <- function(text) {
+  any(grepl("^\\s*\\[\\s*model\\s*\\]", strsplit(text, "\n", fixed = TRUE)[[1L]],
+            ignore.case = TRUE))
+}
+
 #' Write the resolved run spec of a simulation
 #'
 #' A simulation started from a file keeps that file with every argument and
@@ -99,7 +130,8 @@
 #' that of the model file (\code{"model_hash"}), and one
 #' \code{"override:<key>"} row for each value an argument replaced, with the
 #' file's value in \code{EXPECTED} (\code{NA} when it states none) and the
-#' argument in \code{FOUND}.
+#' argument in \code{FOUND}. The dataset taken from \code{fit} is such a value
+#' too. A negative \code{seed} is shown as the unsigned number the engine uses.
 #'
 #' @param result The result of \code{\link{ferx_simulate}} with \code{spec}, or
 #'   of \code{\link{ferx_simulate_adaptive}}.
@@ -112,7 +144,9 @@
 #' A run no file can state has no resolved spec: one with a data frame as
 #' \code{data}, with \code{fit}, \code{etas} or \code{uncertainty}, with
 #' \code{horizon} or \code{match}, or with a value a block cannot hold, such
-#' as a path with a \code{#}.
+#' as a path with a \code{#}. So has a \code{\link{ferx_simulate}} run whose
+#' model file holds a \code{[simulation]} block: its text would be a complete
+#' model file, whose block \code{ferx_simulate(model = )} does not read.
 #'
 #' @examples
 #' \dontrun{
@@ -129,9 +163,10 @@ ferx_spec_resolved <- function(result, path) {
   if (is.null(text)) {
     stop("ferx_spec_resolved: this result has no resolved spec. A run has one when it ",
          "was started from a file and that file can state it: not with a data frame as ",
-         "`data`, a fit, supplied etas, `horizon` or `match`.", call. = FALSE)
+         "`data`, a fit, supplied etas, `horizon` or `match`, a path with a `#`, or, for ",
+         "ferx_simulate(), a model file with a [simulation] block.", call. = FALSE)
   }
-  is_spec <- any(grepl("^\\s*\\[model\\]", strsplit(text, "\n", fixed = TRUE)[[1L]]))
+  is_spec <- .ferx_is_spec_text(text)
   ext <- if (is_spec) "ferxsim" else "ferx"
   if (!identical(tolower(tools::file_ext(path)), ext)) {
     stop("ferx_spec_resolved: `path` must end in .", ext, ": the text is a ",

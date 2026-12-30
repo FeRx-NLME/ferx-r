@@ -23,6 +23,13 @@
   list(dir = dir, one = one, model = model, spec = spec, data = data)
 }
 
+# A static spec of `f`'s model and data; `run` holds more of its blocks.
+.static_spec <- function(f, run = character(0), name = "static_run.ferxsim") {
+  path <- file.path(f$dir, name)
+  writeLines(c("[model]", "  path = model.ferx", "[data]", "  path = d.csv", run), path)
+  path
+}
+
 # The numbers of a result, without what names the files it came from.
 .bare <- function(x) {
   attr(x, "verification") <- attr(x, "resolved_spec") <- NULL
@@ -132,6 +139,51 @@ test_that("the solver settings of a spec reach the engine", {
   expect_equal(coarse$trajectories$IPRED, fine$trajectories$IPRED, tolerance = 0.05)
 })
 
+test_that("the solver settings of a static spec reach the engine", {
+  f <- .spec_files()
+  dosed <- utils::read.csv(f$data)
+  dosed <- rbind(transform(dosed[!duplicated(dosed$ID), ], TIME = 0, EVID = 1, AMT = 500), dosed)
+  dosed <- dosed[order(dosed$ID, dosed$TIME, -dosed$EVID), ]
+  ipred <- function(reltol) {
+    run <- c("[simulation]", "  ode_method = rk45", paste("  ode_reltol =", reltol))
+    suppressWarnings(ferx_simulate(spec = .static_spec(f, run), data = dosed))$IPRED
+  }
+  coarse <- ipred("1e-2")
+  expect_true(any(coarse > 0))
+  expect_false(identical(coarse, ipred("1e-10")))
+})
+
+test_that("a seed or cap that is no single integer is refused", {
+  f <- .spec_files()
+  for (bad in list(c(1, 2), NA_integer_, 3e9, "x", integer(0))) {
+    expect_error(ferx_simulate_adaptive(f$one, f$data, seed = bad), "`seed` must be a single")
+    expect_error(ferx_simulate_adaptive(spec = f$spec, max_decisions = bad),
+                 "`max_decisions` must be a single")
+    expect_error(ferx_simulate(spec = .static_spec(f), seed = bad), "`seed` must be a single")
+  }
+  # 0 keeps the file's cap.
+  expect_identical(.bare(ferx_simulate_adaptive(spec = f$spec, max_decisions = 0)),
+                   .bare(ferx_simulate_adaptive(spec = f$spec)))
+})
+
+test_that("a static run left without options has one replicate at seed 42", {
+  f <- .spec_files()
+  sim <- function(...) .bare(suppressWarnings(ferx_simulate(...)))
+  want <- sim(f$model, f$data, n_sim = 1L, seed = 42L)
+  expect_identical(sim(f$model, f$data), want)
+  expect_identical(sim(spec = .static_spec(f)), want)
+})
+
+test_that("a spec of a model with a level block binds the text of both files", {
+  ex <- ferx_example("mbma_placebo")
+  dir <- withr::local_tempdir()
+  file.copy(c(ex$model, ex$data), file.path(dir, c("m.ferx", "d.csv")))
+  spec <- file.path(dir, "s.ferxsim")
+  writeLines(c("[model]", "  path = m.ferx", "[data]", "  path = d.csv"), spec)
+  sim <- function(...) .bare(suppressWarnings(ferx_simulate(...)))
+  expect_identical(sim(spec = spec), sim(ex$model, file.path(dir, "d.csv")))
+})
+
 test_that("a scenario built with ferx_model_set_section() on a spec runs", {
   f <- .spec_files()
   base <- ferx_simulate_adaptive(spec = f$spec)
@@ -149,6 +201,40 @@ test_that("a run no file can state has a table and no resolved spec", {
   expect_true("override:data" %in% .checks(res))
   expect_error(ferx_spec_resolved(res, file.path(f$dir, "x.ferxsim")), "no resolved spec")
   expect_error(ferx_spec_resolved(data.frame(), "x.ferxsim"), "no resolved spec")
+  spec <- .static_spec(f)
+  resolved <- function(...) attr(suppressWarnings(ferx_simulate(spec = spec, ...)), "resolved_spec")
+  expect_type(resolved(), "character")
+  expect_null(resolved(data = utils::read.csv(f$data)))
+  expect_null(resolved(horizon = 100))
+  expect_null(resolved(match = TRUE))
+  # `ferx_simulate(model = )` does not read a model file's `[simulation]`.
+  cat("", "[simulation]", "  seed = 77", "  n_sim = 2", "", file = f$model, sep = "\n",
+      append = TRUE)
+  res <- suppressWarnings(ferx_simulate(spec = spec))
+  expect_identical(max(res$SIM), 2L)
+  expect_error(ferx_spec_resolved(res, file.path(f$dir, "x.ferx")),
+               "a model file with a \\[simulation\\] block")
+})
+
+test_that("only a run spec is told that its resolved spec cannot be written", {
+  f <- .spec_files()
+  odd <- file.path(f$dir, "a#b.csv")
+  file.copy(f$data, odd)
+  expect_no_warning(res <- ferx_simulate_adaptive(f$one, odd))
+  expect_error(ferx_spec_resolved(res, file.path(f$dir, "x.ferx")), "no resolved spec")
+  expect_warning(ferx_simulate_adaptive(spec = f$spec, data = odd), "no resolved spec: `path")
+})
+
+test_that("a spec's names ignore case and its paths the working directory", {
+  f <- .spec_files()
+  spec <- file.path(f$dir, "UPPER.FERXSIM")
+  writeLines(sub("[model]", "[Model]", readLines(.static_spec(f)), fixed = TRUE), spec)
+  other <- file.path(f$dir, "other.csv")
+  file.copy(f$data, other)
+  res <- withr::with_dir(f$dir, suppressWarnings(ferx_simulate(spec = spec, data = "other.csv")))
+  path <- file.path(f$dir, "again.ferxsim")
+  ferx_spec_resolved(res, path)
+  expect_identical(.bare(suppressWarnings(ferx_simulate(spec = path))), .bare(res))
 })
 
 test_that("a refusal says which argument or line is wrong", {
@@ -157,7 +243,17 @@ test_that("a refusal says which argument or line is wrong", {
   expect_error(ferx_simulate(f$model, spec = f$spec), "`model` or `spec`, not both")
   expect_error(ferx_simulate_adaptive(), "pass `model` or `spec`")
   expect_error(ferx_simulate_adaptive(f$spec), "pass it as `spec`")
+  # A wrapper that passes both on: the one that is NULL is left out.
+  expect_error(ferx_simulate(NULL), "pass `model` or `spec`")
+  expect_s3_class(suppressWarnings(ferx_simulate(NULL, f$data, spec = .static_spec(f))), "data.frame")
   expect_error(ferx_simulate(spec = f$model), "must be a .ferxsim file")
+  expect_error(ferx_simulate(spec = "nope.ferxsim"), "`spec`: there is no file nope.ferxsim")
+  expect_error(ferx_simulate("nope.ferx", f$data), "`model`: there is no file nope.ferx")
+  expect_error(ferx_simulate(spec = f$spec, data = "nope.csv"), "`data`: there is no file nope.csv")
+  for (arg in c("fit", "etas", "kappas")) {
+    expect_error(do.call(ferx_simulate, c(list(spec = f$spec), stats::setNames(list(1), arg))),
+                 paste0("`", arg, "` does not go with `spec`"))
+  }
   expect_error(ferx_simulate_adaptive(spec = f$spec, fit = list(1)),
                "`fit` does not go with `spec`")
   expect_error(ferx_simulate_adaptive(spec = f$spec, etas = data.frame(ID = 1)),
