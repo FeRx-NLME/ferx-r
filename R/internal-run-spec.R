@@ -117,6 +117,18 @@
             ignore.case = TRUE))
 }
 
+# The run record is a table and a whole file: say where it is, do not print it.
+#' @export
+print.ferx_adaptive_simulation <- function(x, ...) {
+  tables <- unclass(x)
+  attr(tables, "verification") <- NULL
+  attr(tables, "resolved_spec") <- NULL
+  print(tables, ...)
+  cat("Run record: attr(x, \"verification\")",
+      if (!is.null(attr(x, "resolved_spec"))) "and ferx_spec_resolved(x, path)", "\n")
+  invisible(x)
+}
+
 #' Write the resolved run spec of a simulation
 #'
 #' A simulation started from a file keeps that file with every argument and

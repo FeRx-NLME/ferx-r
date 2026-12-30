@@ -218,7 +218,9 @@ Refused together with \code{model}, \code{fit}, \code{etas} and
 \value{
 A list of data frames (five run tables, three summary tables and
 two decomposition tables; with \code{reference}, also \code{arm_labels},
-a named character vector):
+a named character vector), of class \code{ferx_adaptive_simulation}.
+Printing it leaves out the attributes \code{verification} and
+\code{resolved_spec} (see \code{\link{ferx_spec_resolved}}):
 \describe{
 \item{\code{trajectories}}{DRAW, SIM, ID, TIME, CMT, IPRED, DV_SIM,
 OBSERVED - the per-observation predictions, as in

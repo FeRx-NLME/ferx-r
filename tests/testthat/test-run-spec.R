@@ -295,3 +295,22 @@ test_that("the model's data rules do not follow it to another dataset", {
   expect_false("1" %in% adaptive())
   expect_true("1" %in% adaptive(data = other))
 })
+
+test_that("printing an adaptive result leaves the run record out", {
+  ex <- ferx_example("adaptive_tdm")
+  res <- ferx_simulate_adaptive(ex$model, ex$data)
+  expect_type(res, "list")
+  expect_false(is.null(attr(res, "resolved_spec")))
+  shown <- paste(capture.output(back <- withVisible(print(res))), collapse = "\n")
+  expect_match(shown, "$trajectories", fixed = TRUE)
+  expect_match(shown, "$metrics", fixed = TRUE)
+  for (hidden in c("model_hash", "[adaptive_dosing]", "ferx_adaptive_simulation")) {
+    expect_no_match(shown, hidden, fixed = TRUE)
+  }
+  expect_match(shown, "attr(x, \"verification\") and ferx_spec_resolved(x, path)", fixed = TRUE)
+  expect_false(back$visible)
+  expect_identical(back$value, res)
+  # A run no file can state has no text to write.
+  attr(res, "resolved_spec") <- NULL
+  expect_no_match(paste(capture.output(print(res)), collapse = ""), "ferx_spec_resolved")
+})

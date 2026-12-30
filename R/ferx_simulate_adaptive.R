@@ -217,7 +217,9 @@
 #'   \code{uncertainty}.
 #' @return A list of data frames (five run tables, three summary tables and
 #'   two decomposition tables; with \code{reference}, also \code{arm_labels},
-#'   a named character vector):
+#'   a named character vector), of class \code{ferx_adaptive_simulation}.
+#'   Printing it leaves out the attributes \code{verification} and
+#'   \code{resolved_spec} (see \code{\link{ferx_spec_resolved}}):
 #'   \describe{
 #'     \item{\code{trajectories}}{DRAW, SIM, ID, TIME, CMT, IPRED, DV_SIM,
 #'       OBSERVED - the per-observation predictions, as in
@@ -532,6 +534,7 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = NULL, seed = NULL
     )
   }
   res <- .ferx_run_record(res, record, in_memory)
+  class(res) <- "ferx_adaptive_simulation"
 
   # Under "draw" an `etas` keyed differently from the data (`01` against `1`)
   # matches nobody and every subject is drawn - the mistake "refuse" exists to
