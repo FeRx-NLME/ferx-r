@@ -877,6 +877,9 @@ fn ferx_rust_fit(
 /// @param etas `NULL` to draw every subject's random effects, or the supplied
 ///   ones `ferx_simulate(etas =, kappas =)` packed (ferx-r #836); see
 ///   `supplied_sim_etas`.
+/// @param run_args `NULL` when `model_path` is a model file, which `n_sim`, `seed` and
+///   `data_path` then steer. For a run spec (`.ferxsim`, ferx-core #948), the arguments
+///   that win over it (`run_arguments_from_r`); those three are then unused.
 /// @return Data frame with DRAW, SIM, ID, TIME, CMT, IPRED, DV_SIM, OBSERVED
 ///   columns. DV_SIM carries the simulated 0/1 outcome for a `[binary_model]`
 ///   endpoint row; OBSERVED is set only for TTE rows (NA otherwise). A
@@ -891,6 +894,7 @@ fn ferx_rust_simulate(
     match_method: &str,
     horizon: f64,
     etas: Robj,
+    run_args: Robj,
 ) -> Robj {
     entry(move || {
         let match_method = match parse_match_method(match_method) {
@@ -900,9 +904,21 @@ fn ferx_rust_simulate(
         // parse_full_model_file (vs parse_model_file) so iov_column is available
         // for the reader; without it, models with kappa declarations panic in
         // pk_param_fn (Eta index >= n_bsv_eta).
-        let mut parsed = match ferx_core::parse_full_model_file(Path::new(model_path)) {
-            Ok(p) => p,
-            Err(e) => return Err(format!("Error parsing model: {e}")),
+        // A run spec (ferx-core #948) states its own options and dataset, and is bound on the
+        // text of both files.
+        let (mut parsed, spec_text, run) = if run_args.is_null() {
+            let parsed = ferx_core::parse_full_model_file(Path::new(model_path))
+                .map_err(|e| format!("Error parsing model: {e}"))?;
+            (parsed, None, None)
+        } else {
+            let args = run_arguments_from_r(&run_args)?;
+            let mut spec = ferx_core::RunSpec::load(model_path).map_err(|e| engine_refusal("", e))?;
+            let run = spec.resolve_static(&args).map_err(|e| engine_refusal("", e))?;
+            (spec.parsed, Some(spec.text), Some(run))
+        };
+        let data_path = match &run {
+            Some(run) => run_data_path(run)?,
+            None => data_path,
         };
 
         // Simulation reads a missing `DV` as a design point, not as a forgotten
@@ -916,14 +932,25 @@ fn ferx_rust_simulate(
         // A level block's theta layout comes from this design: the model's own
         // initial values drive it, so the design's levels are the right ones
         // (ferx-r #370). No-op for a model with no level block.
-        bind_design(&mut parsed, model_path, &mut population)
-            .map_err(|e| e.refusal(""))?;
+        match &spec_text {
+            Some(text) => bind_design_text(&mut parsed, text, &mut population),
+            None => bind_design(&mut parsed, model_path, &mut population),
+        }
+        .map_err(|e| e.refusal(""))?;
+        let (mut n_sim, mut seed) = (n_sim as usize, seed as u64);
+        if let Some(run) = &run {
+            run.apply_solver(&mut parsed.model, &parsed.fit_options)
+                .map_err(|e| engine_refusal("", e))?;
+            // Resolved: both are stated.
+            n_sim = run.options.n_sim.unwrap_or(n_sim);
+            seed = run.options.seed.unwrap_or(seed);
+        }
         // The occasions a model-file `iov_occasion` rule derives (ferx-r #523):
         // the reader fills them from `iov_column` only.
         let occasion_notes = derive_file_occasions(&parsed, &mut population);
 
         let opts = ferx_core::SimulateOptions {
-            seed: Some(seed as u64),
+            seed: Some(seed),
             match_method,
             // TTE administrative horizon for ODE-accumulated (joint PK-TTE) endpoints
             // (ferx-core #522/#564). A finite, positive value enables drug-driven
@@ -938,23 +965,27 @@ fn ferx_rust_simulate(
         let params = &parsed.model.default_params;
         let mut output = match &supplied {
             None => ferx_core::simulate_with_options_diag(
-                &parsed.model, &population, params, n_sim as usize, &opts,
+                &parsed.model, &population, params, n_sim, &opts,
             ),
             Some(etas) => ferx_core::simulate_at_etas_diag(
-                &parsed.model, &population, params, etas, n_sim as usize, &opts,
+                &parsed.model, &population, params, etas, n_sim, &opts,
             ),
         }
         .map_err(|e| engine_refusal("Error simulating: ", e))?;
         note_nothing_simulated(&mut output, &population);
+        if let Some(run) = &run {
+            output.warnings.extend(run.warnings.iter().cloned());
+        }
 
         // `output.warnings` already carries the data reader's findings: ferx-core
         // #1410 folds `population.warnings` into it (minus the ones the model
         // makes moot), so relaying `population.warnings` too would say each twice.
-        Ok(attach_sim_warnings(
+        let table = attach_sim_warnings(
             attach_sim_parameters(sim_results_to_df(&output.results), &output, &parsed.model),
             occasion_notes,
             &output,
-        ))
+        );
+        Ok(attach_run_record(table, run.as_ref().map(|r| &r.record)))
     })
 }
 
@@ -1113,14 +1144,8 @@ fn ferx_rust_simulate_from_fit(
 /// but are **not** written to the dose ledger, which holds controller doses only.
 ///
 /// @param model_path Path to .ferx model file containing an `[adaptive_dosing]` block
-/// @param data_path Path to NONMEM-format CSV (observation grid, covariates, and
-///   optionally a pre-scheduled base regimen)
-/// @param n_sim Number of replicates
-/// @param seed Random seed
-/// @param verify "true"/"false" — run the frozen-schedule replay verifier after
-///   every (subject, replicate); a divergence is a hard error, not a warning
-/// @param max_decisions Per-run decision cap (runaway / closed-loop guard);
-///   `<= 0` keeps the engine default
+/// @param run_args The run options, dataset and reference arm the caller named, which win
+///   over the file's own (ferx-core #948); see `run_arguments_from_r`.
 /// @param supply_etas `FALSE` draws every subject's eta from Omega; `TRUE`
 ///   simulates each subject with a row of `eta_ids` / `eta_names` / `eta_flat`
 ///   at those etas (ferx-core #1594).
@@ -1131,8 +1156,7 @@ fn ferx_rust_simulate_from_fit(
 /// @param eta_flat Row-major `length(eta_ids)` x `length(eta_names)` etas.
 /// @param unmatched "refuse" or "draw": what to do with a data subject that has
 ///   no row in the supplied etas.
-/// @param run_options List of `n_reps` (assay replicates per subject run,
-///   ferx-core #946), `probs` (the three summary quantile probabilities),
+/// @param run_options List of `probs` (the three summary quantile probabilities),
 ///   `threshold_metric` / `threshold_value` / `threshold_analyte` /
 ///   `threshold_decision` (the summary's `FractionAtLeast` thresholds) and
 ///   `decompose` (also run the variance decomposition).
@@ -1147,11 +1171,7 @@ fn ferx_rust_simulate_from_fit(
 #[allow(clippy::too_many_arguments)]
 fn ferx_rust_simulate_adaptive(
     model_path: &str,
-    data_path: &str,
-    n_sim: i32,
-    seed: i32,
-    verify: &str,
-    max_decisions: i32,
+    run_args: Robj,
     supply_etas: bool,
     eta_ids: Vec<String>,
     eta_names: Vec<String>,
@@ -1162,7 +1182,7 @@ fn ferx_rust_simulate_adaptive(
     entry(move || {
         let etas = AdaptiveEtas::from_r(supply_etas, eta_ids, eta_names, eta_flat, unmatched)?;
         let extras = AdaptiveRunExtras::from_r(&run_options)?;
-        simulate_adaptive(model_path, data_path, n_sim, seed, verify, max_decisions, None, etas, extras)
+        simulate_adaptive(model_path, &run_args, None, etas, extras)
     })
 }
 
@@ -1176,7 +1196,6 @@ fn ferx_rust_simulate_adaptive(
 /// the data's occasions.
 ///
 /// @param model_path Path to .ferx model file containing an `[adaptive_dosing]` block
-/// @param data_path Path to NONMEM-format CSV
 /// @param theta Fitted theta vector
 /// @param omega_flat Row-major flattened omega matrix
 /// @param omega_dim Side length of the omega matrix
@@ -1201,10 +1220,8 @@ fn ferx_rust_simulate_adaptive(
 ///   covariate statistics).
 /// @param scoring_settings `fit$scoring_settings`, whose ODE settings the run
 ///   integrates at (ferx-r #853); `NULL` for a fit that records none.
-/// @param n_sim Number of replicates
-/// @param seed Random seed
-/// @param verify "true"/"false", as in `ferx_rust_simulate_adaptive`
-/// @param max_decisions Per-run decision cap; `<= 0` keeps the engine default
+/// @param run_args The run options, dataset and reference arm the caller named, which win
+///   over the file's own (ferx-core #948); see `run_arguments_from_r`.
 /// @param supply_etas,eta_ids,eta_names,eta_flat,unmatched Supplied
 ///   per-subject etas, as in `ferx_rust_simulate_adaptive`
 /// @param uncertainty_method `""` simulates at the fit's estimates; `"asymptotic"`
@@ -1223,7 +1240,6 @@ fn ferx_rust_simulate_adaptive(
 #[allow(clippy::too_many_arguments)]
 fn ferx_rust_simulate_adaptive_from_fit(
     model_path: &str,
-    data_path: &str,
     theta: Vec<f64>,
     omega_flat: Vec<f64>,
     omega_dim: i32,
@@ -1236,10 +1252,7 @@ fn ferx_rust_simulate_adaptive_from_fit(
     packed_estimate: Vec<f64>,
     fit_bindings: List,
     scoring_settings: Robj,
-    n_sim: i32,
-    seed: i32,
-    verify: &str,
-    max_decisions: i32,
+    run_args: Robj,
     supply_etas: bool,
     eta_ids: Vec<String>,
     eta_names: Vec<String>,
@@ -1293,7 +1306,7 @@ fn ferx_rust_simulate_adaptive_from_fit(
             )?,
             uncertainty,
         };
-        simulate_adaptive(model_path, data_path, n_sim, seed, verify, max_decisions, Some(fit), etas, extras)
+        simulate_adaptive(model_path, &run_args, Some(fit), etas, extras)
     })
 }
 
@@ -1445,37 +1458,38 @@ struct AdaptiveFit<'a> {
 #[allow(clippy::too_many_arguments)]
 fn simulate_adaptive(
     model_path: &str,
-    data_path: &str,
-    n_sim: i32,
-    seed: i32,
-    verify: &str,
-    max_decisions: i32,
+    run_args: &Robj,
     fit: Option<AdaptiveFit>,
     etas: Option<AdaptiveEtas>,
     extras: AdaptiveRunExtras,
 ) -> std::result::Result<Robj, String> {
+    let args = run_arguments_from_r(run_args)?;
+    let refused = |e| engine_refusal("ferx_simulate_adaptive: ", e);
+    let mut spec = ferx_core::RunSpec::load(model_path)
+        .map_err(|e| engine_refusal("ferx_simulate_adaptive: error parsing model: ", e))?;
+    // The solver settings a run option wins over are the ones the fit ran at (ferx-r #853).
+    if let Some(scoring) = fit.as_ref().and_then(|f| f.scoring.as_ref()) {
+        spec.parsed.fit_options = scoring.ode_options(&spec.parsed.fit_options);
+    }
+    // The file's own run options and dataset, and the arguments that win over them
+    // (ferx-core #948).
+    let mut run = spec.resolve_adaptive(&args).map_err(refused)?;
+    // A resolved run states both.
+    let (n_sim, n_reps) = (run.options.n_sim.unwrap_or(1), run.options.n_reps.unwrap_or(1));
     // A design the decomposition cannot separate is refused before anything
     // runs, not after the whole simulation (#779 review, finding 5).
     if extras.decompose {
         let n_draws = fit.as_ref().and_then(|f| f.uncertainty.as_ref()).map(|(_, n)| *n);
-        check_decomposition_design(n_sim, extras.n_reps, n_draws)?;
+        check_decomposition_design(n_sim, n_reps, n_draws)?;
     }
-    let mut parsed = match ferx_core::parse_full_model_file(Path::new(model_path)) {
-        Ok(p) => p,
-        Err(e) => return Err(format!("ferx_simulate_adaptive: error parsing model: {e}")),
-    };
-    // The reactive controller is the model file's `[adaptive_dosing]` block; a
-    // model without one cannot be simulated this way (use `ferx_simulate`).
-    // Taken out of `parsed` rather than borrowed, so the level bind below can
-    // re-parse the model; the bind replaces `parsed.model` only.
-    let spec = match parsed.adaptive_dosing.take() {
-        Some(s) => s,
-        None => return Err(
-            "ferx_simulate_adaptive: model has no [adaptive_dosing] block (this entry point \
-             requires one; use ferx_simulate for a fixed regimen)"
-                .to_string(),
-        ),
-    };
+    let labels = run.reference.as_ref().map(reference_arm_labels).transpose()?;
+    let data_path = run_data_path(&run)?.to_string();
+    let data_path = data_path.as_str();
+    let ferx_core::RunSpec { mut parsed, text, .. } = spec;
+    // The reactive controller is the `[adaptive_dosing]` block, which `resolve_adaptive` has
+    // refused a run without. Taken out of `parsed` rather than borrowed, so the level bind
+    // below can re-parse the model; the bind replaces `parsed.model` only.
+    let policy = parsed.adaptive_dosing.take().ok_or("internal: no `[adaptive_dosing]` policy")?;
     let iov_col = parsed.fit_options.iov_column.clone();
     // Simulation reads a missing `DV` as a design point, not as a forgotten
     // `MDV=1` (ferx-core #957): here the DV is the column being produced, so
@@ -1508,7 +1522,7 @@ fn simulate_adaptive(
             // A level block's theta layout comes from this design: the model's
             // own initial values drive it, so the design's levels are the right
             // ones (ferx-r #370). No-op for a model with no level block.
-            bind_design(&mut parsed, model_path, &mut population)
+            bind_design_text(&mut parsed, &text, &mut population)
                 .map_err(|e| e.refusal("ferx_simulate_adaptive: "))?;
             // The occasions a model-file `iov_occasion` rule derives (ferx-r
             // #523): the reader fills them from `iov_column` only.
@@ -1520,7 +1534,6 @@ fn simulate_adaptive(
             // theta by position (ferx-r #370); see `bind_design_from_fit`.
             bind_design_from_fit(&mut parsed, model_path, &mut population, &f.fitted)
                 .map_err(|e| e.refusal("ferx_simulate_adaptive: "))?;
-            sync_fit_ode_solver(&mut parsed, f.scoring.as_ref());
             // No `derive_fit_occasions`, unlike the other from-fit paths: the
             // adaptive engine draws kappa per decision window (occasion =
             // decision index, ferx-core `api/adaptive.rs`) and never reads the
@@ -1569,20 +1582,13 @@ fn simulate_adaptive(
         }
     };
 
-    // The spec owns the decision schedule (`at`) and the monitored signal
-    // (`observe` / `with_assay_error`), so `decision_times` and `monitors` stay
-    // empty here — ferx-core errors if they are set alongside a spec.
-    // `AdaptiveSimulateOptions` is `#[non_exhaustive]`, so build it from
-    // `default()` and set fields rather than with a struct literal.
-    let mut opts = ferx_core::AdaptiveSimulateOptions::default();
-    opts.seed = Some(seed as u64);
-    opts.verify = matches!(verify.trim().to_lowercase().as_str(), "true" | "t" | "1");
-    if max_decisions > 0 {
-        opts.max_decisions = max_decisions as usize;
+    // After the last bind, which builds the model anew. With a fit, `fit_options` holds the
+    // settings the fit ran at.
+    run.apply_solver(&mut parsed.model, &parsed.fit_options).map_err(refused)?;
+    // No file states a fit's solver settings, nor that every record is read.
+    if fit.is_some() {
+        run.record.resolved_text = None;
     }
-    // Assay replicates (ferx-core #946 PR3). R refuses anything but a whole
-    // number >= 1; the engine refuses 0 (`E_ADAPTIVE_OPTIONS`).
-    opts.n_reps = extras.n_reps;
 
     // A failure here (analytical model, an unsupported dosing/covariate
     // combination, or a verify divergence that taints the result) is raised as an
@@ -1611,14 +1617,7 @@ fn simulate_adaptive(
         let spec = ferx_core::UncertaintySpec { method: unc.method, n_draws: *n_draws };
         inputs = inputs.with_uncertainty(fr, spec);
     }
-    Ok(match ferx_core::simulate_adaptive_from_spec_with_inputs(
-        &parsed.model,
-        &population,
-        &inputs,
-        n_sim as usize,
-        &spec,
-        &opts,
-    ) {
+    Ok(match ferx_core::simulate_adaptive_run(&run, &parsed.model, &population, &inputs, &policy) {
         // Adaptive returns a list rather than a bare frame, so the warnings ride
         // on the list itself; `ferx_simulate_adaptive()` surfaces them through the
         // same `simulation_warnings` reader the other paths use. `result.warnings`
@@ -1632,9 +1631,8 @@ fn simulate_adaptive(
         // refusal (probabilities, a non-finite threshold, a design that cannot
         // separate a layer) is the call's error, coded `E_ADAPTIVE_OPTIONS`.
         Ok(result) => {
-            let refused = |e| engine_refusal("ferx_simulate_adaptive: ", e);
             let probs = extras.summary.probs;
-            let Some(labels) = &extras.contrast else {
+            let Some(labels) = &labels else {
                 let summary = ferx_core::summarize_adaptive(&result, &extras.summary).map_err(refused)?;
                 let decomposition = if extras.decompose {
                     Some(ferx_core::decompose_adaptive(&result).map_err(refused)?)
@@ -1642,20 +1640,20 @@ fn simulate_adaptive(
                     None
                 };
                 let list = adaptive_result_to_list(&result, &parsed.model, &summary, probs, decomposition.as_ref());
-                return Ok(attach_sim_warnings(list, occasion_notes, &result));
+                let list = attach_sim_warnings(list, occasion_notes, &result);
+                return Ok(attach_run_record(list, result.manifest.run.as_ref()));
             };
             // The controller-effect contrast (ferx-core #946 PR4): the reference
             // arm is the same spec with its rules cleared, run on the same
             // inputs, options and seed, so the two arms share every random
             // number by construction. Core still checks the pair, and refuses
             // an empty label.
-            let reference = ferx_core::simulate_adaptive_from_spec_with_inputs(
+            let reference = ferx_core::simulate_adaptive_run(
+                &run,
                 &parsed.model,
                 &population,
                 &inputs,
-                n_sim as usize,
-                &spec.fixed_reference(),
-                &opts,
+                &policy.fixed_reference(),
             )
             .map_err(|e| engine_refusal("ferx_simulate_adaptive: the reference arm: ", e))?;
             let summary = ferx_core::summarize_contrast(&result, &reference, labels, &extras.summary)
@@ -1678,14 +1676,16 @@ fn simulate_adaptive(
                 probs,
                 decomposition.as_ref().map(|d| &d.difference),
             );
-            List::from_pairs(vec![
+            let arms: Robj = List::from_pairs(vec![
                 // Both arms read the same data, so both carry its occasion
                 // notes: shared, they stay untagged in R (#785 review round 2, N1).
                 ("adaptive", attach_sim_warnings(adaptive, occasion_notes.clone(), &result)),
                 ("reference", attach_sim_warnings(reference_list, occasion_notes, &reference)),
                 ("difference", List::from_pairs(difference).into()),
+                ("arm_labels", vec![labels.adaptive.clone(), labels.reference.clone()].into()),
             ])
-            .into()
+            .into();
+            attach_run_record(arms, result.manifest.run.as_ref())
         }
         Err(e) => return Err(engine_refusal("ferx_simulate_adaptive: ", e)),
     })
@@ -1693,18 +1693,13 @@ fn simulate_adaptive(
 
 /// The R side's options for an adaptive run beyond the run itself (ferx-core
 /// #946 PR2-4), read from the `run_options` list `ferx_simulate_adaptive()`
-/// builds: `n_reps` (integer), `probs` (three doubles), the summary thresholds
+/// builds: `probs` (three doubles), the summary thresholds
 /// as four parallel vectors `threshold_metric` / `threshold_value` /
 /// `threshold_analyte` / `threshold_decision` (the last two `NA` for a scalar
-/// metric), `decompose` (logical) and `arm_labels` (character).
+/// metric) and `decompose` (logical).
 struct AdaptiveRunExtras {
-    n_reps: usize,
     summary: ferx_core::AdaptiveSummaryOptions,
     decompose: bool,
-    /// `Some` also runs the fixed reference arm and returns the contrast
-    /// (ferx-core #946 PR4): from `run_options$arm_labels`, `character(0)`
-    /// for a single run or `c(adaptive, reference)`.
-    contrast: Option<ferx_core::AdaptiveArmLabels>,
 }
 
 impl AdaptiveRunExtras {
@@ -1716,9 +1711,6 @@ impl AdaptiveRunExtras {
                 .ok_or_else(|| format!("internal: `run_options${name}` is missing"))
         };
         let mistyped = |name: &str, ty: &str| format!("internal: `run_options${name}` is not {ty}");
-        let n_reps = col("n_reps")?
-            .as_integer()
-            .ok_or_else(|| mistyped("n_reps", "a single integer"))?;
         let probs = col("probs")?
             .as_real_vector()
             .ok_or_else(|| mistyped("probs", "a double vector"))?;
@@ -1781,24 +1773,106 @@ impl AdaptiveRunExtras {
         let decompose = col("decompose")?
             .as_bool()
             .ok_or_else(|| mistyped("decompose", "a single logical"))?;
-        let arm_labels = col("arm_labels")?
-            .as_string_vector()
-            .ok_or_else(|| mistyped("arm_labels", "a character vector"))?;
-        let contrast = match arm_labels.as_slice() {
-            [] => None,
-            // Core's check (`summarize_contrast`), made first for the same
-            // reasons as `summary_probs`' above: R's spelling, before the run.
-            [a, r] if a.trim().is_empty() || r.trim().is_empty() => {
-                return Err(adaptive_options_refusal(format!(
-                    "`arm_labels`: each arm needs a label that says what it is; got adaptive \
-                     '{a}' and reference '{r}'"
-                )))
-            }
-            [a, r] => Some(ferx_core::AdaptiveArmLabels::new(a, r)),
-            _ => return Err("internal: `run_options$arm_labels` must hold zero or two labels".to_string()),
-        };
-        Ok(Self { n_reps: n_reps.max(0) as usize, summary, decompose, contrast })
+        Ok(Self { summary, decompose })
     }
+}
+
+/// The arguments the caller named, which win over the file's own (ferx-core #948), from the
+/// `run_args` list `.ferx_run_args()` builds: a zero-length entry is one the caller left out.
+/// An integer is cast as this glue always cast it, so a negative `seed` keeps its stream.
+fn run_arguments_from_r(r: &Robj) -> std::result::Result<ferx_core::RunArguments, String> {
+    let list = r.as_list().ok_or("internal: `run_args` is not a list")?;
+    let fields: HashMap<&str, Robj> = list.iter().collect();
+    let field = |name: &str| -> std::result::Result<&Robj, String> {
+        fields.get(name).ok_or_else(|| format!("internal: `run_args${name}` is missing"))
+    };
+    let count = |name: &str| Ok::<_, String>(field(name)?.as_integer().map(|v| v.max(0) as usize));
+    let mut args = ferx_core::RunArguments::default();
+    args.options.seed = field("seed")?.as_integer().map(|v| v as u64);
+    args.options.n_sim = count("n_sim")?;
+    args.options.n_reps = count("n_reps")?;
+    args.options.max_decisions = count("max_decisions")?;
+    args.options.verify = field("verify")?.as_bool();
+    args.data = field("data")?.as_str().map(str::to_string);
+    if field("reference")?.as_bool() == Some(true) {
+        let mut reference = ferx_core::AdaptiveReference::default();
+        reference.arm_labels = match field("arm_labels")?.as_string_vector().as_deref() {
+            Some([a, r]) => Some((a.clone(), r.clone())),
+            _ => None,
+        };
+        args.reference = Some(reference);
+    }
+    Ok(args)
+}
+
+/// The labels of an adaptive run's two arms. Core's check of them
+/// (`summarize_contrast`) is made here first, in R's spelling and before the run.
+fn reference_arm_labels(
+    reference: &ferx_core::AdaptiveReference,
+) -> std::result::Result<ferx_core::AdaptiveArmLabels, String> {
+    let Some((a, r)) = &reference.arm_labels else {
+        return Ok(ferx_core::AdaptiveArmLabels::new(
+            "[adaptive_dosing] rules",
+            "start dose every due point",
+        ));
+    };
+    if a.trim().is_empty() || r.trim().is_empty() {
+        return Err(adaptive_options_refusal(format!(
+            "`arm_labels`: each arm needs a label that says what it is; got adaptive '{a}' and \
+             reference '{r}'"
+        )));
+    }
+    Ok(ferx_core::AdaptiveArmLabels::new(a, r))
+}
+
+/// The dataset of a run started from a file. R has checked one given as an argument, so a
+/// missing file is one that a `[data]` block names.
+fn run_data_path(run: &ferx_core::ResolvedRun) -> std::result::Result<&str, String> {
+    let Some(path) = run.data.as_deref() else {
+        return Err("No data supplied. Pass `data`, or add a `[data]` block (`path = ...`) to the \
+                    file."
+            .to_string());
+    };
+    if !Path::new(path).exists() {
+        let file = run.record.spec_path.as_ref().unwrap_or(&run.record.model_path);
+        return Err(format!("the dataset of {file} is missing: there is no file {path}."));
+    }
+    Ok(path)
+}
+
+/// Attach what a run started from a file keeps of it (ferx-core #948): the `verification`
+/// table and, when a file can state the run, the `resolved_spec` text.
+fn attach_run_record(mut result: Robj, record: Option<&ferx_core::RunRecord>) -> Robj {
+    let Some(record) = record else { return result };
+    let v = &record.verification;
+    let text = |get: fn(&ferx_core::VerificationRow) -> Option<String>| -> Robj {
+        v.iter().map(get).collect::<Vec<Option<String>>>().into()
+    };
+    let real = |get: fn(&ferx_core::VerificationRow) -> Option<f64>| -> Robj {
+        v.iter().map(get).collect::<Vec<Option<f64>>>().into()
+    };
+    let table = r_data_frame(
+        vec![
+            ("COMPONENT", text(|r| Some(r.component.clone()))),
+            ("SOURCE_FILE", text(|r| Some(r.source_file.clone()))),
+            ("CHECK", text(|r| Some(r.check.to_string()))),
+            ("VARIABLE", text(|r| r.variable.clone())),
+            ("N_COMPARED", real(|r| r.n_compared.map(|n| n as f64))),
+            ("WORST_ABS", real(|r| r.worst_abs)),
+            ("WORST_REL", real(|r| r.worst_rel)),
+            ("WORST_AT", text(|r| r.worst_at.clone())),
+            ("BOUND", real(|r| r.bound)),
+            ("EXPECTED", text(|r| r.expected.clone())),
+            ("FOUND", text(|r| r.found.clone())),
+            ("PASSED", v.iter().map(|r| r.passed).collect::<Vec<Option<bool>>>().into()),
+        ],
+        v.len(),
+    );
+    result.set_attrib("verification", table).unwrap();
+    if let Some(text) = &record.resolved_text {
+        result.set_attrib("resolved_spec", text.as_str()).unwrap();
+    }
+    result
 }
 
 /// Whether `decompose = TRUE` can separate every layer of this design, checked
@@ -1814,7 +1888,7 @@ impl AdaptiveRunExtras {
 /// Core's own check stays behind this one; if core changes its conditions,
 /// change these with it. `n_draws` is `None` without `uncertainty`.
 fn check_decomposition_design(
-    n_sim: i32,
+    n_sim: usize,
     n_reps: usize,
     n_draws: Option<usize>,
 ) -> std::result::Result<(), String> {

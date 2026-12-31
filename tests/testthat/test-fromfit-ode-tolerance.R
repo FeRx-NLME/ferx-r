@@ -136,6 +136,31 @@ test_that("ferx_simulate_adaptive(fit =) integrates at the fit's record (#853)",
   expect_gt(max_rel(trajectory_ipred(without_record(fit)), fit$sdtab$IPRED), 1e-4)
 })
 
+test_that("uncertainty draws from a fit without a record integrate at the data's tolerance", {
+  skip_on_cran()
+  # The engine scales `ode_abstol` to the data for such a fit (ferx-core #3579), unless a
+  # setting counts as stated: a run's defaults do not (ferx-core #948).
+  fit <- fit_e4(covariance = TRUE)
+  adaptive <- e4_model_with(c(
+    "", "[adaptive_dosing]", "  observe = central / V", "  at = [48]", "  start_dose = 2e-3",
+    "  route = bolus(cmt=1)", "  dose_bounds = [1e-4, 1e-2]", "  when signal < 1 : increase 25%"
+  ))
+  ipred <- function(f) {
+    tr <- suppressWarnings(ferx_simulate_adaptive(
+      adaptive, ode_e4()$data, n_sim = 1L, seed = 1L, fit = f, uncertainty = list(n_draws = 2L)
+    ))$trajectories
+    tr$IPRED[tr$TIME <= 24]
+  }
+  recorded <- ipred(fit)
+  expect_lt(max_rel(ipred(without_record(fit)), recorded), 1e-12)
+  # Straddle: at the unscaled default; measured 11.2.
+  unscaled <- fitrx_edit_fit(fit, function(w) {
+    w$scoring_settings$ode_abstol <- 1e-6
+    w
+  })
+  expect_gt(max_rel(ipred(unscaled), recorded), 1)
+})
+
 test_that("a fit that records no scoring settings predicts at the model file's (#853)", {
   skip_on_cran()
   # A model file that states its own reltol, so "the file's" and "the

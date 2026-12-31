@@ -21,8 +21,8 @@ ferx_rust_fit <- function(model_path, data_path, method, covariance, verbose, bl
 
 #' @title Internal Rust backend binding
 #' @keywords internal
-ferx_rust_simulate <- function(model_path, data_path, n_sim, seed, match_method, horizon, etas) {
-  .Call("wrap__ferx_rust_simulate", model_path, data_path, n_sim, seed, match_method, horizon, etas)
+ferx_rust_simulate <- function(model_path, data_path, n_sim, seed, match_method, horizon, etas, run_args) {
+  .Call("wrap__ferx_rust_simulate", model_path, data_path, n_sim, seed, match_method, horizon, etas, run_args)
 }
 
 #' @title Internal Rust backend binding
@@ -33,14 +33,14 @@ ferx_rust_simulate_from_fit <- function(model_path, data_path, theta, omega_flat
 
 #' @title Internal Rust backend binding
 #' @keywords internal
-ferx_rust_simulate_adaptive <- function(model_path, data_path, n_sim, seed, verify, max_decisions, supply_etas, eta_ids, eta_names, eta_flat, unmatched, run_options) {
-  .Call("wrap__ferx_rust_simulate_adaptive", model_path, data_path, as.integer(n_sim), as.integer(seed), verify, as.integer(max_decisions), supply_etas, eta_ids, eta_names, eta_flat, unmatched, run_options)
+ferx_rust_simulate_adaptive <- function(model_path, run_args, supply_etas, eta_ids, eta_names, eta_flat, unmatched, run_options) {
+  .Call("wrap__ferx_rust_simulate_adaptive", model_path, run_args, supply_etas, eta_ids, eta_names, eta_flat, unmatched, run_options)
 }
 
 #' @title Internal Rust backend binding
 #' @keywords internal
-ferx_rust_simulate_adaptive_from_fit <- function(model_path, data_path, theta, omega_flat, omega_dim, sigma, omega_iov_flat, omega_iov_dim, residual_rho, residual_rho_pairs, mixture_overrides, packed_estimate, fit_bindings, scoring_settings, n_sim, seed, verify, max_decisions, supply_etas, eta_ids, eta_names, eta_flat, unmatched, uncertainty_method, cov_matrix_flat, cov_matrix_dim, sir_resamples_flat, sir_resamples_n, sir_resamples_dim, n_draws, run_options) {
-  .Call("wrap__ferx_rust_simulate_adaptive_from_fit", model_path, data_path, theta, omega_flat, as.integer(omega_dim), sigma, omega_iov_flat, as.integer(omega_iov_dim), residual_rho, as.integer(residual_rho_pairs), mixture_overrides, packed_estimate, fit_bindings, scoring_settings, as.integer(n_sim), as.integer(seed), verify, as.integer(max_decisions), supply_etas, eta_ids, eta_names, eta_flat, unmatched, uncertainty_method, cov_matrix_flat, as.integer(cov_matrix_dim), sir_resamples_flat, as.integer(sir_resamples_n), as.integer(sir_resamples_dim), as.integer(n_draws), run_options)
+ferx_rust_simulate_adaptive_from_fit <- function(model_path, theta, omega_flat, omega_dim, sigma, omega_iov_flat, omega_iov_dim, residual_rho, residual_rho_pairs, mixture_overrides, packed_estimate, fit_bindings, scoring_settings, run_args, supply_etas, eta_ids, eta_names, eta_flat, unmatched, uncertainty_method, cov_matrix_flat, cov_matrix_dim, sir_resamples_flat, sir_resamples_n, sir_resamples_dim, n_draws, run_options) {
+  .Call("wrap__ferx_rust_simulate_adaptive_from_fit", model_path, theta, omega_flat, as.integer(omega_dim), sigma, omega_iov_flat, as.integer(omega_iov_dim), residual_rho, as.integer(residual_rho_pairs), mixture_overrides, packed_estimate, fit_bindings, scoring_settings, run_args, supply_etas, eta_ids, eta_names, eta_flat, unmatched, uncertainty_method, cov_matrix_flat, as.integer(cov_matrix_dim), sir_resamples_flat, as.integer(sir_resamples_n), as.integer(sir_resamples_dim), as.integer(n_draws), run_options)
 }
 
 #' @title Internal Rust backend binding

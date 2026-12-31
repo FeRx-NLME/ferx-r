@@ -76,6 +76,10 @@ test_that("the summary tables are attached, with the documented columns", {
 test_that("n_reps = 1 is the default run, bit for bit", {
   a <- .tdm_run(n_sim = 2L)
   b <- .tdm_run(n_sim = 2L, n_reps = 1L)
+  # Only the verification table differs: it lists the argument (ferx-core #948).
+  expect_true("override:n_reps" %in% attr(b, "verification")$CHECK)
+  attr(a, "verification") <- attr(b, "verification") <- NULL
+  attr(a, "resolved_spec") <- attr(b, "resolved_spec") <- NULL
   expect_identical(a, b)
 })
 

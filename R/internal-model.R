@@ -36,7 +36,9 @@ ferx_section_headers <- function(lines) {
 # functions can't drift on what counts as a valid model file.
 .ferx_validate_ferx_path <- function(path) {
   if (!file.exists(path)) stop("File not found: ", path)
-  if (tolower(tools::file_ext(path)) != "ferx") stop("'path' must be a .ferx file")
+  if (!tolower(tools::file_ext(path)) %in% c("ferx", "ferxsim")) {
+    stop("'path' must be a .ferx or .ferxsim file")
+  }
 }
 
 # Locate a named section's header index within already-parsed `hdr`

@@ -64,14 +64,19 @@
 #'   \code{[data_selection]} keeps are read, doses included, as
 #'   \code{ferx_fit()} applies it; with \code{fit}, every record in
 #'   \code{data}.
-#' @param n_sim Number of simulation replicates
-#' @param seed Random seed for reproducibility
+#' @param n_sim Number of simulation replicates. Like \code{seed},
+#'   \code{verify}, \code{max_decisions} and \code{n_reps}, it defaults to
+#'   the key of that name in the file's \code{[simulation]} block; without
+#'   one, to \code{1}.
+#' @param seed Random seed for reproducibility; without a \code{[simulation]}
+#'   key, \code{42}.
 #' @param verify Run the frozen-schedule replay verifier after every
-#'   (subject, replicate) (default \code{TRUE}). A divergence is a hard error,
+#'   (subject, replicate) (without a \code{[simulation]} key, \code{TRUE}). A divergence is a hard error,
 #'   not a warning: it means the realized dose ledger does not reproduce the
 #'   trajectory, so the result is not trustworthy.
 #' @param max_decisions Per-run cap on the number of decision points (the
-#'   runaway / closed-loop guard). \code{0} (default) keeps the engine default.
+#'   runaway / closed-loop guard). \code{NULL} (default) or \code{0} keeps the
+#'   file's cap, or the engine default.
 #' @param fit Optional \code{ferx_fit} result. When provided, the simulation
 #'   runs at the fitted estimates (\code{fit$theta}, \code{fit$omega},
 #'   \code{fit$sigma}, the IOV omega when the model has one, and the fitted
@@ -143,7 +148,7 @@
 #'   parameters. Warnings and refusals name the replicate as
 #'   \code{"(draw d, sim s)"} only in a run with uncertainty.
 #' @param n_reps Assay replicates per subject run (ferx-core #946), a whole
-#'   number >= 1 (default \code{1L}). Each subject's eta (and \code{[mixture]}
+#'   number >= 1 (without a \code{[simulation]} key, \code{1}). Each subject's eta (and \code{[mixture]}
 #'   class) is drawn once per \code{(DRAW, SIM)} and held fixed across
 #'   replicates \code{1..n_reps}, while the IOV kappas and the controller's
 #'   assay noise are drawn afresh for each, so the controller re-runs on the
@@ -199,9 +204,22 @@
 #'   reference = "start dose every due point")}. An empty label is refused,
 #'   coded \code{E_ADAPTIVE_OPTIONS}: the reference is never implicit.
 #'
+#' @param spec Path to a run-spec file (\code{.ferxsim}, ferx-core #948), in
+#'   place of \code{model}: it names its model in \code{[model] path = ...} and
+#'   holds the \code{[data]}, \code{[data_selection]}, \code{[simulation]} and
+#'   \code{[adaptive_dosing]} blocks
+#'   that describe the run. A run option or dataset given here wins over the
+#'   file, and is a row of the verification table (see \code{\link{ferx_spec_resolved}}).
+#'   The model file's own \code{[data]} and \code{[data_selection]} apply only
+#'   to a run on the model's own dataset, and not at all when the spec has its own
+#'   \code{[data]} block; a rule left out is named in a warning.
+#'   Refused together with \code{model}, \code{fit}, \code{etas} and
+#'   \code{uncertainty}.
 #' @return A list of data frames (five run tables, three summary tables and
 #'   two decomposition tables; with \code{reference}, also \code{arm_labels},
-#'   a named character vector):
+#'   a named character vector), of class \code{ferx_adaptive_simulation}.
+#'   Printing it leaves out the attributes \code{verification} and
+#'   \code{resolved_spec} (see \code{\link{ferx_spec_resolved}}):
 #'   \describe{
 #'     \item{\code{trajectories}}{DRAW, SIM, ID, TIME, CMT, IPRED, DV_SIM,
 #'       OBSERVED - the per-observation predictions, as in
@@ -387,50 +405,36 @@
 #'
 #' @family simulation
 #' @export
-ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
-                                   verify = TRUE, max_decisions = 0L,
+ferx_simulate_adaptive <- function(model, data = NULL, n_sim = NULL, seed = NULL,
+                                   verify = NULL, max_decisions = NULL,
                                    fit = NULL, etas = NULL,
                                    unmatched = c("refuse", "draw"),
-                                   uncertainty = NULL, n_reps = 1L,
+                                   uncertainty = NULL, n_reps = NULL,
                                    summary_probs = c(0.05, 0.5, 0.95),
                                    summary_thresholds = NULL,
                                    decompose = FALSE, reference = NULL,
-                                   arm_labels = NULL) {
+                                   arm_labels = NULL, spec = NULL) {
+  model <- .ferx_run_file(model, spec, "ferx_simulate_adaptive", missing(model),
+                          fit = fit, etas = etas, uncertainty = uncertainty)
   uncertainty <- .ferx_adaptive_uncertainty(uncertainty, fit)
   arm_labels <- .ferx_adaptive_arm_labels(reference, arm_labels)
-  run_options <- .ferx_adaptive_run_options(n_reps, summary_probs,
-                                            summary_thresholds, decompose,
-                                            arm_labels)
+  run_options <- .ferx_adaptive_run_options(summary_probs, summary_thresholds,
+                                            decompose)
   if (!missing(unmatched) && is.null(etas)) {
     warning("ferx_simulate_adaptive: `unmatched` has no effect without ",
             "`etas`; every subject's eta is drawn.", call. = FALSE)
   }
   unmatched <- match.arg(unmatched)
-  if (is.null(data)) data <- .ferx_default_data(model, fit)
-  if (is.null(data)) {
-    stop(
-      "No data supplied. Pass `data`, or add a `[data]` block ",
-      "(`path = ...`) to the model file."
-    )
-  }
-  data <- .ferx_data_arg(data)
-  stopifnot(file.exists(model), file.exists(data))
-  if (length(verify) != 1L || is.na(verify) || !is.logical(verify)) {
-    stop("`verify` must be a single TRUE or FALSE.", call. = FALSE)
-  }
-  # Validate `n_sim` here: the Rust side casts it to an unsigned count, so a
-  # negative value would wrap to an enormous number of replicates.
-  n_sim <- as.integer(n_sim)
-  if (length(n_sim) != 1L || is.na(n_sim) || n_sim < 1L) {
-    stop("`n_sim` must be a single positive integer.", call. = FALSE)
-  }
+  in_memory <- is.data.frame(data)
+  data <- .ferx_run_data(data, model, fit, spec)
+  run_args <- .ferx_run_args("ferx_simulate_adaptive", data, n_sim, seed, verify,
+                             max_decisions, n_reps, !is.null(reference), arm_labels)
   # A refusal is an R error, classed like a refused `ferx_fit()` (#385, #390).
   # This glue prefixes its parse / data-read messages with the function's own
   # name ("ferx_simulate_adaptive: error parsing model: ..."), which the
   # single-error fallback in `.ferx_engine_call()` allows for; a controller or
   # regimen refusal the validation pass cannot name still gets the engine's
   # prose and no code, never another finding's code.
-  verify_arg <- if (isTRUE(verify)) "true" else "false"
   supplied <- .ferx_supplied_table(etas, "ferx_simulate_adaptive")
   # Engine refusals name Rust spellings; here they are this function's
   # arguments. E_SUPPLIED_ETAS: the refusal of supplied etas under parameter
@@ -457,11 +461,7 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
     .ferx_engine_call(
       ferx_rust_simulate_adaptive(
         model_path = normalizePath(model),
-        data_path = normalizePath(data),
-        n_sim = n_sim,
-        seed = as.integer(seed),
-        verify = verify_arg,
-        max_decisions = as.integer(max_decisions),
+        run_args = run_args,
         supply_etas = !is.null(etas),
         eta_ids = supplied$ids,
         eta_names = supplied$names,
@@ -494,7 +494,6 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
     .ferx_engine_call(
       ferx_rust_simulate_adaptive_from_fit(
         model_path = normalizePath(model),
-        data_path = normalizePath(data),
         theta = fit_pieces$theta,
         omega_flat = fit_pieces$omega_flat,
         omega_dim = fit_pieces$omega_dim,
@@ -507,10 +506,7 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
         packed_estimate   = fit_pieces$packed_estimate,
         fit_bindings = fit_pieces$fit_bindings,
         scoring_settings = fit$scoring_settings,
-        n_sim = n_sim,
-        seed = as.integer(seed),
-        verify = verify_arg,
-        max_decisions = as.integer(max_decisions),
+        run_args = run_args,
         supply_etas = !is.null(etas),
         eta_ids = supplied$ids,
         eta_names = supplied$names,
@@ -531,7 +527,15 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
 
   # A contrast is stacked first, so every check below reads one result shape
   # (#785 review, finding 1).
-  if (length(arm_labels) > 0L) res <- .ferx_adaptive_stack_arms(res, arm_labels)
+  record <- attributes(res)[c("verification", "resolved_spec")]
+  if (!is.null(res$arm_labels)) {
+    res <- .ferx_adaptive_stack_arms(
+      res, stats::setNames(res$arm_labels, c("adaptive", "reference"))
+    )
+  }
+  res <- .ferx_run_record(res, record, in_memory)
+  # Still a list to code that dispatches on it, such as jsonlite::toJSON().
+  class(res) <- c("ferx_adaptive_simulation", "list")
 
   # Under "draw" an `etas` keyed differently from the data (`01` against `1`)
   # matches nobody and every subject is drawn - the mistake "refuse" exists to
@@ -558,25 +562,13 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
   .ferx_surface_sim_warnings(res, "ferx_simulate_adaptive")
 }
 
-# `n_reps`, `summary_probs`, `summary_thresholds` and `decompose` checked for
-# shape and flattened into the `run_options` list the glue reads (ferx-core
-# #946 PR2-4). Only what the glue cannot pass on is refused here: `n_reps` that
-# is not a whole number >= 1 (the glue casts it to an unsigned count), a
-# `summary_probs` that is not three numbers, a malformed threshold table. The
+# `summary_probs`, `summary_thresholds` and `decompose` checked for shape and
+# flattened into the `run_options` list the glue reads (ferx-core #946 PR2-4).
+# Only what the glue cannot pass on is refused here: a `summary_probs` that is not three numbers, a malformed threshold table. The
 # values themselves (probabilities strictly inside (0, 1) and increasing, a
 # finite threshold, a known metric name) are the engine's and the glue's to
 # refuse, so the rules live in one place.
-.ferx_adaptive_run_options <- function(n_reps = 1L,
-                                       summary_probs = c(0.05, 0.5, 0.95),
-                                       summary_thresholds = NULL,
-                                       decompose = FALSE,
-                                       arm_labels = character(0)) {
-  if (!is.numeric(n_reps) || length(n_reps) != 1L || !is.finite(n_reps) ||
-      n_reps != round(n_reps) || n_reps < 1 || n_reps > .Machine$integer.max) {
-    stop("ferx_simulate_adaptive: `n_reps` must be a single whole number ",
-         ">= 1 (assay replicates per subject run; 1 is a run without ",
-         "replicates).", call. = FALSE)
-  }
+.ferx_adaptive_run_options <- function(summary_probs, summary_thresholds, decompose) {
   if (!is.numeric(summary_probs) || length(summary_probs) != 3L) {
     stop("ferx_simulate_adaptive: `summary_probs` must be three ",
          "probabilities, e.g. c(0.05, 0.5, 0.95).", call. = FALSE)
@@ -587,26 +579,24 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
   }
   thr <- .ferx_adaptive_thresholds(summary_thresholds)
   list(
-    n_reps = as.integer(n_reps),
     probs = as.double(summary_probs),
     threshold_metric = thr$metric,
     threshold_value = thr$value,
     threshold_analyte = thr$analyte,
     threshold_decision = thr$decision,
-    decompose = decompose,
-    arm_labels = unname(arm_labels)
+    decompose = decompose
   )
 }
 
-# `reference` and `arm_labels` as the glue's `arm_labels`: `character(0)`
-# for one run, `c(adaptive, reference)` for a contrast. Only the shape is
-# checked here; an empty label is refused by the glue before the run, in R's
+# `arm_labels` as the glue reads it: `c(adaptive, reference)`, or
+# `character(0)` for the glue's own labels. Only the shape is checked here; an empty label is refused by the glue before the run, in R's
 # spelling and with core's code (E_ADAPTIVE_OPTIONS), core's own check behind it.
 .ferx_adaptive_arm_labels <- function(reference, arm_labels) {
   if (is.null(reference)) {
     if (!is.null(arm_labels)) {
       warning("ferx_simulate_adaptive: `arm_labels` has no effect without ",
-              "`reference`.", call. = FALSE)
+              "`reference`. When the `[adaptive_dosing]` block has the reference arm, set ",
+              "`arm_labels` there.", call. = FALSE)
     }
     return(character(0))
   }
@@ -614,10 +604,7 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = 1L, seed = 42L,
     stop("ferx_simulate_adaptive: `reference` must be NULL or \"fixed\" ",
          "(the start dose at every due point).", call. = FALSE)
   }
-  if (is.null(arm_labels)) {
-    return(c(adaptive = "[adaptive_dosing] rules",
-             reference = "start dose every due point"))
-  }
+  if (is.null(arm_labels)) return(character(0))
   if (!is.character(arm_labels) || length(arm_labels) != 2L ||
       !setequal(names(arm_labels), c("adaptive", "reference")) ||
       anyNA(arm_labels)) {

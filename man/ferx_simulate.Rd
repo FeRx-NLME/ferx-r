@@ -7,14 +7,15 @@
 ferx_simulate(
   model,
   data = NULL,
-  n_sim = 1L,
-  seed = 42L,
+  n_sim = NULL,
+  seed = NULL,
   fit = NULL,
   match = FALSE,
   horizon = NULL,
   selection = c("all", "fit"),
   etas = NULL,
-  kappas = NULL
+  kappas = NULL,
+  spec = NULL
 )
 }
 \arguments{
@@ -36,9 +37,12 @@ as the fit skipped them. Every other data-reader diagnostic the engine raises fo
 \code{data} - a dose that never landed, a covariate with no value for some
 subjects, and so on - travels the same channel.}
 
-\item{n_sim}{Number of simulation replicates}
+\item{n_sim}{Number of simulation replicates. When omitted, the
+\code{[simulation]} key of \code{spec} or of its model file, else \code{1}.}
 
-\item{seed}{Random seed for reproducibility}
+\item{seed}{Random seed for reproducibility. When omitted, the
+\code{[simulation]} key of \code{spec} or of its model file, else \code{42}. With
+\code{model}, that file's \code{[simulation]} block is not read.}
 
 \item{fit}{Optional \code{ferx_fit} result. When provided, simulation uses
 \code{fit$theta}, \code{fit$omega}, and \code{fit$sigma} instead of the
@@ -125,6 +129,17 @@ with \code{ID} and \code{OCC} columns and one column per kappa in the
 model's order, such as \code{fit$ebe_kappas}. \code{OCC} is the
 occasion label, as \code{fit$ebe_kappas$OCC} gives it. Replaces every
 kappa \code{etas} carries; an occasion without a row draws its kappa.}
+
+\item{spec}{Path to a run-spec file (\code{.ferxsim}, ferx-core #948), in
+place of \code{model}: it names its model in \code{[model] path = ...} and
+holds the \code{[data]}, \code{[data_selection]}, \code{[simulation]} blocks
+that describe the run. An argument given here wins over the file, and is a
+row of the verification table (see \code{\link{ferx_spec_resolved}}).
+The model file's own \code{[data]} and \code{[data_selection]} apply only
+to a run on the model's own dataset, and not at all when the spec has its own
+\code{[data]} block; a rule left out is named in a warning.
+Refused together with \code{model}, \code{fit}, \code{etas} and
+\code{kappas}.}
 }
 \value{
 A data.frame, one row per simulated record, with these columns:
@@ -402,6 +417,7 @@ Other simulation:
 \code{\link[=ferx_sim_parameters]{ferx_sim_parameters()}},
 \code{\link[=ferx_simulate_adaptive]{ferx_simulate_adaptive()}},
 \code{\link[=ferx_simulate_with_uncertainty]{ferx_simulate_with_uncertainty()}},
+\code{\link[=ferx_spec_resolved]{ferx_spec_resolved()}},
 \code{\link[=ferx_vpc]{ferx_vpc()}},
 \code{\link[=ferx_vpc_cif]{ferx_vpc_cif()}},
 \code{\link[=ferx_vpc_kmmc]{ferx_vpc_kmmc()}},

@@ -6,11 +6,7 @@
 \usage{
 ferx_rust_simulate_adaptive(
   model_path,
-  data_path,
-  n_sim,
-  seed,
-  verify,
-  max_decisions,
+  run_args,
   supply_etas,
   eta_ids,
   eta_names,

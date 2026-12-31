@@ -21,9 +21,11 @@ nfs_write <- function(rows, env = parent.frame()) {
   path
 }
 
-# A result without its data-reader warnings, which quote the records read.
+# A result without its data-reader warnings, which quote the records read, and
+# without what names the files it came from (ferx-core #948).
 nfs_bare <- function(x) {
   attr(x, "simulation_warnings") <- NULL
+  attr(x, "verification") <- attr(x, "resolved_spec") <- NULL
   x
 }
 
@@ -223,7 +225,7 @@ test_that("a design template keeps its DV = . rows under `ignore = DV < 1` (#905
   rows$DV <- NA
   adaptive <- nfs_write(rows)
   run <- function(m) {
-    nfs_quiet(ferx_simulate_adaptive(m, adaptive, n_sim = 1L, seed = 1L))
+    nfs_bare(nfs_quiet(ferx_simulate_adaptive(m, adaptive, n_sim = 1L, seed = 1L)))
   }
   expect_identical(run(nfs_with_block(model, "ignore = DV < 1.0")), run(model))
 })

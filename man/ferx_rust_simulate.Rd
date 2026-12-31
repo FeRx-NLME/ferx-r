@@ -11,7 +11,8 @@ ferx_rust_simulate(
   seed,
   match_method,
   horizon,
-  etas
+  etas,
+  run_args
 )
 }
 \description{
