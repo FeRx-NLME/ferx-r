@@ -508,7 +508,7 @@ dependencies = [
 [[package]]
 name = "ferx-core"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#1fa2bb4045951fd91bd95826daa3baeb5c77a71e"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#8a8da914a70aee018b79f4147988cdeebd2f5990"
 dependencies = [
  "argmin",
  "argmin-math",
@@ -536,7 +536,7 @@ dependencies = [
 [[package]]
 name = "ferx-model"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#1fa2bb4045951fd91bd95826daa3baeb5c77a71e"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#8a8da914a70aee018b79f4147988cdeebd2f5990"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -560,7 +560,7 @@ dependencies = [
 [[package]]
 name = "ferx-search"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#1fa2bb4045951fd91bd95826daa3baeb5c77a71e"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#8a8da914a70aee018b79f4147988cdeebd2f5990"
 dependencies = [
  "csv",
  "ferx-core",
@@ -577,7 +577,7 @@ dependencies = [
 [[package]]
 name = "ferx-tools"
 version = "0.5.0"
-source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#1fa2bb4045951fd91bd95826daa3baeb5c77a71e"
+source = "git+https://github.com/FeRx-NLME/ferx-core?branch=main#8a8da914a70aee018b79f4147988cdeebd2f5990"
 dependencies = [
  "csv",
  "ferx-core",

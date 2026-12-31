@@ -794,7 +794,12 @@ proposal centred on its conditional mode, with a small defensive prior
 component, while the componentwise sweep still runs. It declines to
 the random walk, with a warning, on models outside its scope and on
 data below \code{saem_imh_min_obs_per_eta}. When a theta carries no
-eta, pair it with \code{mstep_solver = "score_sa"}.}
+eta, pair it with \code{mstep_solver = "score_sa"}.
+\code{"hmc"} makes one Hamiltonian Monte Carlo transition per subject
+and iteration, over the etas and occasion effects together, on the scale
+of the subject's own posterior. It has no settings, and a theta without
+an eta moves together with the etas. It suits FREM, occasion effects and
+strongly correlated etas best.}
 \item{\code{saem_imh_proposals}}{(default 2) Independent proposals per
 subject per iteration under \code{saem_kernel = "imh"}; they replace
 the \code{n_mh_steps} block proposals. At least 1.}
