@@ -917,7 +917,7 @@ fn ferx_rust_simulate(
             (spec.parsed, Some(spec.text), Some(run))
         };
         let data_path = match &run {
-            Some(run) => run.data.as_deref().ok_or_else(no_spec_data)?,
+            Some(run) => run_data_path(run)?,
             None => data_path,
         };
 
@@ -1483,7 +1483,7 @@ fn simulate_adaptive(
         check_decomposition_design(n_sim, n_reps, n_draws)?;
     }
     let labels = run.reference.as_ref().map(reference_arm_labels).transpose()?;
-    let data_path = run.data.clone().ok_or_else(no_spec_data)?;
+    let data_path = run_data_path(&run)?.to_string();
     let data_path = data_path.as_str();
     let ferx_core::RunSpec { mut parsed, text, .. } = spec;
     // The reactive controller is the `[adaptive_dosing]` block, which `resolve_adaptive` has
@@ -1825,8 +1825,19 @@ fn reference_arm_labels(
     Ok(ferx_core::AdaptiveArmLabels::new(a, r))
 }
 
-fn no_spec_data() -> String {
-    "No data supplied. Pass `data`, or add a `[data]` block (`path = ...`) to the file.".to_string()
+/// The dataset of a run started from a file. R has checked one given as an argument, so a
+/// missing file is one that a `[data]` block names.
+fn run_data_path(run: &ferx_core::ResolvedRun) -> std::result::Result<&str, String> {
+    let Some(path) = run.data.as_deref() else {
+        return Err("No data supplied. Pass `data`, or add a `[data]` block (`path = ...`) to the \
+                    file."
+            .to_string());
+    };
+    if !Path::new(path).exists() {
+        let file = run.record.spec_path.as_ref().unwrap_or(&run.record.model_path);
+        return Err(format!("the dataset of {file} is missing: there is no file {path}."));
+    }
+    Ok(path)
 }
 
 /// Attach what a run started from a file keeps of it (ferx-core #948): the `verification`

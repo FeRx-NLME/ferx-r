@@ -74,6 +74,18 @@ test_that("an argument wins over the spec, is a row, and is in the resolved spec
   expect_error(ferx_spec_resolved(res, file.path(f$dir, "again.ferx")), "must end in .ferxsim")
 })
 
+test_that("the resolved spec repeats the simulation, the summary arguments its tables", {
+  f <- .spec_files()
+  probs <- c(0.25, 0.5, 0.75)
+  res <- ferx_simulate_adaptive(spec = f$spec, summary_probs = probs)
+  path <- file.path(f$dir, "again.ferxsim")
+  ferx_spec_resolved(res, path)
+  again <- ferx_simulate_adaptive(spec = path)
+  expect_identical(again$trajectories, res$trajectories)
+  expect_false(identical(again$prediction_intervals, res$prediction_intervals))
+  expect_identical(.bare(ferx_simulate_adaptive(spec = path, summary_probs = probs)), .bare(res))
+})
+
 test_that("a model file's own [simulation] block steers an adaptive run", {
   f <- .spec_files()
   res <- ferx_simulate_adaptive(f$one, f$data)
@@ -97,6 +109,9 @@ test_that("the reference arm of a spec is the `reference` argument's", {
   path <- file.path(f$dir, "arms.ferxsim")
   ferx_spec_resolved(arg, path)
   expect_identical(.bare(ferx_simulate_adaptive(spec = path)), .bare(arg))
+  # The labels alone go in the file.
+  expect_warning(ferx_simulate_adaptive(spec = path, arm_labels = c(adaptive = "a", reference = "b")),
+                 "set `arm_labels` there")
   # Policy has one source.
   err <- tryCatch(ferx_simulate_adaptive(spec = path, reference = "fixed"),
                   error = identity)
@@ -200,7 +215,8 @@ test_that("a run no file can state has a table and no resolved spec", {
   res <- ferx_simulate_adaptive(spec = f$spec, data = utils::read.csv(f$data))
   expect_true("override:data" %in% .checks(res))
   expect_error(ferx_spec_resolved(res, file.path(f$dir, "x.ferxsim")), "no resolved spec")
-  expect_error(ferx_spec_resolved(data.frame(), "x.ferxsim"), "no resolved spec")
+  expect_error(ferx_spec_resolved(data.frame(), "x.ferxsim"),
+               "for ferx_simulate\\(\\), from `spec`")
   spec <- .static_spec(f)
   resolved <- function(...) attr(suppressWarnings(ferx_simulate(spec = spec, ...)), "resolved_spec")
   expect_type(resolved(), "character")
@@ -265,6 +281,12 @@ test_that("a refusal says which argument or line is wrong", {
   no_data <- file.path(f$dir, "nodata.ferxsim")
   writeLines(c("[model]", "  path = model.ferx"), no_data)
   expect_error(ferx_simulate(spec = no_data), "No data supplied")
+  # The spec's own dataset, which R has not seen.
+  for (from in list(list(ferx_simulate, .static_spec(f)), list(ferx_simulate_adaptive, f$spec))) {
+    gone <- file.path(dirname(from[[2L]]), "gone.ferxsim")
+    writeLines(sub("d.csv", "none.csv", readLines(from[[2L]]), fixed = TRUE), gone)
+    expect_error(from[[1L]](spec = gone), "dataset of .*gone\\.ferxsim is missing: .*none\\.csv")
+  }
   writeLines(c("[model]", "  path = model.ferx", "[fit_options]", "  maxiter = 1"), no_data)
   err <- tryCatch(ferx_simulate(spec = no_data, data = f$data), error = identity)
   expect_match(conditionMessage(err), "nodata.ferxsim:3: a run spec cannot hold `\\[fit_options\\]`")

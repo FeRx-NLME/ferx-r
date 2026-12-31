@@ -131,10 +131,13 @@ print.ferx_adaptive_simulation <- function(x, ...) {
 
 #' Write the resolved run spec of a simulation
 #'
-#' A simulation started from a file keeps that file with every argument and
+#' A simulation started from a file keeps that file with every run option and
 #' default written in and its paths absolute. Run the written file without
 #' other arguments and the run repeats, to the bit, as long as the model and
-#' data files it names have not changed.
+#' data files it names have not changed. The \code{summary_probs},
+#' \code{summary_thresholds} and \code{decompose} of
+#' \code{\link{ferx_simulate_adaptive}} are no part of the file: they shape the
+#' summary tables, not the simulation. Pass them again for the same tables.
 #'
 #' @section Verification table:
 #' \code{attr(result, "verification")} is a data frame of what was run: one row
@@ -174,7 +177,8 @@ ferx_spec_resolved <- function(result, path) {
   text <- attr(result, "resolved_spec", exact = TRUE)
   if (is.null(text)) {
     stop("ferx_spec_resolved: this result has no resolved spec. A run has one when it ",
-         "was started from a file and that file can state it: not with a data frame as ",
+         "was started from a file (for ferx_simulate(), from `spec`) and that file can ",
+         "state it: not with a data frame as ",
          "`data`, a fit, supplied etas, `horizon` or `match`, a path with a `#`, or, for ",
          "ferx_simulate(), a model file with a [simulation] block.", call. = FALSE)
   }

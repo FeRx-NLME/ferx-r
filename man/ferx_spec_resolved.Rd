@@ -18,10 +18,13 @@ complete model file, and the extension is \code{.ferx}.}
 \code{path}, invisibly.
 }
 \description{
-A simulation started from a file keeps that file with every argument and
+A simulation started from a file keeps that file with every run option and
 default written in and its paths absolute. Run the written file without
 other arguments and the run repeats, to the bit, as long as the model and
-data files it names have not changed.
+data files it names have not changed. The \code{summary_probs},
+\code{summary_thresholds} and \code{decompose} of
+\code{\link{ferx_simulate_adaptive}} are no part of the file: they shape the
+summary tables, not the simulation. Pass them again for the same tables.
 }
 \section{Verification table}{
 

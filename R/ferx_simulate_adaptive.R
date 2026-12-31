@@ -208,8 +208,8 @@
 #'   place of \code{model}: it names its model in \code{[model] path = ...} and
 #'   holds the \code{[data]}, \code{[data_selection]}, \code{[simulation]} and
 #'   \code{[adaptive_dosing]} blocks
-#'   that describe the run. An argument given here wins over the file, and is a
-#'   row of the verification table (see \code{\link{ferx_spec_resolved}}).
+#'   that describe the run. A run option or dataset given here wins over the
+#'   file, and is a row of the verification table (see \code{\link{ferx_spec_resolved}}).
 #'   The model file's own \code{[data]} and \code{[data_selection]} apply only
 #'   to a run on the model's own dataset, and not at all when the spec has its own
 #'   \code{[data]} block; a rule left out is named in a warning.
@@ -595,7 +595,8 @@ ferx_simulate_adaptive <- function(model, data = NULL, n_sim = NULL, seed = NULL
   if (is.null(reference)) {
     if (!is.null(arm_labels)) {
       warning("ferx_simulate_adaptive: `arm_labels` has no effect without ",
-              "`reference`.", call. = FALSE)
+              "`reference`. When the `[adaptive_dosing]` block has the reference arm, set ",
+              "`arm_labels` there.", call. = FALSE)
     }
     return(character(0))
   }
